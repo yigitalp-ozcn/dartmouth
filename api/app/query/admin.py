@@ -38,6 +38,25 @@ def create_site(name: str, domain: str) -> dict:
     return get_site(sid)
 
 
+DEMO_GOALS = [("Satın alma", "event", "purchase", True, 1), ("Sepete ekleme", "event", "add_to_cart", False, 2),
+              ("Bülten kaydı", "event", "form_submit", False, 3)]
+
+
+def ensure_demo_site() -> None:
+    """The demo store's tracker posts to site 'demo': create it on startup if missing, so its events are
+    accepted before (or without) `python -m app.seed`. An existing row, seeded or not, is left alone."""
+    with conn() as c, c.transaction():
+        created = c.execute("INSERT INTO sites (id,name,domain) VALUES ('demo','Lina Studio','lina-studio.example') "
+                            "ON CONFLICT (id) DO NOTHING RETURNING id").fetchone()
+        if not created:
+            return
+        for idx, key, nm, kind, match in DEFAULT_STEPS:
+            c.execute("INSERT INTO funnel_steps (site_id,idx,key,name,kind,match) VALUES ('demo',%s,%s,%s,%s,%s)",
+                      (idx, key, nm, kind, match))
+        for g in DEMO_GOALS:
+            c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort) VALUES ('demo',%s,%s,%s,%s,%s)", g)
+
+
 def setup(site_id: str) -> dict | None:
     r = fetchone("SELECT * FROM sites WHERE id=%(i)s", {"i": site_id})
     if not r:

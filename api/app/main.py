@@ -8,6 +8,7 @@ from .collect.routes import router as collect_router
 from .config import WEB_ORIGINS
 from .db import init_schema
 from .heatmap.routes import router as heatmap_router
+from .query.admin import ensure_demo_site
 from .routes.analytics import router as analytics_router
 from .routes.sites import router as sites_router
 
@@ -47,6 +48,7 @@ class OpenCollectCORS:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_schema()
+    ensure_demo_site()
     yield
 
 
