@@ -1,21 +1,42 @@
 "use client";
 import { Area, ComposedChart, CartesianGrid, Line, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from "recharts";
-import { dateShort, int } from "@/lib/format";
+import { dateShort, int, timeInZone } from "@/lib/format";
 import { T } from "@/lib/copy";
+import type { SeriesPoint } from "@/lib/types";
 
-/** value = total sessions, goal = goal sessions (null without a goal), prev = previous period's sessions. */
 // second series colour of the report palette (components/reports/report-chart.tsx)
 const GOAL_COLOR = "#f97316";
 
-export interface ChartPoint { date: string; value: number; goal: number | null; prev: number | null }
+/** sessions / goal = the day's values (tooltip); value / goal are null on the unfinished day, whose segment is drawn
+ *  by the dashed *Tail series instead (design.md, "Unfinished today"). prev = previous period, aligned by position. */
+export interface ChartPoint {
+  date: string; sessions: number; goalSessions: number | null; partial: boolean;
+  value: number | null; goal: number | null; valueTail: number | null; goalTail: number | null; prev: number;
+}
 
-export function OverviewChart({ data, goalLabel }: { data: ChartPoint[]; goalLabel: string | null }) {
+export function toChart(series: SeriesPoint[], withGoal: boolean): ChartPoint[] {
+  const last = series.length - 1;
+  const partial = last >= 0 && series[last].partial;
+  return series.map((p, i) => {
+    const solid = !(partial && i === last);
+    const tail = partial && i >= last - 1;
+    return {
+      date: p.date, sessions: p.sessions, goalSessions: withGoal ? p.goal_sessions : null, partial: p.partial,
+      value: solid ? p.sessions : null, goal: withGoal && solid ? p.goal_sessions : null,
+      valueTail: tail ? p.sessions : null, goalTail: withGoal && tail ? p.goal_sessions : null,
+      prev: p.prev_sessions,
+    };
+  });
+}
+
+export function OverviewChart({ data, goalLabel, asOf, timezone }: { data: ChartPoint[]; goalLabel: string | null; asOf: string; timezone: string }) {
   return (
-    <div>
+    <div data-testid="overview-chart">
       <div className="mb-2 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-primary/25 ring-1 ring-primary" />{T.chartSessions}</span>
         {goalLabel && <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{ background: GOAL_COLOR }} />{goalLabel}</span>}
-        <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded border-t border-dashed border-muted-foreground" />{T.chartPrev} · {T.chartSessions.toLocaleLowerCase("tr-TR")}</span>
+        <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded border-t border-dashed border-muted-foreground" />{T.chartPrev}</span>
+        {data.some((p) => p.partial) && <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded border-t-2 border-dotted border-primary" />Bugün (tamamlanmadı)</span>}
       </div>
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
@@ -37,16 +58,19 @@ export function OverviewChart({ data, goalLabel }: { data: ChartPoint[]; goalLab
                 return (
                   <div className="rounded-lg border bg-popover px-3 py-2 text-xs shadow-md">
                     <div className="mb-1 font-medium">{dateShort(String(l))}</div>
-                    <div className="tabular-nums">{T.chartSessions}: <b>{int(p.value)}</b></div>
-                    {goalLabel && p.goal !== null && <div className="tabular-nums">{goalLabel}: <b>{int(p.goal)}</b></div>}
-                    {p.prev !== null && <div className="tabular-nums text-muted-foreground">{T.chartPrev}: {int(p.prev)}</div>}
+                    {p.partial && <div data-testid="partial-tip" className="mb-1 text-amber-700 dark:text-amber-300">{T.partialToday(timeInZone(asOf, timezone))}</div>}
+                    <div className="tabular-nums">{T.chartSessions}: <b>{int(p.sessions)}</b></div>
+                    {goalLabel && p.goalSessions !== null && <div className="tabular-nums">{goalLabel}: <b>{int(p.goalSessions)}</b></div>}
+                    <div className="tabular-nums text-muted-foreground">{T.chartPrev}: {int(p.prev)}</div>
                   </div>
                 );
               }}
             />
-            <Line dataKey="prev" type="monotone" stroke="var(--muted-foreground)" strokeDasharray="4 4" strokeWidth={1.5} dot={false} connectNulls isAnimationActive={false} />
-            <Area dataKey="value" type="monotone" stroke="var(--primary)" strokeWidth={2} fill="url(#pc-fill)" dot={false} activeDot={{ r: 4 }} />
-            {goalLabel && <Line dataKey="goal" type="monotone" stroke={GOAL_COLOR} strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />}
+            <Line dataKey="prev" name={T.chartPrev} type="monotone" stroke="var(--muted-foreground)" strokeOpacity={0.7} strokeDasharray="4 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />
+            <Area dataKey="value" type="monotone" stroke="var(--primary)" strokeWidth={2} fill="url(#pc-fill)" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
+            <Line dataKey="valueTail" type="monotone" stroke="var(--primary)" strokeWidth={2} strokeDasharray="2 4" dot={{ r: 3, fill: "var(--card)", strokeWidth: 2 }} activeDot={{ r: 4 }} isAnimationActive={false} />
+            {goalLabel && <Line dataKey="goal" type="monotone" stroke={GOAL_COLOR} strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />}
+            {goalLabel && <Line dataKey="goalTail" type="monotone" stroke={GOAL_COLOR} strokeWidth={2.5} strokeDasharray="2 4" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />}
           </ComposedChart>
         </ResponsiveContainer>
       </div>

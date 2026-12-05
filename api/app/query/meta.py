@@ -149,7 +149,7 @@ def _tree(f: Filters) -> dict:
             all_ads[r["ad"]]["goal_sessions"] += r["goals"]
         elif not f.ad_id or r["ad"] == f.ad_id:
             unmatched.append({"ad_id": r["ad"], "sessions": r["sessions"], "goal_sessions": r["goals"],
-                              "cvr": round(ratio(r["goals"], r["sessions"]), 4)})
+                              "cvr": round(ratio(r["goals"], r["sessions"]), 4), "low_data": low(r["sessions"])})
     unmatched.sort(key=lambda u: (-u["sessions"], u["ad_id"]))
     losses = compute_losses([{"id": k, **m} for k, m in all_ads.items()], f.days, cost_ok)
     ad_metrics = {k: m for k, m in all_ads.items()
@@ -207,7 +207,8 @@ def _tree(f: Filters) -> dict:
         c = by_name.get(r["k"])
         if c:
             weak.append({"campaign_name": c["name"], "campaign_id": c["id"], "sessions": r["sessions"],
-                         "goal_sessions": r["goals"], "cvr": round(ratio(r["goals"], r["sessions"]), 4)})
+                         "goal_sessions": r["goals"], "cvr": round(ratio(r["goals"], r["sessions"]), 4),
+                         "low_data": low(r["sessions"])})
     weak.sort(key=lambda x: -x["sessions"])
 
     return {"connected": connected, "currency": acct["currency"], "timezone_name": acct["timezone_name"],

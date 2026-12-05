@@ -4,6 +4,7 @@ import { ArrowRight, ChevronsDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { int, pct } from "@/lib/format";
 import type { FunnelStep } from "@/lib/types";
+import { LowDataMark } from "@/components/rate-cell";
 
 /** The largest step-to-step drop, only among transitions with enough sessions before them (`low_data` false,
  *  i.e. at least 30; metrics.md). Null when every transition is low on data. */
@@ -32,11 +33,11 @@ export function FunnelBars({ steps, hrefFor, highlightKey }: { steps: FunnelStep
               hrefFor ? (
                 <Link href={hrefFor(prev, s)} title="Bu adımda düşen oturumlar" className={cn("group my-1 ml-[7.5rem] flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition hover:bg-accent", worst ? "font-semibold text-primary" : "text-muted-foreground")}>
                   <ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span>
-                  {s.low_data && <span className="rounded bg-muted px-1.5 text-[10px] font-medium text-muted-foreground">az veri</span>}
+                  {s.low_data && <LowDataMark />}
                   <span className="hidden items-center gap-1 text-primary group-hover:flex">· düşen oturumlar<ArrowRight className="size-3" /></span>
                 </Link>
               ) : (
-                <div className={cn("my-1 ml-[7.5rem] flex items-center gap-1.5 px-2 py-1 text-xs", worst ? "font-semibold text-primary" : "text-muted-foreground")}><ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span></div>
+                <div className={cn("my-1 ml-[7.5rem] flex items-center gap-1.5 px-2 py-1 text-xs", worst ? "font-semibold text-primary" : "text-muted-foreground")}><ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span>{s.low_data && <LowDataMark />}</div>
               )
             )}
             <div className="flex items-center gap-4">
@@ -44,9 +45,11 @@ export function FunnelBars({ steps, hrefFor, highlightKey }: { steps: FunnelStep
               <div className="relative h-11 flex-1 rounded-lg bg-muted/60">
                 <div className={cn("h-full rounded-lg bg-primary transition-all", worst ? "opacity-100" : "opacity-80")} style={{ width: `${Math.max((s.count / max) * 100, s.count > 0 ? 1.5 : 0)}%` }} />
               </div>
-              <div className="w-52 shrink-0 text-right tabular-nums">
+              <div className={cn("w-56 shrink-0 text-right tabular-nums", s.low_data && i > 0 && "opacity-60")}>
                 <span className="text-lg font-semibold">{int(s.count)}</span>
-                <span className="block text-xs text-muted-foreground">{i === 0 ? "ilk adım" : `önceki adımın ${pct(s.rate_prev)} · ilkin ${pct(s.rate_first)}`}</span>
+                <span className="block text-xs text-muted-foreground">{i === 0 ? "ilk adım"
+                  : `önceki adımın ${s.prev_count ? pct(s.rate_prev) : "—"} · ilkin ${steps[0]?.count ? pct(s.rate_first) : "—"}`}</span>
+                {i > 0 && <span data-testid="funnel-base" className="block text-[11px] text-muted-foreground">{int(s.count)} / {int(s.prev_count)}</span>}
               </div>
             </div>
           </div>

@@ -72,3 +72,18 @@ export function money(n: number | null | undefined, currency?: string | null): s
     return `${nf(n, 2, 2)} ${currency ?? ""}`.trim();
   }
 }
+/** signed point difference of two 0-1 rates: 0.004 -> "+0,4" (metrics.md, "Change") */
+export function deltaPoints(pp: number | null | undefined): string {
+  if (pp === null || pp === undefined) return "—";
+  const v = pp * 100;
+  const s = v > 0.005 ? "+" : v < -0.005 ? "-" : "";
+  return `${s}${nf(Math.abs(v), 0, 1)}`;
+}
+/** "14:30 GMT+3": the time of `iso` in the site's timezone with its offset */
+export function timeInZone(iso: string, tz: string): string {
+  try {
+    return new Date(iso).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", timeZone: tz, timeZoneName: "short" });
+  } catch {
+    return new Date(iso).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+  }
+}

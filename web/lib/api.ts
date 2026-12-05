@@ -167,7 +167,9 @@ export function useMetaLinkCheck(siteId: string | undefined, enabled = true) {
     enabled: !!siteId && enabled,
   });
 }
-export const useMetaCampaigns = () => useFiltered<MetaCampaigns>("meta-campaigns", "/api/meta/campaigns");
+/** The Meta tree; `compare` adds each node's previous-period values (`prev`). */
+export const useMetaCampaigns = (compare = false) =>
+  useFiltered<MetaCampaigns>("meta-campaigns", "/api/meta/campaigns", { compare: compare ? "previous" : undefined });
 export const useMetaMeasurement = () => useFiltered<MetaMeasurement>("meta-measurement", "/api/meta/measurement");
 export function useMetaActionTypes(siteId?: string) {
   const f = useFilters();

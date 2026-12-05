@@ -205,7 +205,8 @@ def compare(f: Filters, rows: str, cols: str, metric: str = "conversion") -> dic
         "cells": [{"row": r["k0"], "col": r["k1"], **val(r), "low_data": low(r["sessions"])} for r in cells],
         "row_totals": [{"key": r["k0"], **val(r), "low_data": low(r["sessions"])} for r in rt],
         "col_totals": [{"key": r["k0"], **val(r), "low_data": low(r["sessions"])} for r in ct],
-        "total": val(tt[0]) if tt else {"goal_sessions": 0, "sessions": 0, "rate": 0.0},
+        "total": ({**val(tt[0]), "low_data": low(tt[0]["sessions"])} if tt else
+                  {"goal_sessions": 0, "sessions": 0, "rate": 0.0, "low_data": True}),
     }
 
 

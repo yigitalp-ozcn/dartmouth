@@ -2,12 +2,14 @@
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Info, ImageOff } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Info, ImageOff, Clock } from "lucide-react";
+import { DeltaLine } from "@/components/delta-badge";
+import { LOW_ROW, LowDataMark, RateCell } from "@/components/rate-cell";
 import { AdLossSheet } from "@/components/campaigns/ad-loss-sheet";
 import { LinkStatusBadge } from "@/components/meta/link-check";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFilters } from "@/lib/filters";
-import { INSIGHTS, META } from "@/lib/copy";
+import { INSIGHTS, META, T } from "@/lib/copy";
 import { int, money, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { MetaAdRow, MetaCampaigns, MetaMetrics } from "@/lib/types";
@@ -72,14 +74,26 @@ function LossCell({ m, v, currency, costOk }: { m: MetaMetrics; v: number | null
   );
 }
 
-function Cells({ m, currency, costOk }: { m: MetaMetrics; currency: string | null; costOk: boolean }) {
+/** Columns that carry a previous-period value (metrics.md, "Lost money", compare=previous). */
+const PREV_COLS: Partial<Record<SortKey, { rate?: boolean; invert?: boolean }>> = {
+  spend: {}, sessions: {}, goal_sessions: {}, cvr: { rate: true }, lost_money: { invert: true },
+};
+
+function Cells({ m, currency, costOk, compare }: { m: MetaMetrics; currency: string | null; costOk: boolean; compare?: boolean }) {
   return <>{COLS.map((c) => {
     const v = m[c.key] as number | null;
-    return <td key={c.key} className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+    const pc = compare && m.prev ? PREV_COLS[c.key] : undefined;
+    return <td key={c.key} className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">
       {c.kind === "loss" ? <LossCell m={m} v={v} currency={currency} costOk={costOk} />
-        : c.kind === "money" ? money(v, currency) : c.kind === "pct" ? pct(v) : int(v)}
+        : c.key === "cvr" ? <RateCell num={m.goal_sessions} den={m.sessions} rate={m.cvr} lowData={m.low_data} fade={false} />
+          : c.kind === "money" ? money(v, currency) : c.kind === "pct" ? pct(v) : int(v)}
+      {pc && m.prev && <DeltaLine cur={v} prev={m.prev[c.key as keyof typeof m.prev]} rate={pc.rate} invert={pc.invert} />}
     </td>;
   })}</>;
+}
+
+function NameMark({ m }: { m: MetaMetrics }) {
+  return m.low_data ? <LowDataMark className="ml-1.5" /> : null;
 }
 
 function HeaderCell({ col, sort, onSort, baseline }: {
@@ -121,7 +135,7 @@ function Note({ children }: { children: React.ReactNode }) {
   return <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 size-3.5 shrink-0" />{children}</p>;
 }
 
-export function MetaTree({ data }: { data: MetaCampaigns }) {
+export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; compare?: boolean; onCompare?: (on: boolean) => void }) {
   const f = useFilters();
   const filtered = useSessionOnlyFilter();
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
@@ -140,6 +154,20 @@ export function MetaTree({ data }: { data: MetaCampaigns }) {
       {!data.connected && <Note>{META.disconnectedNote}</Note>}
       {!data.cost_available && filtered && <Note>{META.costHidden}</Note>}
       {data.timezone_name && <Note>{META.tzNote(data.timezone_name)}</Note>}
+      {data.partial_today && (
+        <p data-testid="meta-partial-today" className="flex items-start gap-1.5 text-xs text-amber-800 dark:text-amber-300">
+          <Clock className="mt-0.5 size-3.5 shrink-0" />{T.metaPartialToday}
+        </p>
+      )}
+      {onCompare && (
+        <label className="inline-flex cursor-pointer select-none items-center gap-2 text-sm">
+          <button type="button" role="switch" aria-checked={!!compare} data-testid="meta-compare" onClick={() => onCompare(!compare)}
+            className={cn("relative h-5 w-9 rounded-full border transition", compare ? "border-primary bg-primary" : "bg-muted")}>
+            <span className={cn("absolute top-0.5 size-3.5 rounded-full bg-background shadow transition-all", compare ? "left-[1.15rem]" : "left-0.5")} />
+          </button>
+          {T.comparePrev}
+        </label>
+      )}
 
       <div className="overflow-auto rounded-xl border bg-card shadow-sm">
         <table className="w-full text-sm">
@@ -155,28 +183,30 @@ export function MetaTree({ data }: { data: MetaCampaigns }) {
               const ck = `c:${c.id}`;
               return (
                 <Fragment key={ck}>
-                  <tr className="bg-muted/20 font-medium">
+                  <tr className={cn("bg-muted/20 font-medium", c.low_data && LOW_ROW)}>
                     <td className="px-3 py-2">
                       <button type="button" onClick={() => toggle(ck)} aria-expanded={open.has(ck)} className="inline-flex items-center gap-1.5 text-left hover:text-primary">
                         {open.has(ck) ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}{label(c.name, c.id)}
                       </button>
+                      <NameMark m={c} />
                     </td>
-                    <Cells m={c} currency={cur} costOk={data.cost_available} />
+                    <Cells m={c} currency={cur} costOk={data.cost_available} compare={compare} />
                   </tr>
                   {open.has(ck) && c.adsets.map((s) => {
                     const sk = `s:${c.id}:${s.id}`;
                     return (
                       <Fragment key={sk}>
-                        <tr>
+                        <tr className={cn(s.low_data && LOW_ROW)}>
                           <td className="py-2 pr-3 pl-8">
                             <button type="button" onClick={() => toggle(sk)} aria-expanded={open.has(sk)} className="inline-flex items-center gap-1.5 text-left hover:text-primary">
                               {open.has(sk) ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}{label(s.name, s.id)}
                             </button>
+                            <NameMark m={s} />
                           </td>
-                          <Cells m={s} currency={cur} costOk={data.cost_available} />
+                          <Cells m={s} currency={cur} costOk={data.cost_available} compare={compare} />
                         </tr>
                         {open.has(sk) && s.ads.map((a) => (
-                          <tr key={a.id} className="text-[13px]">
+                          <tr key={a.id} className={cn("text-[13px]", a.low_data && LOW_ROW)}>
                             <td className="py-2 pr-3 pl-14">
                               <div className="flex items-center gap-2">
                                 <Thumb src={a.thumbnail_url} />
@@ -185,11 +215,12 @@ export function MetaTree({ data }: { data: MetaCampaigns }) {
                                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                                     <span className="font-mono">{a.id}</span>
                                     {a.link_status !== "ok" && <LinkStatusBadge status={a.link_status} />}
+                                    <NameMark m={a} />
                                   </div>
                                 </div>
                               </div>
                             </td>
-                            <Cells m={a} currency={cur} costOk={data.cost_available} />
+                            <Cells m={a} currency={cur} costOk={data.cost_available} compare={compare} />
                           </tr>
                         ))}
                       </Fragment>
@@ -201,7 +232,7 @@ export function MetaTree({ data }: { data: MetaCampaigns }) {
           </tbody>
           {data.totals && campaigns.length > 0 && (
             <tfoot className="border-t-2 font-semibold">
-              <tr><td className="px-3 py-2">{META.total}</td><Cells m={data.totals} currency={cur} costOk={data.cost_available} /></tr>
+              <tr><td className="px-3 py-2">{META.total}<NameMark m={data.totals} /></td><Cells m={data.totals} currency={cur} costOk={data.cost_available} compare={compare} /></tr>
             </tfoot>
           )}
         </table>
@@ -224,7 +255,7 @@ export function MetaTree({ data }: { data: MetaCampaigns }) {
 
 function SmallTable({ title, hint, head, rows }: {
   title: string; hint: string; head: string;
-  rows: { key: string; label: string; href: string; mono?: boolean; sessions: number; goal_sessions: number; cvr: number }[];
+  rows: { key: string; label: string; href: string; mono?: boolean; sessions: number; goal_sessions: number; cvr: number; low_data: boolean }[];
 }) {
   return (
     <section className="space-y-2">
@@ -246,7 +277,7 @@ function SmallTable({ title, hint, head, rows }: {
                 <td className="px-3 py-2"><Link href={r.href} className={cn("hover:text-primary hover:underline", r.mono && "font-mono text-xs")}>{r.label}</Link></td>
                 <td className="px-3 py-2 text-right tabular-nums">{int(r.sessions)}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{int(r.goal_sessions)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{pct(r.cvr)}</td>
+                <td className="px-3 py-2 text-right"><RateCell num={r.goal_sessions} den={r.sessions} rate={r.cvr} lowData={r.low_data} /></td>
               </tr>
             ))}
           </tbody>

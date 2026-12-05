@@ -4,13 +4,16 @@ import { int, pct } from "@/lib/format";
 import type { Compare, CompareMetric } from "@/lib/types";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { T } from "@/lib/copy";
+import { LowDataMark } from "@/components/rate-cell";
 
 type Cell = { goal_sessions: number; sessions: number; rate: number; visitors?: number; events?: number; value?: number; low_data?: boolean };
+// Totals are faded like cells when their own sessions are below 30 (`low_data` from the API).
 
 function main(c: Cell, metric: CompareMetric) {
   if (metric === "visitors") return { big: int(c.visitors ?? 0), small: `${int(c.sessions)} oturum`, v: c.visitors ?? 0 };
   if (metric === "events") return { big: int(c.events ?? 0), small: `${int(c.sessions)} oturum`, v: c.events ?? 0 };
-  return { big: pct(c.rate), small: `${int(c.goal_sessions)} / ${int(c.sessions)}`, v: c.rate };
+  // an empty population has rate 0 in the API; shown as "—" (metrics.md, "Rates carry their base")
+  return { big: c.sessions ? pct(c.rate) : "—", small: `${int(c.goal_sessions)} / ${int(c.sessions)}`, v: c.rate };
 }
 
 /** Heat table: accent-scale background by value, low_data cells faded. */
@@ -49,14 +52,14 @@ export function HeatTable({ data, metric, rowLabel, colLabel, onCell }: {
                     className={cn("w-full rounded-lg p-3 text-center transition hover:ring-2 hover:ring-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                       cell.low_data && "opacity-45")}
                     style={{ background: cell.low_data ? "var(--muted)" : bg(m.v) }}>
-                    <span className="block text-lg font-semibold leading-tight tabular-nums">{m.big}</span>
+                    <span className="flex items-center justify-center gap-1 text-lg font-semibold leading-tight tabular-nums">{cell.low_data && <LowDataMark />}{m.big}</span>
                     <span className="block text-xs text-foreground/70 tabular-nums">{m.small}</span>
                   </button>
                 );
                 return (
                   <td key={c.key} className="border-t p-1.5">
                     {cell.low_data
-                      ? <Tooltip><TooltipTrigger render={<div />}>{body}</TooltipTrigger><TooltipContent>{T.lowDataCell}</TooltipContent></Tooltip>
+                      ? <Tooltip><TooltipTrigger render={<div />}>{body}</TooltipTrigger><TooltipContent>{T.lowDataTip}</TooltipContent></Tooltip>
                       : body}
                   </td>
                 );
@@ -78,5 +81,21 @@ export function HeatTable({ data, metric, rowLabel, colLabel, onCell }: {
 function Total({ t, metric }: { t?: Cell; metric: CompareMetric }) {
   if (!t) return <div className="p-3 text-center text-muted-foreground">—</div>;
   const m = main(t, metric);
-  return <div className="p-3 text-center"><span className="block font-semibold tabular-nums">{m.big}</span><span className="block text-xs text-muted-foreground tabular-nums">{m.small}</span></div>;
+  return <div className={cn("p-3 text-center", t.low_data && "opacity-60")}><span className="flex items-center justify-center gap-1 font-semibold tabular-nums">{t.low_data && <LowDataMark />}{m.big}</span><span className="block text-xs text-muted-foreground tabular-nums">{m.small}</span></div>;
+}
+
+/** Legend under the comparison (design.md, "Rates with their base"). */
+export function HeatLegend({ metric }: { metric: CompareMetric }) {
+  return (
+    <div data-testid="compare-legend" className="space-y-1.5 rounded-lg border bg-card px-3 py-2.5 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+        <span className="inline-flex items-center gap-2">
+          <span className="h-2.5 w-24 rounded-sm" style={{ background: "linear-gradient(90deg, color-mix(in oklab, var(--primary) 8%, var(--card)), color-mix(in oklab, var(--primary) 70%, var(--card)))" }} />
+          {metric === "conversion" ? T.compareLegendScale : "Renk: değer, açıktan koyuya artar."}
+        </span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-muted opacity-60" /><LowDataMark />{T.compareLegendLow}</span>
+      </div>
+      <p>{T.compareLegendCells}</p>
+    </div>
+  );
 }

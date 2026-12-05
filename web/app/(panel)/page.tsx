@@ -1,38 +1,24 @@
 "use client";
-import { useQuery } from "@tanstack/react-query";
-import { subDays, parseISO, differenceInCalendarDays } from "date-fns";
 import { CampaignTable } from "@/components/ad-filter";
 import { PageFrame } from "@/components/page-frame";
 import { KpiCard } from "@/components/kpi-card";
 import { EmptyState, ErrorState, KpiSkeletons, CardSkeleton, TableSkeleton } from "@/components/states";
-import { OverviewChart } from "@/components/overview-chart";
+import { OverviewChart, toChart } from "@/components/overview-chart";
 import { LostMoneyCard } from "@/components/overview/lost-money-card";
 import { LowDataNote } from "@/components/low-data-note";
-import { useOverview, request } from "@/lib/api";
-import { iso, useFilters } from "@/lib/filters";
+import { useOverview } from "@/lib/api";
+import { useFilters } from "@/lib/filters";
 import { T, PAGES } from "@/lib/copy";
 import { int, pct } from "@/lib/format";
-import type { Overview } from "@/lib/types";
+import { LowDataMark } from "@/components/rate-cell";
 
 export default function OverviewPage() {
   const f = useFilters();
   const query = useOverview();
   const overview = query.data;
-  const days = differenceInCalendarDays(parseISO(f.to), parseISO(f.from)) + 1;
-  const previousParams = f.params();
-  previousParams.set("from", iso(subDays(parseISO(f.from), days)));
-  previousParams.set("to", iso(subDays(parseISO(f.from), 1)));
-  if (overview?.goal) previousParams.set("goal", String(overview.goal.id));
-  const previous = useQuery({
-    queryKey: ["overview-previous", previousParams.toString()],
-    enabled: f.ready && !!overview && overview.cards.sessions.value > 0,
-    queryFn: () => request<Overview>("/api/overview", { params: previousParams }),
-  });
-  // total sessions always (traffic is visible even with zero goals), goal sessions on top
-  const chart = overview?.series.map((point, i) => ({
-    date: point.date, value: point.sessions, goal: overview.goal ? point.goal_sessions : null,
-    prev: previous.data?.series[i]?.sessions ?? null,
-  })) ?? [];
+  // total sessions always (traffic is visible even with zero goals), goal sessions on top; the previous period
+  // comes aligned in the same response (metrics.md, "Today and the previous period")
+  const chart = overview ? toChart(overview.series, !!overview.goal) : [];
   const c = overview?.cards;
   const empty = PAGES["/"].empty;
 
@@ -49,13 +35,16 @@ export default function OverviewPage() {
               <KpiCard label={T.visitors} value={int(c.visitors.value)} delta={c.visitors.delta_pct} prev={int(c.visitors.prev)} />
               <KpiCard label={T.sessions} value={int(c.sessions.value)} delta={c.sessions.delta_pct} prev={int(c.sessions.prev)} />
               <KpiCard label={overview.goal ? `${T.cvr} · ${overview.goal.name}` : T.cvr} value={overview.goal ? pct(c.cvr.value) : "—"}
-                delta={overview.goal ? c.cvr.delta_pct : undefined} prev={pct(c.cvr.prev)} />
+                base={overview.goal ? `${int(c.goal_sessions.value)} / ${int(c.sessions.value)}` : undefined}
+                deltaPp={overview.goal ? c.cvr.delta_pp ?? null : undefined} prev={pct(c.cvr.prev)} />
               <KpiCard label={T.recordingRate} value={pct(overview.recording_rate)} hint={T.recordingRateHint} />
             </section>
           )}
           {overview.goals.length > 0 ? (
             <section aria-label={T.goalCards} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {overview.goals.map((goal) => <KpiCard key={goal.id} label={goal.name} value={int(goal.value)}
+                base={<span className={goal.low_data ? "inline-flex items-center gap-1 opacity-70" : undefined}>
+                  {goal.low_data && <LowDataMark />}{pct(goal.sessions ? goal.value / goal.sessions : null)} · {int(goal.value)} / {int(goal.sessions)}</span>}
                 delta={goal.delta_pct} prev={int(goal.prev)} selected={goal.id === overview.goal?.id}
                 onClick={() => f.set({ goal: String(goal.id) })} />)}
             </section>
@@ -63,7 +52,7 @@ export default function OverviewPage() {
           <LostMoneyCard />
           <section className="rounded-xl border bg-card p-4 shadow-sm">
             <h2 className="mb-3 text-sm font-semibold">{T.chartTitle2}</h2>
-            <OverviewChart data={chart} goalLabel={overview.goal?.name ?? null} />
+            <OverviewChart data={chart} goalLabel={overview.goal?.name ?? null} asOf={overview.period.as_of} timezone={overview.timezone} />
           </section>
           <section className="space-y-3">
             <h2 className="text-base font-semibold">Kaynaklar</h2>

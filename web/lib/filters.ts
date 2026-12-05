@@ -7,6 +7,8 @@ import type { Device, Site } from "./types";
 
 export const FILTER_KEYS = ["site", "from", "to", "ad_id", "device", "goal"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
+/** Page-level URL state that is not a shared filter (e.g. the Meta tree's compare switch). */
+export type PageKey = "compare";
 
 export const iso = (d: Date) => format(d, "yyyy-MM-dd");
 
@@ -28,7 +30,7 @@ export interface Filters {
   /** true once a site id is known; hooks should be `enabled: ready` */
   ready: boolean;
   /** update URL filters; pass null/"" to clear */
-  set: (patch: Partial<Record<FilterKey, string | null>>) => void;
+  set: (patch: Partial<Record<FilterKey | PageKey, string | null>>) => void;
   /** build a link to another page that keeps global filters (+ extra params) */
   href: (path: string, extra?: Record<string, string | null | undefined>, opts?: { keepAd?: boolean }) => string;
   /** URLSearchParams with the common params for GET /api/* */
@@ -53,7 +55,7 @@ export function useFilters(): Filters {
   const goal = sp.get("goal");
 
   const set = useCallback(
-    (patch: Partial<Record<FilterKey, string | null>>) => {
+    (patch: Partial<Record<FilterKey | PageKey, string | null>>) => {
       const next = new URLSearchParams(sp.toString());
       for (const [k, v] of Object.entries(patch)) {
         if (v === null || v === undefined || v === "") next.delete(k);

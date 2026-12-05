@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Link2, Megaphone } from "lucide-react";
 import { CampaignTable, dimensionLabels } from "@/components/ad-filter";
 import { MeasurementAudit } from "@/components/campaigns/measurement-audit";
@@ -33,7 +34,8 @@ function ConnectCta({ site }: { site: string }) {
 export default function CampaignsPage() {
   const f = useFilters();
   const status = useMetaStatus();
-  const meta = useMetaCampaigns();
+  const compare = useSearchParams().get("compare") === "previous";
+  const meta = useMetaCampaigns(compare);
   const hasMeta = !!status.data?.connected || (meta.data?.campaigns.length ?? 0) > 0;
   const [picked, setPicked] = useState<View | null>(null);
   const [metaTab, setMetaTab] = useState<"spend" | "audit">("spend");
@@ -60,7 +62,7 @@ export default function CampaignsPage() {
           <TabsContent value="spend" className="pt-3">
             {meta.isLoading && <TableSkeleton />}
             {meta.isError && <ErrorState error={meta.error} onRetry={() => meta.refetch()} />}
-            {meta.data && <MetaTree data={meta.data} />}
+            {meta.data && <MetaTree data={meta.data} compare={compare} onCompare={(on) => f.set({ compare: on ? "previous" : null })} />}
           </TabsContent>
           <TabsContent value="audit" className="pt-3"><MeasurementAudit /></TabsContent>
         </Tabs>

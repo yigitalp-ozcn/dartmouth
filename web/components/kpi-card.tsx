@@ -2,8 +2,12 @@
 import { cn } from "@/lib/utils";
 import { DeltaBadge } from "./delta-badge";
 
-export function KpiCard({ label, value, delta, prev, invert, selected, onClick, className, hint }: {
-  label: string; value: React.ReactNode; delta?: number | null; prev?: string; invert?: boolean; selected?: boolean; onClick?: () => void; className?: string; hint?: React.ReactNode;
+/** `delta` = relative change (counts), `deltaPp` = point difference (rates); pass one of them. */
+export function KpiCard({ label, value, delta, deltaPp, prev, invert, selected, onClick, className, hint, base }: {
+  label: string; value: React.ReactNode; delta?: number | null; deltaPp?: number | null; prev?: string; invert?: boolean;
+  selected?: boolean; onClick?: () => void; className?: string; hint?: React.ReactNode;
+  /** small grey line under the value, e.g. "14 / 662" */
+  base?: React.ReactNode;
 }) {
   const Tag = onClick ? "button" : "div";
   return (
@@ -18,10 +22,11 @@ export function KpiCard({ label, value, delta, prev, invert, selected, onClick, 
       )}
     >
       <div className="text-xs font-medium text-muted-foreground">{label}</div>
-      <div className="mt-1.5 flex items-end justify-between gap-2">
-        <div className="text-3xl font-semibold tabular-nums leading-none tracking-tight">{value}</div>
-        {delta !== undefined && <DeltaBadge pct={delta} prev={prev} invert={invert} />}
-      </div>
+      <div className="mt-1.5 text-3xl font-semibold tabular-nums leading-none tracking-tight">{value}</div>
+      {base && <div className="mt-1 text-[11px] tabular-nums text-muted-foreground">{base}</div>}
+      {deltaPp !== undefined
+        ? <div className="mt-2"><DeltaBadge pp={deltaPp} prev={prev} invert={invert} /></div>
+        : delta !== undefined && <div className="mt-2"><DeltaBadge pct={delta} prev={prev} invert={invert} caption /></div>}
       {hint && <div className="mt-2 text-xs text-muted-foreground">{hint}</div>}
     </Tag>
   );

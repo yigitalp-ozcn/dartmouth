@@ -106,6 +106,18 @@ export const T = {
   lowDataBody: (n?: number) =>
     `Bu seçimde ${n !== undefined ? `yalnızca ${n} oturum var` : "30'dan az oturum var"}. Oranlar ve düşüşler güvenilir değil; tarih aralığını genişlet.`,
   lowDataCell: "30'dan az oturum",
+  lowDataTip: "30'dan az oturuma dayanıyor; dikkatle yorumla.",
+  noBaseTip: "Bu oranın paydası 0: hesaplanacak oturum yok.",
+  // Today and the previous period (metrics.md)
+  partialToday: (at: string) => `Bugün — henüz tamamlanmadı (${at}'e kadar)`,
+  metaPartialToday: "Bugünün verileri henüz tamamlanmadı.",
+  vsPrev: (d: string) => `${d} öncekine göre`,
+  points: (d: string) => `${d} puan`,
+  noPrev: "önceki dönemde veri yok",
+  comparePrev: "Önceki dönemle karşılaştır",
+  compareLegendScale: "Renk: dönüşüm oranı, açıktan koyuya artar.",
+  compareLegendLow: "30 oturumun altı — dikkatle oku.",
+  compareLegendCells: "Hücreler bağımsız oranlardır, toplanmaz. Satır ve sütun toplamları kendi oturumları üzerinden hesaplanır.",
   funnelLowData: "Az veride en büyük kayıp gösterilmez: her geçişin öncesinde en az 30 oturum olmalı.",
   recordingMissing: "Kayıt eksik",
   recordingMissingHint: "Kaydı hiç gelmedi ya da tam sayfa görüntüsü yok; oynatılamaz.",

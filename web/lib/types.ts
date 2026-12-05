@@ -29,15 +29,22 @@ export interface Delta {
   value: number;
   prev: number;
   delta_pct: number | null;
+  /** rates only: point difference (0-1), null without a previous base */
+  delta_pp?: number | null;
 }
 export interface GoalCard extends Delta {
   id: number;
   name: string;
+  sessions: number;
+  low_data: boolean;
 }
 export interface SeriesPoint {
   date: string;
   sessions: number;
   goal_sessions: number;
+  prev_sessions: number;
+  prev_goal_sessions: number;
+  partial: boolean;
 }
 
 export type CampaignDimension = "source" | "utm_campaign" | "ad_id";
@@ -47,10 +54,11 @@ export interface CampaignRow {
   sessions: number;
   goal_sessions: number;
   cvr: number;
+  low_data: boolean;
 }
 
 export interface Overview {
-  period: { from: string; to: string; days: number };
+  period: { from: string; to: string; days: number; partial_today: boolean; as_of: string };
   goal: { id: number; name: string } | null;
   goals: GoalCard[];
   cards: {
@@ -71,6 +79,7 @@ export interface FunnelStep {
   key: string;
   name: string;
   count: number;
+  prev_count: number;
   rate_prev: number;
   rate_first: number;
   low_data: boolean;
@@ -131,6 +140,8 @@ export interface CompareKey<K> {
   label: string;
 }
 export interface CompareCell<K> {
+  visitors?: number;
+  events?: number;
   row: K;
   col: K;
   goal_sessions: number;
@@ -142,6 +153,7 @@ export interface CompareTotal {
   goal_sessions: number;
   sessions: number;
   rate: number;
+  low_data?: boolean;
 }
 export interface Compare<K extends string | null = string> {
   rows: CompareKey<K>[];
@@ -191,7 +203,8 @@ export interface QuerySpec {
 }
 export interface QueryResult {
   columns: string[];
-  rows: (string | number | null)[][];
+  /** [date, breakdown, value, sessions, low_data] */
+  rows: (string | number | boolean | null)[][];
   total: number;
   sessions: number;
   low_data: boolean;
@@ -275,6 +288,17 @@ export interface MetaMetrics {
   loss_status: LossStatus | null;
   /** ad set / campaign / totals rows only */
   loss_partial?: boolean | null;
+  /** matched sessions below 30; independent of loss_status */
+  low_data: boolean;
+  /** only with compare=previous */
+  prev?: MetaPrev;
+}
+export interface MetaPrev {
+  spend: number;
+  sessions: number;
+  goal_sessions: number;
+  cvr: number;
+  lost_money: number | null;
 }
 export type LossStatus = "ok" | "low_data" | "no_baseline" | "no_spend";
 export interface MetaAdRow extends MetaMetrics {
@@ -302,11 +326,12 @@ export interface MetaCampaigns {
   timezone_name: string | null;
   cost_available: boolean;
   days: number;
+  partial_today: boolean;
   totals: MetaMetrics | null;
   top_loss_ad: { id: string; name: string | null; lost_money: number } | null;
   campaigns: MetaCampaignRow[];
-  weak: { campaign_name: string; campaign_id: string; sessions: number; goal_sessions: number; cvr: number }[];
-  unmatched: { ad_id: string; sessions: number; goal_sessions: number; cvr: number }[];
+  weak: { campaign_name: string; campaign_id: string; sessions: number; goal_sessions: number; cvr: number; low_data: boolean }[];
+  unmatched: { ad_id: string; sessions: number; goal_sessions: number; cvr: number; low_data: boolean }[];
 }
 export type AuditStatus = "consistent" | "over" | "under" | "insufficient" | "no_mapping";
 export interface MetaMeasurementRow {

@@ -15,7 +15,7 @@ export function shape(res: QueryResult, spec: RSpec) {
     return { kind: "cat" as const, rows, series: ["value"] };
   }
   if (!hasBd) return { kind: "time" as const, rows: res.rows.map((r) => ({ name: String(r[0]), value: Number(r[2]) })), series: ["value"] };
-  const totals = new Map<string | number | null, number>();
+  const totals = new Map<string | number | boolean | null, number>();
   for (const row of res.rows) {
     totals.set(row[1], (totals.get(row[1]) ?? 0) + Number(row[2]));
   }

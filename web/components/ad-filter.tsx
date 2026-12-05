@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { DataTable, type Column } from "@/components/data-table";
 import type { CampaignDimension, CampaignRow } from "@/lib/types";
-import { int, pct } from "@/lib/format";
+import { int } from "@/lib/format";
+import { LOW_ROW, RateCell } from "@/components/rate-cell";
 import { Megaphone } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { useCampaigns } from "@/lib/api";
@@ -44,7 +45,9 @@ export function CampaignTable({ dimension, rows }: { dimension: CampaignDimensio
     { key: "visitors", header: "Ziyaretçi", numeric: true, sortValue: (r) => r.visitors, cell: (r) => int(r.visitors) },
     { key: "sessions", header: "Oturum", numeric: true, sortValue: (r) => r.sessions, cell: (r) => int(r.sessions) },
     { key: "goals", header: "Hedefe ulaşan oturum", numeric: true, sortValue: (r) => r.goal_sessions, cell: (r) => int(r.goal_sessions) },
-    { key: "cvr", header: "Dönüşüm oranı", numeric: true, sortValue: (r) => r.cvr, cell: (r) => pct(r.cvr) },
+    { key: "cvr", header: "Dönüşüm oranı", numeric: true, sortValue: (r) => r.cvr, cell: (r) =>
+      <RateCell num={r.goal_sessions} den={r.sessions} rate={r.cvr} lowData={r.low_data} fade={false} /> },
   ];
-  return <DataTable columns={columns} rows={rows} rowKey={(r) => JSON.stringify(r.key)} defaultSort={{ key: "sessions", dir: "desc" }} />;
+  return <DataTable columns={columns} rows={rows} rowKey={(r) => JSON.stringify(r.key)} defaultSort={{ key: "sessions", dir: "desc" }}
+    rowClassName={(r) => (r.low_data ? LOW_ROW : "")} />;
 }

@@ -11,6 +11,7 @@ import { useEvents, useQueryReport, useSaveReport } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { dateShort, dimLabel, int } from "@/lib/format";
 import { LowDataNote } from "@/components/low-data-note";
+import { LOW_ROW, LowDataMark } from "@/components/rate-cell";
 import { cn } from "@/lib/utils";
 import { ReportChart } from "./report-chart";
 import { BREAKDOWNS, DEVICES, GRANULARITIES, MEASURES, encodeSpec, eventLabel, toQuery, type RSpec } from "./spec";
@@ -42,16 +43,19 @@ export function ReportView({ spec, title }: { spec: RSpec; title?: string }) {
   const heading = title ?? `${eventLabel(spec.event)}${spec.breakdown ? ` · ${bdLabel} kırılımı` : ""}${spec.device ? ` · ${DEVICES.find((d) => d.v === spec.device)?.label}` : ""}`;
   const res = q.data;
 
-  const cols: Column<(string | number | null)[]>[] = [
-    ...(spec.granularity === "day" ? [{ key: "d", header: "Tarih", sortValue: (r: (string | number | null)[]) => String(r[0]), cell: (r: (string | number | null)[]) => dateShort(String(r[0])) }] : []),
-    ...(spec.breakdown ? [{ key: "b", header: bdLabel, sortValue: (r: (string | number | null)[]) => String(r[1]), cell: (r: (string | number | null)[]) => <span className="font-medium">{dimLabel(spec.breakdown, r[1] === null ? null : String(r[1])) ?? "(yok)"}</span> }] : []),
+  // rows: [date, breakdown, value, sessions, low_data] (api.md)
+  type Row = (string | number | boolean | null)[];
+  const cols: Column<Row>[] = [
+    ...(spec.granularity === "day" ? [{ key: "d", header: "Tarih", sortValue: (r: Row) => String(r[0]), cell: (r: Row) => dateShort(String(r[0])) }] : []),
+    ...(spec.breakdown ? [{ key: "b", header: bdLabel, sortValue: (r: Row) => String(r[1]), cell: (r: Row) => <span className="inline-flex items-center gap-1.5 font-medium">{dimLabel(spec.breakdown, r[1] === null ? null : String(r[1])) ?? "(yok)"}{r[4] === true && <LowDataMark />}</span> }] : []),
     { key: "v", header: measureLabel, numeric: true, sortValue: (r) => Number(r[2]), cell: (r) => int(Number(r[2])) },
+    { key: "n", header: "Oturum", numeric: true, sortValue: (r) => Number(r[3]), cell: (r) => <span className="text-muted-foreground">{int(Number(r[3]))}</span> },
   ];
 
   function exportCsv() {
     if (!res) return;
-    const head = [spec.granularity === "day" ? "Tarih" : null, spec.breakdown ? bdLabel : null, measureLabel].filter(Boolean) as string[];
-    const lines = res.rows.map((r) => [spec.granularity === "day" ? r[0] : null, spec.breakdown ? r[1] : null, r[2]].filter((_, i) => (i === 0 ? spec.granularity === "day" : i === 1 ? !!spec.breakdown : true)).map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(","));
+    const head = [spec.granularity === "day" ? "Tarih" : null, spec.breakdown ? bdLabel : null, measureLabel, "Oturum"].filter(Boolean) as string[];
+    const lines = res.rows.map((r) => [spec.granularity === "day" ? r[0] : null, spec.breakdown ? r[1] : null, r[2], r[3]].filter((_, i) => (i === 0 ? spec.granularity === "day" : i === 1 ? !!spec.breakdown : true)).map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(","));
     const blob = new Blob(["﻿" + [head.join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
     a.download = `rapor-${spec.event}-${f.from}_${f.to}.csv`; a.click(); URL.revokeObjectURL(a.href);
@@ -90,7 +94,8 @@ export function ReportView({ spec, title }: { spec: RSpec; title?: string }) {
               {res && res.rows.length > 0 && <ReportChart res={res} spec={spec} kind={spec.chart} label={eventLabel(spec.event)} />}
             </div>
           </section>
-          {res && res.rows.length > 0 && <DataTable columns={cols} rows={res.rows} rowKey={(r) => `${r[0]}|${r[1]}`} defaultSort={spec.granularity === "day" ? { key: "d", dir: "asc" } : { key: "v", dir: "desc" }} maxHeight="22rem" />}
+          {res && res.rows.length > 0 && <DataTable columns={cols} rows={res.rows} rowKey={(r) => `${r[0]}|${r[1]}`} defaultSort={spec.granularity === "day" ? { key: "d", dir: "asc" } : { key: "v", dir: "desc" }} maxHeight="22rem"
+            rowClassName={(r) => (r[4] === true ? LOW_ROW : "")} />}
         </div>
 
         <aside className="h-fit space-y-4 rounded-xl border bg-card p-4 shadow-sm lg:sticky lg:top-4">

@@ -462,8 +462,8 @@ def test_matching_ad_id_weak_unmatched_and_fbclid(client, fake):
     ad = next(a for c in tree["campaigns"] for s in c["adsets"] for a in s["ads"] if a["id"] == "a1")
     assert ad["sessions"] == 16 and ad["goal_sessions"] == 2 and ad["spend"] == 40.0
     assert ad["click_to_site"] == 0.8 and ad["cost_per_session"] == 2.5 and ad["cost_per_goal"] == 20.0
-    assert tree["weak"] == [{"campaign_name": "Kış 2026", "campaign_id": "c1", "sessions": 3, "goal_sessions": 0, "cvr": 0.0}]
-    assert tree["unmatched"] == [{"ad_id": "zz-unknown", "sessions": 1, "goal_sessions": 0, "cvr": 0.0}]
+    assert tree["weak"] == [{"campaign_name": "Kış 2026", "campaign_id": "c1", "sessions": 3, "goal_sessions": 0, "cvr": 0.0, "low_data": True}]
+    assert tree["unmatched"] == [{"ad_id": "zz-unknown", "sessions": 1, "goal_sessions": 0, "cvr": 0.0, "low_data": True}]
     assert tree["totals"]["sessions"] == 16  # weak, unmatched and fbclid-only sessions are not costed
     camp = tree["campaigns"][0]
     assert camp["id"] == "c1" and camp["adsets"][0]["id"] == "s1"  # ad set / campaign filled from the ad

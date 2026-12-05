@@ -2,7 +2,7 @@
 import { useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PageFrame } from "@/components/page-frame";
-import { HeatTable } from "@/components/compare/heat-table";
+import { HeatLegend, HeatTable } from "@/components/compare/heat-table";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/states";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCompare, useGoals } from "@/lib/api";
@@ -86,9 +86,10 @@ export default function ComparePage() {
       {d && (d.rows.length === 0 || d.total.sessions === 0) && <EmptyState title={PAGES["/compare"].empty.title} body={PAGES["/compare"].empty.body} />}
       {d && d.rows.length > 0 && d.total.sessions > 0 && (
         <>
-          {d.total.sessions < 30 && <LowDataNote sessions={d.total.sessions} />}
+          {d.total.low_data && <LowDataNote sessions={d.total.sessions} />}
           <HeatTable data={d} metric={metric} rowLabel={DIMS[rows]} colLabel={DIMS[cols]} onCell={open} />
-          <p className="text-xs text-muted-foreground">Hücreye tıklayınca o gruptaki oturumlar açılır. Soluk hücrelerde 30&apos;dan az oturum var; oran güvenilir değil.</p>
+          <HeatLegend metric={metric} />
+          <p className="text-xs text-muted-foreground">Hücreye tıklayınca o gruptaki oturumlar açılır.</p>
         </>
       )}
     </PageFrame>
