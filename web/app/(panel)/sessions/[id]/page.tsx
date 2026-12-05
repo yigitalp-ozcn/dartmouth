@@ -1,6 +1,68 @@
 "use client";
-import { PlaceholderPage } from "@/components/page-frame";
+import { use, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { ArrowLeft, Clock, Megaphone, VideoOff, Target } from "lucide-react";
+import { PageFrame } from "@/components/page-frame";
+import { EmptyState, ErrorState, CardSkeleton } from "@/components/states";
+import { DeviceIcon, Pill, SessionBadges } from "@/components/sessions/labels";
+import { RecordingPlayer, type PlayerHandle } from "@/components/sessions/player";
+import { Timeline } from "@/components/sessions/timeline";
+import { useRecording, useSession } from "@/lib/api";
+import { useFilters } from "@/lib/filters";
+import { PAGES } from "@/lib/copy";
+import { dateTime, deviceLabel, duration } from "@/lib/format";
 
-export default function Page() {
-  return <PlaceholderPage routeKey="/sessions/[id]" agentPage="/sessions" />;
+export default function SessionPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const f = useFilters();
+  const sp = useSearchParams();
+  const t = sp.get("t");
+  const initialMs = t && !Number.isNaN(Number(t)) ? Number(t) : undefined;
+  const s = useSession(id);
+  const rec = useRecording(id, !!s.data?.has_recording);
+  const player = useRef<PlayerHandle>(null);
+  const [cur, setCur] = useState(0);
+  const startedAt = useMemo(() => (s.data ? new Date(s.data.started_at).getTime() : 0), [s.data]);
+  const d = s.data;
+
+  const notFound = s.isError;
+  return (
+    <PageFrame routeKey="/sessions/[id]" agentPage="/sessions" title={d ? `${d.ad_name ?? "Oturum"} · ${dateTime(d.started_at)}` : undefined}
+      description={d ? `${deviceLabel(d.device)} · ${d.browser} · ${d.landing_path}` : undefined}
+      actions={<Link href={f.href("/sessions", undefined, { keepAd: false })} className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-card px-2.5 text-sm hover:border-primary/40"><ArrowLeft className="size-3.5" />Oturumlar</Link>}>
+      {s.isLoading && <><CardSkeleton className="h-16" /><CardSkeleton className="h-96" /></>}
+      {notFound && (s.error as { status?: number })?.status === 404
+        ? <EmptyState title={PAGES["/sessions/[id]"].empty.title} body={PAGES["/sessions/[id]"].empty.body} cta="Oturumlara dön" href={f.href("/sessions", undefined, { keepAd: false })} />
+        : notFound && <ErrorState error={s.error} onRetry={() => s.refetch()} />}
+      {d && (
+        <>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm shadow-sm">
+            <span className="inline-flex items-center gap-1.5"><Megaphone className="size-4 text-muted-foreground" />{d.ad_name ?? "Reklam dışı"}</span>
+            <span className="inline-flex items-center gap-1.5"><DeviceIcon device={d.device} className="text-muted-foreground" />{deviceLabel(d.device)} · {d.browser} / {d.os}</span>
+            <span className="inline-flex items-center gap-1.5 tabular-nums"><Clock className="size-4 text-muted-foreground" />{duration(d.duration_s)}</span>
+            <span className="inline-flex items-center gap-1.5"><Target className="size-4 text-muted-foreground" />
+              {d.goal_reached ? <Pill tone="green">Hedefe ulaştı</Pill> : <Pill tone="muted">Hedefe ulaşmadı</Pill>}</span>
+            <SessionBadges rage={d.has_rage_click} error={d.has_error} goal={false} />
+            {d.ad_id && <Link href={f.href("/sessions", { ad_id: d.ad_id }, { keepAd: false })} className="ml-auto font-medium text-primary hover:underline">Bu reklamın diğer oturumları →</Link>}
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+            <section>
+              {rec.isLoading && <CardSkeleton className="h-96" />}
+              {rec.data && <RecordingPlayer ref={player} events={rec.data.events} startedAt={startedAt} initialMs={initialMs} onTime={setCur} />}
+              {!rec.isLoading && !rec.data && (
+                <EmptyState icon={<VideoOff className="size-5" />} title="Bu oturumun kaydı yok"
+                  body="Tüm oturumlar kaydedilmez. Sağdaki olay akışı yine de ziyaretçinin ne yaptığını adım adım gösterir." className="py-20" />
+              )}
+            </section>
+            <aside className="rounded-xl border bg-card p-3 shadow-sm">
+              <h2 className="mb-2 px-2 text-sm font-semibold">Olay akışı <span className="font-normal text-muted-foreground">· tıkla, kayıt o ana atlasın</span></h2>
+              <Timeline events={d.events} currentMs={rec.data ? cur : undefined} onSeek={(ms) => player.current?.seek(ms)} />
+            </aside>
+          </div>
+        </>
+      )}
+    </PageFrame>
+  );
 }

@@ -91,8 +91,8 @@ export function useRecording(id: string | undefined, enabled = true) {
 export const useCompare = (rows: string, cols: string, metric: CompareMetric = "conversion") =>
   useFiltered<Compare>("compare", "/api/compare", { rows, cols, metric });
 export const useHeatmapPages = () => useFiltered<HeatmapPage[]>("hm-pages", "/api/heatmap/pages");
-export const useHeatmapClicks = (path: string | undefined) => useFiltered<HeatmapClicks>("hm-clicks", "/api/heatmap/clicks", { path }, { enabled: !!path });
-export const useHeatmapScroll = (path: string | undefined) => useFiltered<HeatmapScroll>("hm-scroll", "/api/heatmap/scroll", { path }, { enabled: !!path });
+export const useHeatmapClicks = (path: string | undefined, device: string = "mobile") => useFiltered<HeatmapClicks>("hm-clicks", "/api/heatmap/clicks", { path, device }, { enabled: !!path });
+export const useHeatmapScroll = (path: string | undefined, device: string = "mobile") => useFiltered<HeatmapScroll>("hm-scroll", "/api/heatmap/scroll", { path, device }, { enabled: !!path });
 export function heatmapSnapshotUrl(site: string, path: string, device?: string | null) {
   return apiUrl("/api/heatmap/snapshot", { site, path, device });
 }

@@ -1,6 +1,138 @@
 "use client";
-import { PlaceholderPage } from "@/components/page-frame";
+import { useCallback } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ChevronLeft, ChevronRight, PlayCircle, X, Flame, AlertTriangle } from "lucide-react";
+import { PageFrame } from "@/components/page-frame";
+import { DataTable, type Column } from "@/components/data-table";
+import { EmptyState, ErrorState, TableSkeleton } from "@/components/states";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DeviceIcon, SessionBadges, STEP_LABEL } from "@/components/sessions/labels";
+import { useSessions } from "@/lib/api";
+import { useFilters } from "@/lib/filters";
+import { PAGES, T } from "@/lib/copy";
+import { dateTime, deviceLabel, duration, int } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import type { SessionRow } from "@/lib/types";
 
-export default function Page() {
-  return <PlaceholderPage routeKey="/sessions" adFilter={true} />;
+const PAGE = 50;
+const stepName = (k: string) => STEP_LABEL[k] ?? k;
+const dat = (k: string) => (k === "checkout" ? "ye" : k === "purchase" ? "ya" : "e");
+
+function Toggle({ on, onClick, icon, children }: { on: boolean; onClick: () => void; icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick}
+      className={cn("inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm transition [&>svg]:size-3.5",
+        on ? "border-primary/40 bg-accent font-medium text-accent-foreground" : "bg-card text-muted-foreground hover:text-foreground")}>
+      {icon}{children}
+    </button>
+  );
+}
+
+export default function SessionsPage() {
+  const f = useFilters();
+  const sp = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const go = useCallback((patch: Record<string, string | null>, keepPage = false) => {
+    const n = new URLSearchParams(sp.toString());
+    for (const [k, v] of Object.entries(patch)) { if (v) n.set(k, v); else n.delete(k); }
+    if (!keepPage) n.delete("page");
+    const qs = n.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [sp, router, pathname]);
+
+  const goal = sp.get("goal_reached");
+  const rage = sp.get("has_rage_click") === "true";
+  const err = sp.get("has_error") === "true";
+  const reached = sp.get("reached");
+  const notReached = sp.get("not_reached");
+  const page = Math.max(1, Number(sp.get("page") || 1));
+
+  const q = useSessions({
+    goal_reached: goal === "true" ? true : goal === "false" ? false : undefined,
+    has_rage_click: rage || undefined, has_error: err || undefined,
+    reached: reached || undefined, not_reached: notReached || undefined,
+    limit: PAGE, offset: (page - 1) * PAGE,
+  });
+  const d = q.data;
+  const pages = d ? Math.max(1, Math.ceil(d.total / PAGE)) : 1;
+
+  const cols: Column<SessionRow>[] = [
+    { key: "t", header: "Zaman", sortValue: (r) => r.started_at, cell: (r) => <span className="whitespace-nowrap tabular-nums">{dateTime(r.started_at)}</span> },
+    { key: "dur", header: "Süre", numeric: true, sortValue: (r) => r.duration_s, cell: (r) => duration(r.duration_s) },
+    { key: "dev", header: "Cihaz", cell: (r) => (
+      <span className="inline-flex items-center gap-2" title={`${deviceLabel(r.device)} · ${r.browser} · ${r.os}`}>
+        <DeviceIcon device={r.device} className="text-muted-foreground" />
+        <span>{r.browser}<span className="block text-xs text-muted-foreground">{r.os}</span></span>
+      </span>) },
+    { key: "ad", header: "Reklam", cell: (r) => r.ad_name ? <span className="line-clamp-1 max-w-56">{r.ad_name}</span> : <span className="text-muted-foreground">{r.source === "meta" ? "Reklam (eşleşmedi)" : r.source}</span> },
+    { key: "path", header: "İniş sayfası", cell: (r) => <span className="font-mono text-xs">{r.landing_path}</span> },
+    { key: "step", header: "En uzak adım", cell: (r) => stepName(r.furthest_step) },
+    { key: "badges", header: "Durum", cell: (r) => <SessionBadges rage={r.has_rage_click} error={r.has_error} goal={r.goal_reached} /> },
+    { key: "rec", header: "", className: "w-10", cell: (r) => r.has_recording ? <PlayCircle className="size-5 text-primary" aria-label="Kayıt var" /> : null },
+  ];
+
+  const hasFilters = !!(f.adId || f.device || goal || rage || err || reached || notReached);
+  const chip = (label: string, onX: () => void) => (
+    <span key={label} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/30 bg-accent pl-2.5 pr-1 text-sm text-accent-foreground">
+      {label}
+      <button type="button" aria-label="Filtreyi kaldır" onClick={onX} className="rounded-md p-1 hover:bg-primary/10"><X className="size-3.5" /></button>
+    </span>
+  );
+
+  return (
+    <PageFrame routeKey="/sessions" adFilter>
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={f.device ?? "__all"} onValueChange={(v) => f.set({ device: v === "__all" ? null : (v as string) })}>
+          <SelectTrigger className="h-8 min-w-36 bg-card" aria-label="Cihaz"><SelectValue>{f.device ? deviceLabel(f.device) : T.allDevices}</SelectValue></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all">{T.allDevices}</SelectItem>
+            <SelectItem value="mobile">Mobil</SelectItem>
+            <SelectItem value="desktop">Masaüstü</SelectItem>
+            <SelectItem value="tablet">Tablet</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={goal ?? "__all"} onValueChange={(v) => go({ goal_reached: v === "__all" ? null : (v as string) })}>
+          <SelectTrigger className="h-8 min-w-48 bg-card" aria-label="Hedefe ulaştı mı">
+            <SelectValue>{goal === "true" ? "Hedefe ulaştı: evet" : goal === "false" ? "Hedefe ulaştı: hayır" : "Hedefe ulaştı mı: hepsi"}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all">Hedefe ulaştı mı: hepsi</SelectItem>
+            <SelectItem value="true">Evet</SelectItem>
+            <SelectItem value="false">Hayır</SelectItem>
+          </SelectContent>
+        </Select>
+        <Toggle on={rage} icon={<Flame />} onClick={() => go({ has_rage_click: rage ? null : "true" })}>Öfkeli tıklama</Toggle>
+        <Toggle on={err} icon={<AlertTriangle />} onClick={() => go({ has_error: err ? null : "true" })}>Hata</Toggle>
+        {reached && notReached
+          ? chip(`${stepName(reached)}'${dat(reached)} ulaşıp ${stepName(notReached)}'${dat(notReached)} geçmeyenler`, () => go({ reached: null, not_reached: null }))
+          : <>
+              {reached && chip(`${stepName(reached)}'${dat(reached)} ulaşanlar`, () => go({ reached: null }))}
+              {notReached && chip(`${stepName(notReached)}'${dat(notReached)} geçmeyenler`, () => go({ not_reached: null }))}
+            </>}
+        {hasFilters && (
+          <Button variant="ghost" size="sm" onClick={() => router.replace(f.href(pathname, { ad_id: null, device: null }, { keepAd: false }))}>Filtreleri temizle</Button>
+        )}
+        <span className="ml-auto text-sm text-muted-foreground tabular-nums">{d ? `${int(d.total)} oturum` : ""}</span>
+      </div>
+
+      {q.isLoading && <TableSkeleton rows={10} />}
+      {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
+      {d && d.rows.length === 0 && <EmptyState title={PAGES["/sessions"].empty.title} body={PAGES["/sessions"].empty.body} />}
+      {d && d.rows.length > 0 && (
+        <>
+          <DataTable columns={cols} rows={d.rows} rowKey={(r) => r.id} onRowClick={(r) => router.push(f.href(`/sessions/${r.id}`, undefined, { keepAd: false }))} />
+          <div className="flex items-center justify-between text-sm text-muted-foreground">
+            <span className="tabular-nums">{int((page - 1) * PAGE + 1)}–{int(Math.min(page * PAGE, d.total))} / {int(d.total)}</span>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => go({ page: String(page - 1) }, true)}><ChevronLeft className="size-4" />Önceki</Button>
+              <span className="tabular-nums">{page} / {pages}</span>
+              <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => go({ page: String(page + 1) }, true)}>Sonraki<ChevronRight className="size-4" /></Button>
+            </div>
+          </div>
+        </>
+      )}
+    </PageFrame>
+  );
 }

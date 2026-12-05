@@ -202,9 +202,15 @@ export interface HeatmapClicks {
   height: number;
   points: { x: number; y: number; v: number }[];
   max: number;
+  total?: number;
+  elements?: { selector: string; text: string; clicks: number; rage: number; x: number; y: number }[];
 }
 export interface HeatmapScroll {
   bands: { from_pct: number; to_pct: number; reach: number }[];
+  views?: number;
+  width?: number | null;
+  height?: number | null;
+  snapshot_url?: string;
 }
 
 export interface QuerySpec {

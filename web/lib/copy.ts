@@ -114,3 +114,14 @@ export const T = {
   cvr: "Dönüşüm oranı",
   pageHeaderAgentContext: "Ajan bu sayfayı bağlam olarak görür.",
 };
+
+export const EV = {
+  eventsTitle: "Olaylar",
+  eventsHint: "Sitede yakalanan olaylar. Hedef olarak işaretlediğin olaylar dönüşüm sayılır.",
+  goalsTitle: "Hedefler",
+  goalsHint: "Dönüşüm saydığın olaylar ve sayfalar. Birincil hedef, panelin her yerinde varsayılan olarak kullanılır.",
+  noEvents: "Henüz olay yok",
+  noEventsBody: "Takip kodu kurulunca gelen olaylar burada listelenir.",
+  noGoals: "Henüz hedef tanımlı değil",
+  noGoalsBody: "Bir olayı hedef olarak işaretle ya da yeni hedef ekle; dönüşümler ona göre sayılır.",
+};
