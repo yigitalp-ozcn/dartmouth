@@ -55,13 +55,13 @@ Session analytics accept a required `site`, optional inclusive `from` and `to` d
 
 See `agent.md`. Streams are `text/event-stream` with events `thread`, `step` (`tool`, `label`, optional `mode`), `text` (`delta`), `finding` (finding object) and `done`.
 
-- `GET /api/agent/status?site=…&from&to` returns `{"llm": false, "model": "meta/muse-glimmer-30b", "mode": "basic", "ready": true, "reason": null}`. `mode` is `basic` without `LLM_API_KEY`. With `site`, `ready` says whether any ad has `loss_status = "ok"`; otherwise `reason` carries the Turkish sentence the agent says. Unknown site 404.
+- `GET /api/agent/status?site=…&from&to` returns `{"llm": true, "model": "meta/muse-glimmer-30b", "mode": "llm", "ready": true, "reason": null}`. `mode` is `off` without `LLM_API_KEY`; then chat and investigate stream one `text` ("Ajan kapalı: …") and `done`. With `site`, `ready` says whether any ad has `loss_status = "ok"`; otherwise `reason` carries the Turkish sentence the agent says. Unknown site 404.
 - `POST /api/agent/chat` accepts `site`, `thread_id` (nullable), `message` and `context` (`page`, `from`, `to`, `ad_id`) and streams the answer.
-- `POST /api/agent/investigate?site=…&ad_id&from&to` streams one investigation.
+- `POST /api/agent/investigate?site=…&ad_id&from&to` runs the agent with a fixed "investigate this ad" instruction (a new thread) and streams it.
 - `GET /api/agent/threads?site=…` lists threads (`id`, `title`, `created_at`); `GET /api/agent/threads/{id}` returns its messages (a finding message carries the finding).
 - `GET /api/findings?site=…&status&ad_id` lists findings, pending first then by `lost_per_day`. `POST /api/findings/{id}/approve` and `/reject` set the status and return the finding; unknown id 404. A finding has `id`, `ad_id`, `ad_name` (from `meta_ads`), `created_at`, `title`, `detail`, `step_key`, `device`, `rule`, `rate_ad`, `n_ad`, `rate_cmp`, `n_cmp`, `p_value`, `lost_per_day`, `evidence` (`session_id`, `t_ms`, `note`), `action`, `status` and `origin`.
 
-Model settings (`.env`): `LLM_API_KEY` (empty = Basit mod), `LLM_BASE_URL`, `LLM_MODEL`, `LLM_VISION_MODEL`.
+Model settings (`.env`): `LLM_API_KEY` (empty = agent off), `LLM_BASE_URL`, `LLM_MODEL`, `LLM_VISION_MODEL`.
 
 ## Meta connection (read-only)
 
