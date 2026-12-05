@@ -8,16 +8,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useCompare, useGoals } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { PAGES } from "@/lib/copy";
+import { dimLabel } from "@/lib/format";
+import { LowDataNote } from "@/components/low-data-note";
 import type { Compare, CompareMetric } from "@/lib/types";
 
 const DIMS: Record<string, string> = { ad: "Reklam kimliği", utm_campaign: "Kampanya", device: "Cihaz", source: "Kaynak", browser: "Tarayıcı" };
 const METRICS: Record<CompareMetric, string> = { conversion: "Dönüşüm oranı", visitors: "Ziyaretçi", events: "Olay" };
 // The heat table needs stable string keys, including for unattributed traffic.
-function tableData(data: Compare<string | null>): Compare {
+// Browser names are labelled like everywhere else ("Other" -> "Bilinmiyor").
+function tableData(data: Compare<string | null>, rowDim: string, colDim: string): Compare {
   const key = (value: string | null) => JSON.stringify(value);
+  const label = (dim: string, k: { key: string | null; label: string }) => (k.key === null ? k.label : dimLabel(dim, k.key) ?? k.label);
   return { ...data,
-    rows: data.rows.map((r) => ({ ...r, key: key(r.key) })),
-    cols: data.cols.map((c) => ({ ...c, key: key(c.key) })),
+    rows: data.rows.map((r) => ({ ...r, key: key(r.key), label: label(rowDim, r) })),
+    cols: data.cols.map((c) => ({ ...c, key: key(c.key), label: label(colDim, c) })),
     cells: data.cells.map((c) => ({ ...c, row: key(c.row), col: key(c.col) })),
     row_totals: data.row_totals.map((r) => ({ ...r, key: key(r.key) })),
     col_totals: data.col_totals.map((c) => ({ ...c, key: key(c.key) })),
@@ -52,7 +56,7 @@ export default function ComparePage() {
 
   const goals = useGoals();
   const q = useCompare(rows, cols, metric);
-  const d = q.data && tableData(q.data);
+  const d = q.data && tableData(q.data, rows, cols);
   const goalOpts = Object.fromEntries((goals.data ?? []).map((g) => [String(g.id), g.name]));
   const goalVal = f.goal ?? String((goals.data ?? []).find((g) => g.is_primary)?.id ?? "");
 
@@ -82,6 +86,7 @@ export default function ComparePage() {
       {d && (d.rows.length === 0 || d.total.sessions === 0) && <EmptyState title={PAGES["/compare"].empty.title} body={PAGES["/compare"].empty.body} />}
       {d && d.rows.length > 0 && d.total.sessions > 0 && (
         <>
+          {d.total.sessions < 30 && <LowDataNote sessions={d.total.sessions} />}
           <HeatTable data={d} metric={metric} rowLabel={DIMS[rows]} colLabel={DIMS[cols]} onCell={open} />
           <p className="text-xs text-muted-foreground">Hücreye tıklayınca o gruptaki oturumlar açılır. Soluk hücrelerde 30&apos;dan az oturum var; oran güvenilir değil.</p>
         </>

@@ -37,19 +37,21 @@ export const PAGES: Record<string, { title: string; description: string; empty: 
   "/settings": { title: "Ayarlar", description: "Takip kodu, hedefler, Meta bağlantısı ve gizlilik ayarları.", empty: { title: "Ayar bulunamadı", body: "Önce bir site seç." } },
 };
 
-/** Two suggestion chips per page for the agent bar. */
-export const SUGGESTIONS: Record<string, [string, string]> = {
-  "/": ["En çok para kaybettiren reklam hangisi?", "Kış kabanı reklamını incele"],
-  "/campaigns": ["En çok para kaybettiren reklam hangisi?", "Triko reklamı neden satmıyor?"],
-  "/funnel": ["Mobilde en çok nerede kaybediyoruz?", "Kış kabanı reklamı neden satmıyor?"],
-  "/sessions": ["Öfkeli tıklama olan oturumlarda ortak ne var?", "Bu reklamdan gelenler nerede çıkıyor?"],
-  "/compare": ["Hangi reklam mobilde kötü?", "Masaüstü ile mobil farkı nereden geliyor?"],
-  "/reports": ["Hangi reklam form getiriyor?", "Mobilde hangi reklam kaybettiriyor?"],
-  "/heatmap": ["Kaban sayfasında insanlar nereye tıklıyor?", "Sayfanın ne kadarı görülüyor?"],
-  "/agent": ["En çok para kaybettiren reklam hangisi?", "Kış kabanı reklamını incele"],
+/** Names from the site's own data (`/api/agent/suggestions`); every field may be missing. */
+export interface SuggestionNames { ad?: string | null; page?: string | null; goal?: string | null }
+/** Two suggestion chips per page for the agent bar, built from the site's own ad, page and goal names.
+ *  Without data they name nothing (design.md, "Agent suggestions"). */
+const SUGGESTIONS: Record<string, (n: SuggestionNames) => [string, string]> = {
+  "/": ({ ad }) => ["En çok para kaybettiren reklam hangisi?", ad ? `“${ad}” reklamını incele` : "Hangi kaynaktan gelenler hedefe ulaşıyor?"],
+  "/campaigns": ({ ad }) => ["En çok para kaybettiren reklam hangisi?", ad ? `“${ad}” neden hedef getirmiyor?` : "Hangi kampanya en çok hedef getiriyor?"],
+  "/funnel": ({ ad }) => ["Mobilde en çok nerede kaybediyoruz?", ad ? `“${ad}” reklamından gelenler nerede düşüyor?` : "Ziyaretçiler en çok hangi adımda çıkıyor?"],
+  "/sessions": () => ["Öfkeli tıklama olan oturumlarda ortak ne var?", "Hedefe ulaşmayan oturumlar nerede bitiyor?"],
+  "/compare": ({ ad }) => [ad ? "Hangi reklam mobilde kötü?" : "Hangi kaynak mobilde kötü?", "Masaüstü ile mobil farkı nereden geliyor?"],
+  "/reports": ({ goal }) => [goal ? `Hangi reklam “${goal}” getiriyor?` : "Hangi reklam hedef getiriyor?", "Mobilde hangi reklam kaybettiriyor?"],
+  "/heatmap": ({ page }) => [page ? `${page} sayfasında insanlar nereye tıklıyor?` : "İnsanlar en çok nereye tıklıyor?", "Sayfanın ne kadarı görülüyor?"],
 };
-/** Pages without their own pair fall back to the overview's. */
-export const suggestionsFor = (key: string): [string, string] => SUGGESTIONS[key] ?? SUGGESTIONS["/"];
+/** Pages without their own pair (including /agent) fall back to the overview's. */
+export const suggestionsFor = (key: string, names: SuggestionNames = {}): [string, string] => (SUGGESTIONS[key] ?? SUGGESTIONS["/"])(names);
 
 export const T = {
   agentPlaceholder: "Ajana sor…",
@@ -95,6 +97,21 @@ export const T = {
   visitors: "Ziyaretçi",
   sessions: "Oturum",
   cvr: "Dönüşüm oranı",
+  recordingRate: "Kayıt oranı",
+  recordingRateHint: "Oynatılabilir kaydı olan oturumların payı",
+  trafficCards: "Trafik",
+  chartTitle2: "Günlük oturum ve hedef",
+  chartSessions: "Oturum",
+  // Data trust (design.md, "Data trust rules")
+  lowDataBody: (n?: number) =>
+    `Bu seçimde ${n !== undefined ? `yalnızca ${n} oturum var` : "30'dan az oturum var"}. Oranlar ve düşüşler güvenilir değil; tarih aralığını genişlet.`,
+  lowDataCell: "30'dan az oturum",
+  funnelLowData: "Az veride en büyük kayıp gösterilmez: her geçişin öncesinde en az 30 oturum olmalı.",
+  recordingMissing: "Kayıt eksik",
+  recordingMissingHint: "Kaydı hiç gelmedi ya da tam sayfa görüntüsü yok; oynatılamaz.",
+  recordingBroken: "Bu oturumun kaydı eksik ya da bozuk; olay akışı yanda.",
+  skipInactive: "Boşlukları atla",
+  daysIn: (tz: string) => `Günler: ${tz}`,
 };
 
 export const EV = {

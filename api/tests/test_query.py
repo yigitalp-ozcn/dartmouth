@@ -21,7 +21,7 @@ def fixture_site():
     now = datetime.now(UTC).replace(hour=1, minute=0, second=0, microsecond=0)
     with conn() as c:
         c.execute("DELETE FROM sites WHERE id=%s", (SITE,))
-        c.execute("INSERT INTO sites (id,name,domain) VALUES (%s,'Q','q.example')", (SITE,))
+        c.execute("INSERT INTO sites (id,name,domain,timezone) VALUES (%s,'Q','q.example','UTC')", (SITE,))
         c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort) VALUES (%s,'Buy','event','purchase',true,1)", (SITE,))
         c.execute("INSERT INTO goals (site_id,name,kind,match,sort) VALUES (%s,'Receipt','page',%s,2)",
                   (SITE, "/order_done/100%/"))
@@ -43,8 +43,8 @@ def fixture_site():
                 campaign = "Kış" if aid != "q3" else "none"
                 if aid == "q3" and i == 0:
                     campaign = "(yok)"
-                c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,ad_id,utm_campaign,source,device,browser) "
-                          "VALUES (%s,%s,%s,%s,%s,%s,%s,'meta',%s,'Chrome')",
+                c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,ad_id,utm_campaign,source,device,browser,page_count) "
+                          "VALUES (%s,%s,%s,%s,%s,%s,%s,'meta',%s,'Chrome',1)",
                           (sid, SITE, vid, start, start + timedelta(seconds=60), aid, campaign, device))
                 evs = ["page_view", "view_item"]
                 if i < buys:
@@ -58,8 +58,8 @@ def fixture_site():
         n += 1
         start = now + timedelta(minutes=n)
         c.execute("INSERT INTO visitors (id,site_id,first_seen) VALUES (%s,%s,%s)", (f"qv{n}", SITE, start))
-        c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,source,device) VALUES "
-                  "(%s,%s,%s,%s,%s,'google','desktop')", (f"qs{n}", SITE, f"qv{n}", start, start))
+        c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,source,device,page_count) VALUES "
+                  "(%s,%s,%s,%s,%s,'google','desktop',1)", (f"qs{n}", SITE, f"qv{n}", start, start))
         c.execute("INSERT INTO events (site_id,session_id,visitor_id,ts,type,path) VALUES (%s,%s,%s,%s,'purchase','/')",
                   (SITE, f"qs{n}", f"qv{n}", start))
     yield
@@ -129,6 +129,8 @@ def test_empty_site_setup():
         assert q.setup(f.site)["checklist"] == [
             {"key": "snippet", "label": "Takip kodunu kur", "done": False},
             {"key": "goal", "label": "Hedef tanımla", "done": True},
+            {"key": "meta", "label": "Meta hesabını bağla", "done": False},
+            {"key": "url_params", "label": "URL parametrelerini kopyala", "done": False},
         ]
     finally:
         with conn() as c:
@@ -163,7 +165,8 @@ def test_page_goal_and_funnel_step_use_literal_prefix():
 
 def test_sessions_total_when_offset_is_past_filtered_rows():
     f = F.with_(device="mobile", ad_id="q1")
-    assert q.sessions(f, goal_reached=True, offset=50) == {"rows": [], "total": 2}
+    r = q.sessions(f, goal_reached=True, offset=50)
+    assert r["rows"] == [] and r["total"] == 2
 
 
 def test_funnel_without_steps_is_empty():
@@ -171,8 +174,8 @@ def test_funnel_without_steps_is_empty():
         c.execute("INSERT INTO sites (id,name,domain) VALUES ('qnosteps','Q','q2.example')")
     try:
         f = q.Filters(site="qnosteps")
-        assert q.funnel(f) == {"steps": [], "breakdown": []}
-        assert q.funnel(f, "device") == {"steps": [], "breakdown": []}
+        assert q.funnel(f) == {"steps": [], "breakdown": [], "low_data": True}
+        assert q.funnel(f, "device") == {"steps": [], "breakdown": [], "low_data": True}
     finally:
         with conn() as c:
             c.execute("DELETE FROM sites WHERE id='qnosteps'")
@@ -181,8 +184,8 @@ def test_funnel_without_steps_is_empty():
 def test_click_heatmap_ignores_rage_clicks():
     from datetime import datetime
     with conn() as c:
-        c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,device) "
-                  "VALUES ('qhm',%s,'qv',%s,%s,'mobile')", (SITE, datetime.now(UTC), datetime.now(UTC)))
+        c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,device,page_count) "
+                  "VALUES ('qhm',%s,'qv',%s,%s,'mobile',1)", (SITE, datetime.now(UTC), datetime.now(UTC)))
         for t in ("click", "rage_click"):
             c.execute("INSERT INTO events (site_id,session_id,visitor_id,ts,type,path,x,y,page_w,device) "
                       "VALUES (%s,'qhm','qv',now(),%s,'/hm',100,100,390,'mobile')", (SITE, t))

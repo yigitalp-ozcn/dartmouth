@@ -3,13 +3,10 @@ import gzip
 import json
 import re
 from pathlib import Path
-from datetime import timedelta
-
 from ..config import DATA_DIR
 from ..db import fetchall, fetchone
-from .core import (BadQuery, Filters, DEVICE_LABELS, UTC, _ts, get_goals, get_steps, goal_sql, iso, primary_goal,
-                   ratio, step_selects, where)
-from .metrics import LOW_DATA
+from .core import (LOW_DATA, BadQuery, Filters, DEVICE_LABELS, countable, day_bucket, get_goals, get_steps, goal_sql,
+                   iso, period_bounds, period_days, primary_goal, ratio, step_selects, where)
 
 
 # ---------------- sessions ----------------
@@ -22,7 +19,8 @@ def _row(r: dict, steps: list[dict]) -> dict:
             "page_count": r["page_count"], "device": r["device"], "browser": r["browser"], "os": r["os"],
             "ad_id": r["ad_id"], "utm_source": r["utm_source"], "utm_campaign": r["utm_campaign"], "source": r["source"],
             "landing_path": r["landing_path"], "furthest_step": furthest, "goal_reached": bool(r["goal_hit"]),
-            "has_rage_click": r["has_rage_click"], "has_error": r["has_error"], "has_recording": r["has_recording"]}
+            "has_rage_click": r["has_rage_click"], "has_error": r["has_error"], "has_recording": r["has_recording"],
+            "recording": "ok" if r["has_recording"] and r.get("has_full_snapshot") else "missing"}
 
 
 def _session_select(goal, steps, params: dict) -> str:
@@ -33,7 +31,7 @@ def _session_select(goal, steps, params: dict) -> str:
 
 def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None = None,
              not_reached: str | None = None, has_rage_click: bool | None = None,
-             has_error: bool | None = None, limit: int = 50, offset: int = 0) -> dict:
+             has_error: bool | None = None, recording: str | None = None, limit: int = 50, offset: int = 0) -> dict:
     f = f.resolved()
     goal = primary_goal(f.site, f.goal_id)
     steps = get_steps(f.site)
@@ -53,14 +51,23 @@ def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None =
         cond.append("q.has_rage_click" if has_rage_click else "NOT q.has_rage_click")
     if has_error is not None:
         cond.append("q.has_error" if has_error else "NOT q.has_error")
+    if recording not in (None, "", "missing", "ok"):
+        raise ValueError("recording must be missing|ok")
+    if recording == "missing":
+        cond.append("NOT (q.has_recording AND q.has_full_snapshot)")
+    elif recording == "ok":
+        cond.append("q.has_recording AND q.has_full_snapshot")
     params.update(lim=max(1, min(int(limit), 500)), off=max(0, int(offset)))
     condition = "WHERE " + " AND ".join(cond) if cond else ""
     rows = fetchall(
         f"WITH matching AS (SELECT q.* FROM ({inner}) q {condition}), "
         "page AS (SELECT * FROM matching ORDER BY started_at DESC, id LIMIT %(lim)s OFFSET %(off)s) "
-        "SELECT totals.total_n, page.* FROM (SELECT count(*) AS total_n FROM matching) totals "
+        "SELECT totals.total_n, totals.playable_n, page.* FROM (SELECT count(*) AS total_n, "
+        "count(*) FILTER (WHERE has_recording AND has_full_snapshot) AS playable_n FROM matching) totals "
         "LEFT JOIN page ON true ORDER BY page.started_at DESC, page.id", params)
-    return {"total": rows[0]["total_n"], "rows": [_row(r, steps) for r in rows if r["id"] is not None]}
+    total = rows[0]["total_n"]
+    return {"total": total, "recording_rate": round(ratio(rows[0]["playable_n"], total), 4) if total else None,
+            "rows": [_row(r, steps) for r in rows if r["id"] is not None]}
 
 
 _TL = {
@@ -220,8 +227,9 @@ def run_query(f: Filters, event: str | None = None, measure: str = "count", brea
     if granularity not in ("total", "day"):
         raise ValueError(f"unknown granularity {granularity}")
     f = f.resolved()
-    params = {"site": f.site, "t0": _ts(f.date_from), "t1": _ts(f.date_to + timedelta(days=1))}
-    cond = ["e.site_id=%(site)s", "e.ts >= %(t0)s", "e.ts < %(t1)s"]
+    t0, t1 = period_bounds(f)
+    params = {"site": f.site, "t0": t0, "t1": t1}
+    cond = ["e.site_id=%(site)s", "e.ts >= %(t0)s", "e.ts < %(t1)s", countable("s")]
     if event:
         params["ev"] = event
         cond.append("e.type=%(ev)s")
@@ -247,15 +255,17 @@ def run_query(f: Filters, event: str | None = None, measure: str = "count", brea
             params[f"v{i}"] = str(val)
             cond.append(f"{col} {'=' if op == 'eq' else 'IS DISTINCT FROM'} %(v{i})s")
     m = MEASURES[measure]
-    date_e = "(e.ts AT TIME ZONE 'UTC')::date" if granularity == "day" else "NULL::date"
+    date_e = day_bucket("e.ts", f, params) if granularity == "day" else "NULL::int"
     bd_e = f"NULLIF({FIELDS[breakdown]}, '')" if breakdown else "NULL::text"
     frm = "FROM events e JOIN sessions s ON s.id=e.session_id"
     sql = (f"SELECT {date_e} AS d, {bd_e} AS b, {m} AS v {frm} "
            f"WHERE {' AND '.join(cond)} GROUP BY 1,2 ORDER BY 1,2 LIMIT {MAX_ROWS}")
     rows = fetchall(sql, params)
-    total = fetchone(f"SELECT {m} AS v {frm} WHERE {' AND '.join(cond)}", params)["v"]
-    out = [[str(r["d"]) if r["d"] else None, r["b"], r["v"]] for r in rows]
-    return {"columns": ["date", "breakdown", "value"], "rows": out, "total": total}
+    tot = fetchone(f"SELECT {m} AS v, count(DISTINCT e.session_id) AS n {frm} WHERE {' AND '.join(cond)}", params)
+    days = period_days(f)
+    out = [[str(days[r["d"] - 1]) if r["d"] else None, r["b"], r["v"]] for r in rows]
+    return {"columns": ["date", "breakdown", "value"], "rows": out, "total": tot["v"],
+            "sessions": tot["n"], "low_data": tot["n"] < LOW_DATA}
 
 
 # ---------------- events catalogue ----------------
@@ -263,8 +273,11 @@ def events_catalogue(f: Filters) -> list[dict]:
     f = f.resolved()
     goals = get_goals(f.site)
     gtypes = {g["match"] for g in goals if g["kind"] in ("event", "custom")}
-    rows = fetchall("SELECT type, count(*) AS count, max(ts) AS last_seen FROM events "
-                    "WHERE site_id=%(s)s AND ts >= %(t0)s AND ts < %(t1)s GROUP BY type ORDER BY count DESC",
-                    {"s": f.site, "t0": _ts(f.date_from), "t1": _ts(f.date_to + timedelta(days=1))})
+    t0, t1 = period_bounds(f)
+    rows = fetchall("SELECT e.type, count(*) AS count, max(e.ts) AS last_seen FROM events e "
+                    "JOIN sessions s ON s.id=e.session_id "
+                    f"WHERE e.site_id=%(s)s AND e.ts >= %(t0)s AND e.ts < %(t1)s AND {countable('s')} "
+                    "GROUP BY e.type ORDER BY count DESC",
+                    {"s": f.site, "t0": t0, "t1": t1})
     return [{"type": r["type"], "count": r["count"], "last_seen": iso(r["last_seen"]),
              "is_goal": r["type"] in gtypes} for r in rows]

@@ -18,8 +18,17 @@ def filters(site: str, date_from: date | None = Query(None, alias="from"), date_
     return q.Filters(site=site, date_from=date_from, date_to=date_to, ad_id=ad_id, device=device, goal_id=goal)
 
 
-def _dev(f: q.Filters) -> str:
-    return "desktop" if f.device == "desktop" else "mobile"
+def _dev(f: q.Filters, path: str | None = None) -> str:
+    """Explicit device wins; otherwise the device with more clicks on this page (desktop on a tie)."""
+    if f.device == "desktop":
+        return "desktop"
+    if f.device in ("mobile", "tablet"):
+        return "mobile"
+    if path:
+        for p in q.heatmap_pages(f):
+            if p["path"] == path:
+                return "mobile" if p["clicks_mobile"] > p["clicks_desktop"] else "desktop"
+    return "desktop"
 
 
 @router.get("/api/heatmap/pages")
@@ -29,7 +38,7 @@ def pages(f: q.Filters = Depends(filters)):
 
 @router.get("/api/heatmap/clicks")
 def clicks(path: str, f: q.Filters = Depends(filters)):
-    dev = _dev(f)
+    dev = _dev(f, path)
     try:
         snap = snapshot.get_snapshot(f.site, path, dev)
     except Exception as e:  # page unreachable
@@ -42,7 +51,7 @@ def clicks(path: str, f: q.Filters = Depends(filters)):
 
 @router.get("/api/heatmap/scroll")
 def scroll(path: str, f: q.Filters = Depends(filters)):
-    dev = _dev(f)
+    dev = _dev(f, path)
     r = q.heatmap_scroll(f, path, dev)
     s = snapshot.peek(f.site, path, dev)
     r.update(device=dev, snapshot_url="/api/heatmap/snapshot?" + urlencode({"site": f.site, "path": path, "device": dev}),

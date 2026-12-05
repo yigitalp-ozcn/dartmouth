@@ -185,8 +185,8 @@ def itest():
                 n += 1
                 sid = f"is{n}"
                 dev = "desktop" if k % 2 else "mobile"
-                c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,ad_id,source,device) "
-                          "VALUES (%s,%s,%s,%s,%s,%s,'meta',%s)", (sid, SITE, f"iv{n}", day, day, i, dev))
+                c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,ad_id,source,device,page_count) "
+                          "VALUES (%s,%s,%s,%s,%s,%s,'meta',%s,1)", (sid, SITE, f"iv{n}", day, day, i, dev))
                 if k < goals:
                     c.execute("INSERT INTO events (site_id,session_id,visitor_id,ts,type) "
                               "VALUES (%s,%s,%s,%s,'purchase')", (SITE, sid, f"iv{n}", day))

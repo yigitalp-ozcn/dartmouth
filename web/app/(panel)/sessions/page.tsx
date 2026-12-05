@@ -1,7 +1,7 @@
 "use client";
 import { useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, PlayCircle, X, Flame, AlertTriangle } from "lucide-react";
+import { ChevronLeft, ChevronRight, PlayCircle, X, Flame, AlertTriangle, VideoOff } from "lucide-react";
 import { PageFrame } from "@/components/page-frame";
 import { DataTable, type Column } from "@/components/data-table";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/states";
@@ -11,7 +11,7 @@ import { DeviceIcon, SessionBadges, STEP_LABEL } from "@/components/sessions/lab
 import { useSessions } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { PAGES, T } from "@/lib/copy";
-import { dateTime, deviceLabel, duration, int } from "@/lib/format";
+import { browserLabel, dateTime, deviceLabel, duration, int, osLabel, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SessionRow } from "@/lib/types";
 
@@ -51,13 +51,14 @@ export default function SessionsPage() {
   const campaign = sp.get("utm_campaign");
   const browser = sp.get("browser");
   const missing = sp.get("missing");
+  const recMissing = sp.get("recording") === "missing";
   const page = Math.max(1, Number(sp.get("page") || 1));
 
   const q = useSessions({
     goal_reached: goal === "true" ? true : goal === "false" ? false : undefined,
     has_rage_click: rage || undefined, has_error: err || undefined,
     reached: reached || undefined, not_reached: notReached || undefined,
-    source, utm_campaign: campaign, browser, missing,
+    source, utm_campaign: campaign, browser, missing, recording: recMissing ? "missing" : undefined,
     limit: PAGE, offset: (page - 1) * PAGE,
   });
   const d = q.data;
@@ -67,19 +68,21 @@ export default function SessionsPage() {
     { key: "t", header: "Zaman", sortValue: (r) => r.started_at, cell: (r) => <span className="whitespace-nowrap tabular-nums">{dateTime(r.started_at)}</span> },
     { key: "dur", header: "Süre", numeric: true, sortValue: (r) => r.duration_s, cell: (r) => duration(r.duration_s) },
     { key: "dev", header: "Cihaz", cell: (r) => (
-      <span className="inline-flex items-center gap-2" title={`${deviceLabel(r.device)} · ${r.browser} · ${r.os}`}>
+      <span className="inline-flex items-center gap-2" title={`${deviceLabel(r.device)} · ${browserLabel(r.browser)} · ${osLabel(r.os)}`}>
         <DeviceIcon device={r.device} className="text-muted-foreground" />
-        <span>{r.browser}<span className="block text-xs text-muted-foreground">{r.os}</span></span>
+        <span>{browserLabel(r.browser)}<span className="block text-xs text-muted-foreground">{osLabel(r.os)}</span></span>
       </span>) },
     { key: "source", header: "Kaynak", cell: (r) => r.source || "Belirtilmemiş" },
     { key: "attribution", header: "Kampanya / ad_id", cell: (r) => <span>{r.utm_campaign ?? "—"}<span className="block font-mono text-xs text-muted-foreground">{r.ad_id ?? "—"}</span></span> },
     { key: "path", header: "İniş sayfası", cell: (r) => <span className="font-mono text-xs">{r.landing_path}</span> },
     { key: "step", header: "En uzak adım", cell: (r) => stepName(r.furthest_step) },
     { key: "badges", header: "Durum", cell: (r) => <SessionBadges rage={r.has_rage_click} error={r.has_error} goal={r.goal_reached} /> },
-    { key: "rec", header: "", className: "w-10", cell: (r) => r.has_recording ? <PlayCircle className="size-5 text-primary" aria-label="Kayıt var" /> : null },
+    { key: "rec", header: "", className: "w-10", cell: (r) => r.recording === "ok"
+      ? <PlayCircle className="size-5 text-primary" aria-label="Kayıt var" />
+      : <span title={T.recordingMissingHint} className="inline-flex"><VideoOff className="size-4 text-muted-foreground/70" aria-label={T.recordingMissing} /></span> },
   ];
 
-  const hasFilters = !!(source || campaign || browser || missing || f.adId || f.device || goal || rage || err || reached || notReached);
+  const hasFilters = !!(recMissing || source || campaign || browser || missing || f.adId || f.device || goal || rage || err || reached || notReached);
   const chip = (label: string, onX: () => void) => (
     <span key={label} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/30 bg-accent pl-2.5 pr-1 text-sm text-accent-foreground">
       {label}
@@ -111,6 +114,7 @@ export default function SessionsPage() {
         </Select>
         <Toggle on={rage} icon={<Flame />} onClick={() => go({ has_rage_click: rage ? null : "true" })}>Öfkeli tıklama</Toggle>
         <Toggle on={err} icon={<AlertTriangle />} onClick={() => go({ has_error: err ? null : "true" })}>Hata</Toggle>
+        <Toggle on={recMissing} icon={<VideoOff />} onClick={() => go({ recording: recMissing ? null : "missing" })}>{T.recordingMissing}</Toggle>
         {reached && notReached
           ? chip(`${stepName(reached)}'${dat(reached)} ulaşıp ${stepName(notReached)}'${dat(notReached)} geçmeyenler`, () => go({ reached: null, not_reached: null }))
           : <>
@@ -119,12 +123,15 @@ export default function SessionsPage() {
             </>}
         {source && chip(`Kaynak · ${source}`, () => go({ source: null }))}
         {campaign && chip(`Kampanya · ${campaign}`, () => go({ utm_campaign: null }))}
-        {browser && chip(`Tarayıcı · ${browser}`, () => go({ browser: null }))}
+        {browser && chip(`Tarayıcı · ${browserLabel(browser)}`, () => go({ browser: null }))}
         {missing && chip(`Belirtilmemiş · ${missing}`, () => go({ missing: null }))}
         {hasFilters && (
           <Button variant="ghost" size="sm" onClick={() => router.replace(f.href(pathname, { ad_id: null, device: null }, { keepAd: false }))}>Filtreleri temizle</Button>
         )}
-        <span className="ml-auto text-sm text-muted-foreground tabular-nums">{d ? `${int(d.total)} oturum` : ""}</span>
+        <span className="ml-auto text-sm text-muted-foreground tabular-nums">
+          {d ? `${int(d.total)} oturum` : ""}
+          {d && !recMissing && d.recording_rate !== null && <span title={T.recordingRateHint}> · {T.recordingRate} {pct(d.recording_rate)}</span>}
+        </span>
       </div>
 
       {q.isLoading && <TableSkeleton rows={10} />}

@@ -49,9 +49,9 @@ def funnel(breakdown: str | None = None, f: q.Filters = Depends(filters)):
 
 @router.get("/api/sessions")
 def sessions(goal_reached: bool | None = None, reached: str | None = None, not_reached: str | None = None,
-             has_rage_click: bool | None = None, has_error: bool | None = None, limit: int = 50,
-             offset: int = 0, f: q.Filters = Depends(filters)):
-    return run(q.sessions, f, goal_reached, reached, not_reached, has_rage_click, has_error, limit, offset)
+             has_rage_click: bool | None = None, has_error: bool | None = None, recording: str | None = None,
+             limit: int = 50, offset: int = 0, f: q.Filters = Depends(filters)):
+    return run(q.sessions, f, goal_reached, reached, not_reached, has_rage_click, has_error, recording, limit, offset)
 
 
 @router.get("/api/sessions/{session_id}")

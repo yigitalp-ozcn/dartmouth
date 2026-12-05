@@ -1,19 +1,54 @@
 """Shared pieces: Filters, goal / funnel-step SQL helpers, formatting. No endpoint logic here."""
+import time
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..db import fetchall, fetchone
 
 UTC = timezone.utc
 DEVICE_LABELS = {"mobile": "Mobil", "desktop": "Masaüstü", "tablet": "Tablet"}
+DEFAULT_TZ = "Europe/Istanbul"
+LOW_DATA = 30  # metrics.md, "Countable sessions": one low-data threshold for every screen
 
 
 class BadQuery(ValueError):
     """Malformed free-form query spec (HTTP 422)."""
 
 
-def today() -> date:
-    return datetime.now(UTC).date()
+def _zone(tz: str | None) -> ZoneInfo:
+    try:
+        return ZoneInfo(tz or DEFAULT_TZ)
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo(DEFAULT_TZ)
+
+
+def today(tz: str | None = None) -> date:
+    return datetime.now(_zone(tz)).date()
+
+
+_TZ_CACHE: dict[str, tuple[float, str]] = {}
+_TZ_TTL = 30.0
+
+
+def site_tz(site: str) -> str:
+    """The site's IANA timezone (days are cut in it). Cached briefly; `forget_site_tz` after a change."""
+    hit = _TZ_CACHE.get(site)
+    if hit and hit[0] > time.monotonic():
+        return hit[1]
+    r = fetchone("SELECT timezone FROM sites WHERE id=%(s)s", {"s": site})
+    tz = (r or {}).get("timezone") or DEFAULT_TZ
+    _TZ_CACHE[site] = (time.monotonic() + _TZ_TTL, tz)
+    return tz
+
+
+def forget_site_tz(site: str) -> None:
+    _TZ_CACHE.pop(site, None)
+
+
+def countable(a: str = "s") -> str:
+    """Sessions that count in every metric: a page view, not a bot, not test traffic (metrics.md)."""
+    return f"{a}.page_count > 0 AND NOT {a}.is_bot AND NOT {a}.is_test"
 
 
 @dataclass
@@ -30,13 +65,15 @@ class Filters:
     missing: tuple[str, ...] = ()
     exclude_ad_id: str | None = None   # agent cohort tests: only ad sessions of OTHER ads
     exclude_browser: str | None = None
+    tz: str | None = None              # site timezone; filled by resolved()
 
     def resolved(self) -> "Filters":
-        to = self.date_to or today()
+        tz = self.tz or site_tz(self.site)
+        to = self.date_to or today(tz)
         frm = self.date_from or (to - timedelta(days=13))
         if frm > to:
             raise ValueError("from > to")
-        return replace(self, date_from=frm, date_to=to)
+        return replace(self, date_from=frm, date_to=to, tz=tz)
 
     @property
     def days(self) -> int:
@@ -53,16 +90,37 @@ class Filters:
         return replace(self, **kw)
 
 
-def _ts(d: date) -> datetime:
-    return datetime(d.year, d.month, d.day, tzinfo=UTC)
+def _ts(d: date, tz: str | None = None) -> datetime:
+    """Local midnight of day `d` in `tz` (default UTC), as an aware datetime."""
+    return datetime(d.year, d.month, d.day, tzinfo=_zone(tz) if tz else UTC)
+
+
+def period_bounds(f: Filters) -> tuple[datetime, datetime]:
+    f = f.resolved()
+    return _ts(f.date_from, f.tz), _ts(f.date_to + timedelta(days=1), f.tz)
+
+
+def period_days(f: Filters) -> list[date]:
+    f = f.resolved()
+    return [f.date_from + timedelta(days=i) for i in range(f.days)]
+
+
+def day_bucket(col: str, f: Filters, params: dict, pname: str = "dayb") -> str:
+    """SQL int expression: 1-based index of the site-local day of timestamp `col` within the period
+    (index i ↔ period_days(f)[i-1]). Bounds are computed here, so the database needs no timezone data."""
+    f = f.resolved()
+    days = period_days(f)
+    params[pname] = [_ts(d, f.tz) for d in days]
+    return f"width_bucket({col}, %({pname})s::timestamptz[])"
 
 
 def where(f: Filters, params: dict, a: str = "s", pfx: str = "", skip: tuple = ()) -> str:
-    """WHERE fragment for sessions alias `a`. `skip` may contain 'ad_id', 'device'."""
+    """WHERE fragment for sessions alias `a` (countable sessions only). `skip` may contain 'ad_id', 'device'."""
     f = f.resolved()
-    params.update({pfx + "site": f.site, pfx + "t0": _ts(f.date_from),
-                   pfx + "t1": _ts(f.date_to + timedelta(days=1))})
-    p = [f"{a}.site_id=%({pfx}site)s", f"{a}.started_at >= %({pfx}t0)s", f"{a}.started_at < %({pfx}t1)s"]
+    t0, t1 = period_bounds(f)
+    params.update({pfx + "site": f.site, pfx + "t0": t0, pfx + "t1": t1})
+    p = [f"{a}.site_id=%({pfx}site)s", f"{a}.started_at >= %({pfx}t0)s", f"{a}.started_at < %({pfx}t1)s",
+         countable(a)]
     for field in ("ad_id", "utm_campaign", "source", "device", "browser"):
         if field in skip:
             continue

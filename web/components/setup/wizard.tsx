@@ -2,12 +2,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, Copy, ExternalLink, Loader2, Sparkles } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { markUrlParamsCopied, request, useCreateSite, useGoalMutations, useGoals, useMetaStatus, useSites } from "@/lib/api";
+import { markSetup, request, useCreateSite, useGoalMutations, useGoals, useMetaStatus, useSites } from "@/lib/api";
 import { BRAND, META } from "@/lib/copy";
 import { MetaConnectionCard } from "@/components/meta/connection-card";
 import { LinkCheckTable } from "@/components/meta/link-check";
@@ -241,6 +241,7 @@ function GoalStep({ siteId, onBack, onNext }: { siteId: string; onBack: () => vo
 
 function MetaStep({ siteId, onBack, onNext }: { siteId: string; onBack: () => void; onNext: () => void }) {
   const status = useMetaStatus(siteId);
+  const qc = useQueryClient();
   const done = !!status.data?.connected && !!status.data.account;
   return (
     <div className="space-y-5">
@@ -252,7 +253,7 @@ function MetaStep({ siteId, onBack, onNext }: { siteId: string; onBack: () => vo
       <div className="flex items-center justify-between">
         <Button type="button" variant="ghost" onClick={onBack}><ArrowLeft />Geri</Button>
         {done ? <Button onClick={onNext}>İleri<ArrowRight /></Button>
-          : <Button variant="outline" onClick={onNext}>{META.skip}<ArrowRight /></Button>}
+          : <Button variant="outline" onClick={() => { void markSetup(siteId, "meta_skipped", qc); onNext(); }}>{META.skip}<ArrowRight /></Button>}
       </div>
     </div>
   );
@@ -260,6 +261,7 @@ function MetaStep({ siteId, onBack, onNext }: { siteId: string; onBack: () => vo
 
 function LinkStep({ siteId, onBack }: { siteId: string; onBack: () => void }) {
   const status = useMetaStatus(siteId);
+  const qc = useQueryClient();
   const meta = !!status.data?.connected && !!status.data.account;
   return (
     <div className="space-y-5">
@@ -269,7 +271,7 @@ function LinkStep({ siteId, onBack }: { siteId: string; onBack: () => void }) {
           : "Kaynak, kampanya ve reklam kimliğini kendi değerlerinle değiştir. Parametreleri bağlantıya ekle."}
       </p>
       <Code text={meta ? META.paramsTemplate
-        : "utm_source=facebook&utm_medium=paid_social&utm_campaign=kampanya_adi&ad_id=reklam_kimligi"} onCopy={() => markUrlParamsCopied(siteId)} />
+        : "utm_source=facebook&utm_medium=paid_social&utm_campaign=kampanya_adi&ad_id=reklam_kimligi"} onCopy={() => void markSetup(siteId, "url_params", qc)} />
       {meta && (
         <div className="space-y-2">
           <h2 className="text-sm font-semibold">{META.linkTitle}</h2>

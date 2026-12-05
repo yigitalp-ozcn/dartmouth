@@ -5,11 +5,12 @@ import { AlertTriangle, ArrowRight } from "lucide-react";
 import { PageFrame } from "@/components/page-frame";
 import { EmptyState, ErrorState, CardSkeleton, TableSkeleton } from "@/components/states";
 import { FunnelBars, biggestDrop } from "@/components/funnel/funnel-bars";
+import { LowDataNote } from "@/components/low-data-note";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { buttonVariants } from "@/components/ui/button";
 import { request } from "@/lib/client";
 import { useFilters } from "@/lib/filters";
-import { PAGES } from "@/lib/copy";
+import { PAGES, T } from "@/lib/copy";
 import { int, pct } from "@/lib/format";
 import type { Funnel, FunnelStep } from "@/lib/types";
 
@@ -79,7 +80,10 @@ export default function FunnelPage() {
       {empty && <EmptyState title={PAGES["/funnel"].empty.title} body={PAGES["/funnel"].empty.body} />}
       {q.data && !empty && (
         <>
-          {worst && worst.drop > 0 && (
+          {(q.data.low_data || !worst) && (
+            <LowDataNote>{q.data.low_data ? T.lowDataBody(steps[0]?.count) : T.funnelLowData}</LowDataNote>
+          )}
+          {!q.data.low_data && worst && worst.drop > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-accent/60 px-4 py-3">
               <div className="flex items-center gap-3">
                 <div className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground"><AlertTriangle className="size-4" /></div>

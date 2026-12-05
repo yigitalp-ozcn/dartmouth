@@ -1,13 +1,12 @@
 "use client";
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import { request, useSites, apiUrl, ApiError } from "./client";
-import { useSyncExternalStore } from "react";
 import { useFilters } from "./filters";
 import type {
   CampaignDimension, CampaignRow, Compare, CompareMetric, EventCatalogItem, Funnel, Goal, GoalInput,
   HeatmapClicks, HeatmapPage, HeatmapScroll, Overview, QueryResult, QuerySpec, Recording, SavedReport,
   SessionDetail, SessionsResponse, SetupInfo, Site,
-  AgentStatus, AgentThread, Finding,
+  AgentStatus, AgentSuggestions, AgentThread, Finding,
   AuthStatus, LinkCheck, MetaActionType, MetaAdAccount, MetaCampaigns, MetaMeasurement, MetaStatus,
 } from "./types";
 
@@ -45,26 +44,24 @@ function useFiltered<T>(
 export const absUrl = (u: string | null | undefined) => u ?? "";
 
 // ---- Sites & setup
-const copiedKey = (site: string) => `setup-url-params:${site}`;
-export function markUrlParamsCopied(site: string) {
-  localStorage.setItem(copiedKey(site), "1");
-  window.dispatchEvent(new Event("setup-progress"));
-}
-function subscribeSetup(notify: () => void) {
-  window.addEventListener("storage", notify);
-  window.addEventListener("setup-progress", notify);
-  return () => {
-    window.removeEventListener("storage", notify);
-    window.removeEventListener("setup-progress", notify);
-  };
-}
+/** The four wizard steps, all tracked on the server (design.md, "Setup"). */
 export function useSetup(siteId?: string) {
   const f = useFilters();
   const id = siteId ?? f.site;
-  const copied = useSyncExternalStore(subscribeSetup, () => localStorage.getItem(copiedKey(id)) === "1", () => false);
-  const query = useQuery({ queryKey: ["setup", id], queryFn: () => request<SetupInfo>(`/api/sites/${id}/setup`), enabled: !!id, refetchInterval: 15_000 });
-  const data = query.data;
-  return { ...query, data: data && { ...data, checklist: [...data.checklist, { key: "url_params", label: "URL parametrelerini kopyala", done: copied }] } };
+  return useQuery({ queryKey: ["setup", id], queryFn: () => request<SetupInfo>(`/api/sites/${id}/setup`), enabled: !!id, refetchInterval: 15_000 });
+}
+/** Record a setup step done on the server: the URL template was copied, or the Meta step skipped. */
+export async function markSetup(site: string, key: "url_params" | "meta_skipped", qc?: ReturnType<typeof useQueryClient>) {
+  try { await request<void>(`/api/sites/${site}/setup/${key}`, { method: "POST" }); } catch { /* best effort */ }
+  qc?.invalidateQueries({ queryKey: ["setup", site] });
+}
+export function useUpdateSite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...b }: { id: string; extra_domains?: string[]; timezone?: string }) =>
+      request<Site>(`/api/sites/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
+    onSuccess: () => qc.invalidateQueries(),
+  });
 }
 export function useCreateSite() {
   const qc = useQueryClient();
@@ -82,7 +79,8 @@ export function useCampaigns(groupBy: CampaignDimension, allAdIds = false) {
 export const useFunnel = (breakdown?: "device" | "ad") => useFiltered<Funnel>("funnel", "/api/funnel", { breakdown });
 export interface SessionsQuery {
   source?: string | null; utm_campaign?: string | null; browser?: string | null; missing?: string | null;
-  goal_reached?: boolean; reached?: string; not_reached?: string; has_rage_click?: boolean; has_error?: boolean; limit?: number; offset?: number;
+  goal_reached?: boolean; reached?: string; not_reached?: string; has_rage_click?: boolean; has_error?: boolean;
+  recording?: "missing" | "ok" | null; limit?: number; offset?: number;
 }
 export const useSessions = (q: SessionsQuery = {}) => useFiltered<SessionsResponse>("sessions", "/api/sessions", q as Extra);
 export function useSession(id: string | undefined) {
@@ -94,8 +92,8 @@ export function useRecording(id: string | undefined, enabled = true) {
 export const useCompare = (rows: string, cols: string, metric: CompareMetric = "conversion") =>
   useFiltered<Compare<string | null>>("compare", "/api/compare", { rows, cols, metric });
 export const useHeatmapPages = () => useFiltered<HeatmapPage[]>("hm-pages", "/api/heatmap/pages");
-export const useHeatmapClicks = (path: string | undefined, device: string = "mobile") => useFiltered<HeatmapClicks>("hm-clicks", "/api/heatmap/clicks", { path, device }, { enabled: !!path });
-export const useHeatmapScroll = (path: string | undefined, device: string = "mobile") => useFiltered<HeatmapScroll>("hm-scroll", "/api/heatmap/scroll", { path, device }, { enabled: !!path });
+export const useHeatmapClicks = (path: string | undefined, device: string | undefined) => useFiltered<HeatmapClicks>("hm-clicks", "/api/heatmap/clicks", { path, device }, { enabled: !!path && !!device });
+export const useHeatmapScroll = (path: string | undefined, device: string | undefined) => useFiltered<HeatmapScroll>("hm-scroll", "/api/heatmap/scroll", { path, device }, { enabled: !!path && !!device });
 export function heatmapSnapshotUrl(site: string, path: string, device?: string | null) {
   return apiUrl("/api/heatmap/snapshot", { site, path, device });
 }
@@ -209,6 +207,14 @@ export function useAgentStatus() {
     queryKey: ["agent-status", f.site, f.from, f.to],
     queryFn: () => request<AgentStatus>("/api/agent/status", { params: { site: f.site, from: f.from, to: f.to } }),
     enabled: f.ready, retry: false, staleTime: 60_000,
+  });
+}
+export function useAgentSuggestions(enabled = true) {
+  const f = useFilters();
+  return useQuery({
+    queryKey: ["agent-suggestions", f.site, f.from, f.to],
+    queryFn: () => request<AgentSuggestions>("/api/agent/suggestions", { params: { site: f.site, from: f.from, to: f.to } }),
+    enabled: f.ready && enabled, retry: false, staleTime: 300_000,
   });
 }
 export function useFindings(status: string = "pending") {

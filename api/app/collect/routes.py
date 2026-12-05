@@ -3,6 +3,7 @@ import gzip
 import json
 import logging
 import math
+import os
 import re
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -13,7 +14,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, ValidationError
 from user_agents import parse as parse_ua
 
-from ..config import DATA_DIR, DEMO_STORE_DIR, TRACKER_JS
+from ..config import COLLECT_ALLOW_LOCALHOST, DATA_DIR, DEMO_STORE_DIR, PUBLIC_API_URL, TRACKER_JS
 from ..db import conn
 
 router = APIRouter()
@@ -28,6 +29,13 @@ META_SOURCES = {"facebook", "instagram", "fb", "ig", "meta"}
 SEARCH_HOST_RE = re.compile(r"^(www\.|search\.|m\.)?(google|bing|duckduckgo|yahoo|yandex|ecosia)\.[a-z]{2,}(\.[a-z]{2,})?$")
 SOCIAL_EXACT = {"t.co", "x.com", "fb.com", "lnkd.in"}
 SOCIAL_HOSTS = ("facebook.", "instagram.", "l.instagram.", "twitter.", "tiktok.", "pinterest.", "youtube.", "linkedin.")
+# metrics.md, "Countable sessions": tools and headless browsers; generic crawlers via ua-parser's is_bot
+BOT_UA_RE = re.compile(
+    r"curl|wget|python-requests|python-urllib|httpx|aiohttp|go-http-client|okhttp|axios|node-fetch|undici|"
+    r"headlesschrome|playwright|puppeteer|phantomjs|selenium|webdriver|"
+    r"(?:^|[^a-z])(?:bot|spider|crawler|crawl)(?:[^a-z]|$)", re.I)
+DEMO_SITE = "demo"
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 
 # ---------- models ----------
@@ -53,6 +61,7 @@ class Ctx(BaseModel):
     referrer: str | None = None
     screen_w: float | None = None
     ua: str | None = None
+    test: bool | None = None
 
 
 class Attr(BaseModel):
@@ -83,6 +92,7 @@ class RecordBody(BaseModel):
     session_id: str
     seq: int
     visitor_id: str | None = None
+    test: bool | None = None
     events: list[dict] = []
 
 
@@ -146,6 +156,12 @@ def _parse_ts(s: str | None, now: datetime) -> datetime:
     return now
 
 
+def is_bot_ua(ua_str: str | None) -> bool:
+    if not (ua_str or "").strip():
+        return True
+    return bool(BOT_UA_RE.search(ua_str)) or parse_ua(ua_str).is_bot
+
+
 def _device(ua_str: str) -> dict:
     ua = parse_ua(ua_str or "")
     in_app = bool(re.search(r"FBAN|FBAV|FB_IAB|Instagram", ua_str or ""))
@@ -155,7 +171,8 @@ def _device(ua_str: str) -> dict:
         browser = "Instagram"
     elif re.search(r"FBAN|FBAV", ua_str or ""):
         browser = "Facebook"
-    return {"device": device, "browser": browser, "os": ua.os.family or "Other", "in_app": in_app}
+    return {"device": device, "browser": browser, "os": ua.os.family or "Other", "in_app": in_app,
+            "is_bot": is_bot_ua(ua_str)}
 
 
 def classify_source(attr: Attr, referrer: str | None, site_host: str | None) -> str:
@@ -180,14 +197,66 @@ def classify_source(attr: Attr, referrer: str | None, site_host: str | None) -> 
 
 
 def _get_site(c, site_id: str):
-    row = c.execute("SELECT id, domain FROM sites WHERE id=%(i)s", {"i": site_id}).fetchone()
+    row = c.execute("SELECT id, domain, extra_domains FROM sites WHERE id=%(i)s", {"i": site_id}).fetchone()
     if not row:
         raise HTTPException(404, "unknown site")
     return row
 
 
+# ---------- site boundary (api.md, "Site boundary") ----------
+def norm_host(value: str | None) -> str | None:
+    """'https://WWW.Shop.com:443/x' or 'shop.com' -> 'shop.com'. None when nothing usable."""
+    v = (value or "").strip().lower()
+    if not v:
+        return None
+    try:
+        host = urlparse(v if "//" in v else "//" + v).hostname
+    except ValueError:
+        return None
+    if not host:
+        return None
+    host = host.rstrip(".")
+    return host[4:] if host.startswith("www.") else host
+
+
+def allowed_hosts(site) -> set[str]:
+    hosts = {h for h in (norm_host(d) for d in [site["domain"], *(site.get("extra_domains") or [])]) if h}
+    if site["id"] == DEMO_SITE:  # the demo store: public origin, and the internal origin snapshots open
+        for u in (PUBLIC_API_URL, os.getenv("STORE_URL", "")):
+            h = norm_host(u)
+            if h:
+                hosts.add(h)
+    return hosts
+
+
+def host_allowed(site, host: str | None) -> bool:
+    if not host:
+        return False
+    if COLLECT_ALLOW_LOCALHOST and host in LOCAL_HOSTS:
+        return True
+    return any(host == d or host.endswith("." + d) for d in allowed_hosts(site))
+
+
+def request_host(request: Request, url: str | None = None) -> str | None:
+    for v in (url, request.headers.get("origin"), request.headers.get("referer")):
+        h = norm_host(v) if v and v != "null" else None
+        if h:
+            return h
+    return None
+
+
+def _reject(c, site_id: str, host: str | None, where: str) -> None:
+    c.execute("UPDATE sites SET rejected_count = rejected_count + 1, rejected_last_at = now() WHERE id=%(i)s",
+              {"i": site_id})
+    log.info("%s rejected for site %s: host %r not allowed", where, site_id, host)
+
+
+def _is_test(request: Request, flag: bool | None) -> bool:
+    return bool(flag) or request.headers.get("x-postclick-test") == "1"
+
+
 def _ensure_session(c, site, sid, vid, started, ua_str, referrer=None, attr: Attr | None = None,
-                    url=None, landing_path=None, screen_w=None):
+                    url=None, landing_path=None, screen_w=None, is_test=False):
     attr = attr or Attr()
     d = _device(ua_str)
     try:
@@ -198,12 +267,16 @@ def _ensure_session(c, site, sid, vid, started, ua_str, referrer=None, attr: Att
     c.execute(
         """INSERT INTO sessions (id, site_id, visitor_id, started_at, ended_at, landing_url, landing_path, referrer,
              ad_id, adset_id, campaign_id, utm_source, utm_medium, utm_campaign, fbclid, source,
-             device, browser, os, screen_w, in_app_browser)
+             device, browser, os, screen_w, in_app_browser, is_bot, is_test)
            VALUES (%(id)s,%(site)s,%(vid)s,%(t)s,%(t)s,%(url)s,%(lp)s,%(ref)s,
              %(ad)s,%(adset)s,%(camp)s,%(us)s,%(um)s,%(uc)s,%(fb)s,%(src)s,
-             %(dev)s,%(br)s,%(os)s,%(sw)s,%(iab)s)
+             %(dev)s,%(br)s,%(os)s,%(sw)s,%(iab)s,%(bot)s,%(test)s)
            ON CONFLICT (id) DO UPDATE SET
              started_at = LEAST(sessions.started_at, EXCLUDED.started_at),
+             -- a placeholder takes the tracker's UA verdict; otherwise once a bot or a test, always one
+             is_bot = CASE WHEN sessions.visitor_id='unknown' THEN EXCLUDED.is_bot
+                           ELSE sessions.is_bot OR EXCLUDED.is_bot END,
+             is_test = sessions.is_test OR EXCLUDED.is_test,
              -- fill in details if the row was created as a placeholder by /record
              device = CASE WHEN sessions.visitor_id='unknown' THEN EXCLUDED.device ELSE sessions.device END,
              browser = CASE WHEN sessions.visitor_id='unknown' THEN EXCLUDED.browser ELSE sessions.browser END,
@@ -229,7 +302,7 @@ def _ensure_session(c, site, sid, vid, started, ua_str, referrer=None, attr: Att
          "ref": referrer or None, "ad": attr.ad_id, "adset": attr.adset_id, "camp": attr.campaign_id,
          "us": attr.utm_source, "um": attr.utm_medium, "uc": attr.utm_campaign, "fb": attr.fbclid,
          "src": src, "dev": d["device"], "br": d["browser"], "os": d["os"], "sw": screen_w,
-         "iab": d["in_app"]})
+         "iab": d["in_app"], "bot": d["is_bot"], "test": bool(is_test)})
 
 
 # ---------- endpoints ----------
@@ -269,8 +342,12 @@ def _collect(b: CollectBody, request: Request):
     ad = attr.ad_id
     first_ad = (attr.first_ad_id or attr.ad_id or "")[:200] or None
     sw = _clamp(b.context.screen_w, 0, 100000)
+    host = request_host(request, b.context.url)
     with conn() as c, c.transaction():
         site = _get_site(c, b.site)
+        if not host_allowed(site, host):
+            _reject(c, b.site, host, "collect")
+            return
         c.execute("UPDATE sites SET first_event_at=%(n)s WHERE id=%(i)s AND first_event_at IS NULL",
                   {"n": now, "i": b.site})
         first_ts = min((t for _, t in evs), default=now)
@@ -279,7 +356,7 @@ def _collect(b: CollectBody, request: Request):
         url = b.context.url
         landing_path = pv or (urlparse(url).path if url else None)
         _ensure_session(c, site, b.session_id, b.visitor_id, first_ts, ua_str, b.context.referrer,
-                        attr, url, landing_path, sw)
+                        attr, url, landing_path, sw, _is_test(request, b.context.test))
         srow = c.execute("SELECT source, device FROM sessions WHERE id=%(i)s", {"i": b.session_id}).fetchone()
         c.execute(
             """INSERT INTO visitors (id, site_id, first_seen, first_ad_id, first_source)
@@ -333,8 +410,17 @@ def _record(b: RecordBody, request: Request):
             ts0 = datetime.fromtimestamp(float(b.events[0].get("timestamp")) / 1000, tz=timezone.utc)
         except (TypeError, ValueError, OSError, OverflowError):
             pass
+    host = request_host(request)
+    full = any(isinstance(e, dict) and e.get("type") == 2 for e in b.events)
     with conn() as c:
-        site = _get_site(c, b.site)  # validate the site before touching the filesystem
+        site = _get_site(c, b.site)  # validate the site and its host before touching the filesystem
+        if not host_allowed(site, host):
+            with c.transaction():
+                _reject(c, b.site, host, "record")
+            return
+        owner = c.execute("SELECT site_id FROM sessions WHERE id=%(i)s", {"i": b.session_id}).fetchone()
+        if owner and owner["site_id"] != b.site:
+            raise HTTPException(409, "session belongs to another site")
         d = DATA_DIR / "recordings" / b.session_id
         d.mkdir(parents=True, exist_ok=True)
         f = d / f"{b.seq:05d}.json.gz"
@@ -342,14 +428,16 @@ def _record(b: RecordBody, request: Request):
             json.dump(b.events, fh, separators=(",", ":"))
         with c.transaction():
             # placeholder session if /collect has not arrived yet; /collect fills the details later
-            _ensure_session(c, site, b.session_id, "unknown", ts0, request.headers.get("user-agent", ""))
+            _ensure_session(c, site, b.session_id, "unknown", ts0, request.headers.get("user-agent", ""),
+                            is_test=_is_test(request, b.test))
             c.execute(
                 """INSERT INTO recording_chunks (session_id, seq, first_ts, path)
                    VALUES (%(s)s,%(q)s,%(t)s,%(p)s)
                    ON CONFLICT (session_id, seq) DO UPDATE SET first_ts=EXCLUDED.first_ts, path=EXCLUDED.path""",
                 {"s": b.session_id, "q": b.seq, "t": ts0, "p": str(f.resolve())})
-            c.execute("UPDATE sessions SET has_recording=true, ended_at=GREATEST(ended_at,%(t)s) WHERE id=%(i)s",
-                      {"t": now, "i": b.session_id})
+            c.execute("UPDATE sessions SET has_recording=true, has_full_snapshot = has_full_snapshot OR %(f)s, "
+                      "ended_at=GREATEST(ended_at,%(t)s) WHERE id=%(i)s",
+                      {"t": now, "f": full, "i": b.session_id})
 
 
 # ---------- static demo store (APIRouter mounts are dropped by include_router, so a catch-all route) ----------

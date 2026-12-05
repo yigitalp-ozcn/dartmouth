@@ -11,6 +11,10 @@ import { record } from 'rrweb';
   var SESSION_MS = 30 * 60 * 1000;
   var UA = navigator.userAgent; // read once at load: some browsers report a different UA while the page unloads
   var LS = safeStore(function () { return window.localStorage; });
+  var SS = safeStore(function () { return window.sessionStorage; });
+  // ?pc_test=1 marks this tab's traffic as a test: stored, never counted (contracts/metrics.md)
+  if (/[?&]pc_test=1(&|$)/.test(location.search)) SS.set('pc_test', '1');
+  var TEST = SS.get('pc_test') === '1';
   var uuid = function () {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
@@ -194,7 +198,7 @@ import { record } from 'rrweb';
     try {
       body = JSON.stringify({
         site: SITE, visitor_id: visitorId, session_id: sess.id,
-        context: { url: cleanUrl(location.href), referrer: cleanUrl(document.referrer), screen_w: screen.width || window.innerWidth, ua: UA },
+        context: { url: cleanUrl(location.href), referrer: cleanUrl(document.referrer), screen_w: screen.width || window.innerWidth, ua: UA, test: TEST || undefined },
         attribution: attribution,
         events: queue
       });
@@ -307,7 +311,7 @@ import { record } from 'rrweb';
       var seq = sess.seq++;
       saveSession();
       var rb;
-      try { rb = JSON.stringify({ site: SITE, visitor_id: visitorId, session_id: sess.id, seq: seq, events: p }); } catch (e) { return; }
+      try { rb = JSON.stringify({ site: SITE, visitor_id: visitorId, session_id: sess.id, seq: seq, test: TEST || undefined, events: p }); } catch (e) { return; }
       send('/record', rb, beacon);
     });
   }

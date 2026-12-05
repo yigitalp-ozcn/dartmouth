@@ -219,8 +219,10 @@ def record(force: bool = False) -> None:
         return
     from playwright.sync_api import sync_playwright
     with conn() as c:
-        c.execute("INSERT INTO sites (id,name,domain,is_sample) VALUES (%s,'Recording rig','localhost',false)",
-                  (REC_SITE,))
+        # the rig's pages are served by the demo store, so its temporary site allows the store host
+        from urllib.parse import urlparse
+        c.execute("INSERT INTO sites (id,name,domain,is_sample) VALUES (%s,'Recording rig',%s,false)",
+                  (REC_SITE, urlparse(STORE).hostname or "localhost"))
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch()
@@ -289,7 +291,8 @@ def attach(site: str = "demo", verbose: bool = True) -> int:
     with conn() as c:
         with c.transaction():
             c.execute("DELETE FROM recording_chunks WHERE session_id IN (SELECT id FROM sessions WHERE site_id=%s AND is_synthetic)", (site,))
-            c.execute("UPDATE sessions SET has_recording=false WHERE site_id=%s AND is_synthetic", (site,))
+            c.execute("UPDATE sessions SET has_recording=false, has_full_snapshot=false "
+                      "WHERE site_id=%s AND is_synthetic", (site,))
             for s in rows:
                 sid = s["id"]
                 evtypes = types.get(sid, {})
@@ -307,18 +310,20 @@ def attach(site: str = "demo", verbose: bool = True) -> int:
                 out = DATA_DIR / "recordings" / sid
                 shutil.rmtree(out, ignore_errors=True)
                 out.mkdir(parents=True)
+                full = False
                 for seq, src in enumerate(sorted(m["dir"].glob("*.json.gz"))):
                     with gzip.open(src, "rt", encoding="utf-8") as fh:
                         data = json.load(fh)
                     for e in data:
                         e["timestamp"] = int(e["timestamp"] + shift)
+                        full = full or e.get("type") == 2
                     dst = out / f"{seq:05d}.json.gz"
                     with gzip.open(dst, "wt", encoding="utf-8") as fh:
                         json.dump(data, fh, separators=(",", ":"))
                     first = datetime.fromtimestamp(data[0]["timestamp"] / 1000, tz=UTC) if data else s["started_at"]
                     c.execute("INSERT INTO recording_chunks (session_id,seq,first_ts,path) VALUES (%s,%s,%s,%s)",
                               (sid, seq, first, str(dst.resolve())))
-                c.execute("UPDATE sessions SET has_recording=true WHERE id=%s", (sid,))
+                c.execute("UPDATE sessions SET has_recording=true, has_full_snapshot=%s WHERE id=%s", (full, sid))
                 n += 1
     if verbose:
         print(f"attached recordings to {n} sessions")

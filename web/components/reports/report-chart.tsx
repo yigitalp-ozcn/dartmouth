@@ -1,6 +1,6 @@
 "use client";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis, Legend } from "recharts";
-import { dateShort, int } from "@/lib/format";
+import { dateShort, dimLabel, int } from "@/lib/format";
 import type { QueryResult } from "@/lib/types";
 import type { ChartKind, RSpec } from "./spec";
 
@@ -11,7 +11,7 @@ export function shape(res: QueryResult, spec: RSpec) {
   const hasDate = spec.granularity === "day";
   const hasBd = !!spec.breakdown;
   if (!hasDate) {
-    const rows = res.rows.map((r) => ({ name: String(r[1] ?? "(yok)"), value: Number(r[2]) })).sort((a, b) => b.value - a.value);
+    const rows = res.rows.map((r) => ({ name: dimLabel(spec.breakdown, r[1] === null ? null : String(r[1])) ?? "(yok)", value: Number(r[2]) })).sort((a, b) => b.value - a.value);
     return { kind: "cat" as const, rows, series: ["value"] };
   }
   if (!hasBd) return { kind: "time" as const, rows: res.rows.map((r) => ({ name: String(r[0]), value: Number(r[2]) })), series: ["value"] };
@@ -22,7 +22,7 @@ export function shape(res: QueryResult, spec: RSpec) {
   const groups = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
   const keys = new Map(groups.map(([value], index) => [value, `series${index}`]));
   const labels = Object.fromEntries(groups.map(([value], index) => [
-    `series${index}`, value === null ? "Belirtilmemiş" : String(value),
+    `series${index}`, value === null ? "Belirtilmemiş" : dimLabel(spec.breakdown, String(value)) ?? String(value),
   ]));
   const byDate = new Map<string, Record<string, number | string>>();
   for (const row of res.rows) {

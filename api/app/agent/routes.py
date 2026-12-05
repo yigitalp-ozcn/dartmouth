@@ -69,6 +69,29 @@ def status(site: str | None = None, date_from: date | None = Query(None, alias="
     return out
 
 
+@router.get("/api/agent/suggestions")
+def suggestions(site: str, date_from: date | None = Query(None, alias="from"),
+                date_to: date | None = Query(None, alias="to")):
+    """Names from the site's own data for the panel's suggested questions (api.md): never a sample ad name
+    on a site that does not have that ad."""
+    _site(site)
+    f = q.Filters(site=site, date_from=date_from, date_to=date_to).resolved()
+    ads = [a for c in q.meta_campaigns(f)["campaigns"] for s in c["adsets"] for a in s["ads"]]
+    ad = None
+    for key in ("lost_money", "spend", "sessions"):
+        best = max((a for a in ads if (a.get(key) or 0) > 0), key=lambda a: a[key], default=None)
+        if best:
+            ad = {"id": best["id"], "name": best["name"] or best["id"]}
+            break
+    if ad is None:  # no Meta data: the most visited ad_id seen on the site
+        row = next((r for r in q.campaigns(f, "ad_id")["rows"] if r["key"]), None)
+        if row:
+            ad = {"id": row["key"], "name": T.ad_names(site).get(row["key"]) or row["key"]}
+    pages = q.heatmap_pages(f)
+    goal = q.primary_goal(site)
+    return {"ad": ad, "page": pages[0]["path"] if pages else None, "goal": goal["name"] if goal else None}
+
+
 @router.get("/api/findings")
 def findings(site: str, status: str | None = None, ad_id: str | None = None):
     _site(site)
