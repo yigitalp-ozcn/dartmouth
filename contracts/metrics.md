@@ -4,7 +4,7 @@
 
 ## Attribution and period
 
-Session metrics use the session's start time and inclusive UTC dates, defaulting to today and the preceding 13 days. The previous period has equal length. Explicit filters always include the site. The tracker reuses a visitor ID across visits and rotates the session after 30 minutes of inactivity. The 30-minute window uses the most recent activity across all tabs, so an idle tab does not split a session that another tab keeps alive. Session attribution includes the landing URL, referrer, classified source, UTM fields, click ID and any supplied ad identifiers. Ad identifiers are text.
+Session metrics use the session's start time and inclusive dates in the site's timezone (`sites.timezone`, default `Europe/Istanbul`), defaulting to today and the preceding 13 days. Daily buckets use the same timezone; Meta insights keep the ad account's timezone. The previous period has equal length. Explicit filters always include the site. The tracker reuses a visitor ID across visits and rotates the session after 30 minutes of inactivity. The 30-minute window uses the most recent activity across all tabs, so an idle tab does not split a session that another tab keeps alive. Session attribution includes the landing URL, referrer, classified source, UTM fields, click ID and any supplied ad identifiers. Ad identifiers are text.
 
 Source classification, checked in this order:
 - `meta`: an `ad_id` or `fbclid`, or a Meta `utm_source`.
@@ -15,6 +15,14 @@ Source classification, checked in this order:
 - `direct`: no referrer.
 
 Source is fixed when the session is created. The only later change allowed is from `direct` to `meta`, when attribution arrives in a later batch.
+
+## Countable sessions
+
+Every session metric (overview, campaigns, compare, funnel, sessions list, heatmaps, reports, event catalogue, lost money, cohort tests) counts only countable sessions: at least one `page_view` (`page_count > 0`), not a bot (`is_bot`) and not test traffic (`is_test`). A session is a bot when its user agent is a known crawler or tool (the ua-parser bot flag, or curl, wget, python-requests, httpx, aiohttp, Go-http-client, okhttp, axios, node-fetch, HeadlessChrome, Playwright, Puppeteer, PhantomJS, Selenium, "bot", "spider", "crawl"). A session is test traffic when the tracker was opened with `?pc_test=1` (kept for the browser tab) or a request carries `X-Postclick-Test: 1`. Bot and test sessions are stored but excluded. Seeded demo sessions (`is_synthetic`) are countable. Session detail and recording endpoints still open any session by ID.
+
+Low data: a population with fewer than 30 sessions has `low_data=true`. One constant serves every screen.
+
+Recording rate: playable recordings divided by countable sessions. A recording is playable when its chunks contain an rrweb full snapshot (event type 2); otherwise the session's `recording` is `missing`.
 
 ## Goals and campaign rows
 
@@ -39,7 +47,9 @@ The comparison matrix intersects two session dimensions and displays either conv
 
 Each configured funnel step counts sessions reaching its matching event or page. The landing step counts all sessions. Step counts use presence within a session. `rate_prev` and `rate_first` divide by the previous and first step counts respectively. The landing step uses 1 for both rates. Later steps with an empty denominator return zero. A funnel with no configured steps returns empty `steps` and `breakdown`.
 
-Free-form reports count events in the UTC period, or distinct visitors or sessions that emitted those events. Goal conversion uses session start time. Report day grouping uses event time.
+The biggest drop is chosen only among transitions whose previous step has at least 30 sessions; the funnel and each step carry `low_data`.
+
+Free-form reports count events in the period (site timezone), or distinct visitors or sessions that emitted those events. Goal conversion uses session start time. Report day grouping uses event time.
 
 ## Heatmaps
 

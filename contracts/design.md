@@ -6,7 +6,7 @@ Postclick is a Turkish-language behavioral analytics panel. The product name is 
 
 | Route | Purpose |
 | --- | --- |
-| `/` | Genel bakış. Goal cards, traffic over time, source and campaign tables. |
+| `/` | Genel bakış. A row of Ziyaretçi, Oturum, Dönüşüm oranı and Kayıt oranı cards, then goal cards, then a daily chart of total sessions (area) and goal sessions (line), then source and campaign tables. |
 | `/agent` | Ajan. Ask about the data; investigate an ad; approve or reject findings. While the agent is on, every page carries the agent bar (question box + two suggestions) that opens this page with the question. |
 | `/campaigns` | Kampanyalar. Group visitors, sessions, goal sessions and conversion by source, UTM campaign or ad ID. Open a group's matching sessions. With a Meta connection (or earlier synced data) the default view is “Meta reklamları”: a campaign > ad set > ad tree with spend. |
 | `/reports` | Raporlar. Select events, measures and breakdowns and save report definitions. |
@@ -15,7 +15,7 @@ Postclick is a Turkish-language behavioral analytics panel. The product name is 
 | `/sessions`, `/sessions/{id}` | Oturumlar. Filter visits, inspect event timelines and play available recordings. |
 | `/heatmap` | Isı haritası. Explore clicks and scroll depth by page and device. |
 | `/events` | Olaylar ve hedefler. Review tracked event types and manage conversion goals. |
-| `/settings` | Ayarlar. Installation snippet, goal definitions with their Meta mapping, Meta connection and privacy information. |
+| `/settings` | Ayarlar. Installation snippet, allowed domains (the main domain plus an editable list, and "Reddedilen istek: N, son: …"), site timezone, goal definitions with their Meta mapping, Meta connection and privacy information. |
 
 Use the same sidebar, top bar and URL-based site/date filters throughout the panel. The top bar offers a site selector, command palette (⌘K), date range, setup checklist and theme toggle. Sample sites show “Örnek veri görüyorsunuz” with a route into installation. Empty sites have an onboarding path. Empty filtered results explain how to change the selection.
 
@@ -26,7 +26,7 @@ The full-screen `/setup` flow has four steps.
 1. Create or choose the site, copy its installation snippet and display “İlk olay bekleniyor…” until collection sets the first-event timestamp.
 2. Choose or define the primary conversion goal for this site.
 3. Meta hesabı (optional). “Meta hesabını bağla” starts OAuth and returns to this step (`/setup?site=…&step=meta`); after connecting, the user picks an ad account. “Bu adımı atla” continues without Meta. Connection errors are shown in Turkish on this step (and in Ayarlar > Meta bağlantısı); `meta_error=permissions` reads “Meta izin vermedi. Uygulamada rolünün olduğundan ve Facebook Login for Business yapılandırmasında ads_read izninin seçili olduğundan emin ol.”
-4. Copy the URL parameter template and replace its example values before adding it to a campaign link. The panel records successful copying locally per site. With a Meta connection the step also shows the link check: how many ads are ok, partial or missing, and the text to add for each.
+4. Copy the URL parameter template and replace its example values before adding it to a campaign link. The panel records a successful copy on the server (`POST /api/sites/{id}/setup/url_params`). Skipping step 3 records `meta_skipped`. The top bar's setup indicator counts the same four steps ("Kurulum x/4"). With a Meta connection the step also shows the link check: how many ads are ok, partial or missing, and the text to add for each.
 
 ## Meta connection (Ayarlar > Meta bağlantısı)
 
@@ -36,7 +36,7 @@ A `meta` tab in Ayarlar. Not connected: a short read-only explanation (“Yalnı
 
 The “Meta reklamları” view of `/campaigns` has two sub-tabs: “Harcama” (default) and “Ölçüm denetimi”.
 
-**Harcama** lists campaigns, expandable to ad sets and ads. Columns: Harcama, Gösterim, Link tıklaması, Oturum, Tıklamadan siteye geliş, Hedef, Dönüşüm oranı, Oturum başına maliyet, Hedef başına maliyet, Kaybedilen para, Günlük kayıp. Money uses the account currency. Meta names are shown; a missing name shows the raw ID. Ad rows show the creative thumbnail and a link-check badge when `ad_id` is missing. Below the tree, “Zayıf eşleşme (yalnızca kampanya adı)” and “Eşleşmeyen reklam kimlikleri” are separate tables without cost columns. A note explains that Meta days use the account timezone and sessions use UTC; another, shown only while a device, browser, source or missing-attribution filter is actually selected, explains that such a filter hides cost figures. Without a connection or synced data the page keeps today's views, hides the spend columns and shows a “Meta hesabını bağla” call to action.
+**Harcama** lists campaigns, expandable to ad sets and ads. Columns: Harcama, Gösterim, Link tıklaması, Oturum, Tıklamadan siteye geliş, Hedef, Dönüşüm oranı, Oturum başına maliyet, Hedef başına maliyet, Kaybedilen para, Günlük kayıp. Money uses the account currency. Meta names are shown; a missing name shows the raw ID. Ad rows show the creative thumbnail and a link-check badge when `ad_id` is missing. Below the tree, “Zayıf eşleşme (yalnızca kampanya adı)” and “Eşleşmeyen reklam kimlikleri” are separate tables without cost columns. A note explains that Meta days use the account timezone and sessions use the site timezone; another, shown only while a device, browser, source or missing-attribution filter is actually selected, explains that such a filter hides cost figures. Without a connection or synced data the page keeps today's views, hides the spend columns and shows a “Meta hesabını bağla” call to action.
 
 - Column headers sort the tree at every level (campaigns, ad sets within a campaign, ads within a set); clicking a header toggles descending/ascending. Default: Kaybedilen para, descending; null values always last.
 - Kaybedilen para / Günlük kayıp: `low_data`, `no_baseline` and `no_spend` show “—” with a Turkish tooltip (“Az veri: reklamın ya da diğer reklamların 30'dan az oturumu var.”, “Kıyaslanacak başka reklam yok ya da diğer reklamlar hiç hedef getirmedi.”, “Bu dönemde harcama yok.”). Ad set, campaign and total rows with `loss_partial` show a small “kısmi” mark with a tooltip that some ads are not included.
@@ -66,5 +66,14 @@ Every unknown URL renders a Turkish 404 inside the root layout: "Sayfa bulunamad
 When `PANEL_PASSWORD` is set, `/login` shows a single password field (“Panel şifresi”) and a “Giriş yap” button; a wrong password shows “Şifre yanlış.”. After login the user returns to the requested page. The sidebar offers “Çıkış yap” only while protection is on.
 
 ## Presentation
+
+Data trust rules:
+
+- **Low data.** Every screen with a rate or comparison shows the same "Az veri" note when its population has fewer than 30 sessions: Genel bakış, Huni, Raporlar, Isı haritası and Karşılaştırma. Huni names its biggest drop only among transitions with at least 30 sessions before the drop. Otherwise the drop banner is replaced by the note.
+- **Times.** Timestamps are shown in the browser's timezone with its abbreviation (e.g. "08:53 GMT+1"). The date picker notes the site timezone that days are cut by. The Meta note about the ad account's timezone stays.
+- **Recordings.** A session whose recording is missing or has no full snapshot carries a "Kayıt eksik" badge. Its page shows "Bu oturumun kaydı eksik ya da bozuk; olay akışı yanda" in place of the player, and the event timeline stays. The Oturumlar header and the Genel bakış cards show "Kayıt oranı".
+- **Names.** Browser and OS values are labelled: "Other" or empty becomes "Bilinmiyor", and automation tools become "Otomatik araç". The player's controls are Turkish ("Boşlukları atla").
+- **Heatmap.** Without an explicit device filter, the heatmap opens on the device with more clicks for that page. The default page is the most viewed one.
+- **Agent suggestions.** Suggested questions come from `/api/agent/suggestions`: the site's own ad, page and goal names. Without data they are generic and name no ad.
 
 Keep metric labels and numbers legible in light and dark themes. Use Turkish labels consistently in navigation, tables, charts and empty states. Show an explicit label for a missing campaign or ad ID. Use the actual attribution string when present. Distinguish a zero metric from an unavailable recording, and an unavailable cost (null, shown as “—”) from zero. Display sample recordings alongside their event timeline.

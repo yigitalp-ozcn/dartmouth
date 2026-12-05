@@ -8,7 +8,13 @@ CREATE TABLE IF NOT EXISTS sites (
   domain        text NOT NULL,
   is_sample     boolean NOT NULL DEFAULT false, -- true => panel shows "Örnek veri" band
   first_event_at timestamptz,                   -- set on first /collect hit (setup screen polls this)
-  created_at    timestamptz NOT NULL DEFAULT now()
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  extra_domains text[] NOT NULL DEFAULT '{}',    -- allowed hosts besides domain (api.md, "Site boundary")
+  timezone      text NOT NULL DEFAULT 'Europe/Istanbul', -- IANA; days are cut in this zone
+  rejected_count integer NOT NULL DEFAULT 0,     -- /collect + /record requests from a host that is not allowed
+  rejected_last_at timestamptz,
+  meta_skipped  boolean NOT NULL DEFAULT false,  -- setup step 3 skipped
+  url_params_copied_at timestamptz               -- setup step 4 done
 );
 
 CREATE TABLE IF NOT EXISTS visitors (
@@ -39,7 +45,10 @@ CREATE TABLE IF NOT EXISTS sessions (
   has_rage_click boolean NOT NULL DEFAULT false,
   has_error     boolean NOT NULL DEFAULT false,
   has_recording boolean NOT NULL DEFAULT false,
-  is_synthetic  boolean NOT NULL DEFAULT false   -- seed / scripted test traffic (said openly to jury)
+  is_synthetic  boolean NOT NULL DEFAULT false,  -- seed / scripted test traffic (said openly to jury); countable
+  is_bot        boolean NOT NULL DEFAULT false,  -- crawler / tool user agent; never counted
+  is_test       boolean NOT NULL DEFAULT false,  -- ?pc_test=1 or X-Postclick-Test; never counted
+  has_full_snapshot boolean NOT NULL DEFAULT false -- a recording chunk holds an rrweb type 2 event (playable)
 );
 CREATE INDEX IF NOT EXISTS sessions_site_time ON sessions(site_id, started_at);
 CREATE INDEX IF NOT EXISTS sessions_ad ON sessions(ad_id);
@@ -279,3 +288,23 @@ CREATE TABLE IF NOT EXISTS agent_messages (
   content    jsonb NOT NULL,                     -- {text} | {finding_id} | {tool, args, result}
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- ---------- Data quality columns on databases created before them (metrics.md, "Countable sessions") ----------
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS extra_domains text[] NOT NULL DEFAULT '{}';
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS timezone text NOT NULL DEFAULT 'Europe/Istanbul';
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS rejected_count integer NOT NULL DEFAULT 0;
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS rejected_last_at timestamptz;
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS meta_skipped boolean NOT NULL DEFAULT false;
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS url_params_copied_at timestamptz;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS is_bot boolean NOT NULL DEFAULT false;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS is_test boolean NOT NULL DEFAULT false;
+-- has_full_snapshot: when added to an existing database, recordings already stored are assumed playable;
+-- `python -m app.maintenance.cleanup` rescans the chunk files and corrects it.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_name = 'sessions' AND column_name = 'has_full_snapshot') THEN
+    ALTER TABLE sessions ADD COLUMN has_full_snapshot boolean NOT NULL DEFAULT false;
+    UPDATE sessions SET has_full_snapshot = has_recording;
+  END IF;
+END $$;
