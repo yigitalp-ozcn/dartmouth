@@ -221,16 +221,16 @@ def findings(site: str, status: str | None = None, ad_id: str | None = None):
 
 
 @router.post("/api/findings/{fid}/approve")
-def approve(fid: int):
-    r = q.set_finding_status(fid, "approved")
+def approve(fid: int, site: str):
+    r = q.set_finding_status(fid, "approved", site)  # another site's finding is 404, like a missing one
     if r is None:
         raise HTTPException(404, "finding not found")
     return r
 
 
 @router.post("/api/findings/{fid}/reject")
-def reject(fid: int):
-    r = q.set_finding_status(fid, "rejected")
+def reject(fid: int, site: str):
+    r = q.set_finding_status(fid, "rejected", site)
     if r is None:
         raise HTTPException(404, "finding not found")
     return r
@@ -244,8 +244,8 @@ def threads(site: str):
 
 
 @router.get("/api/agent/threads/{thread_id}")
-def thread(thread_id: str):
-    t = fetchone("SELECT id,site_id,title,created_at FROM agent_threads WHERE id=%s", (thread_id,))
+def thread(thread_id: str, site: str):
+    t = fetchone("SELECT id,site_id,title,created_at FROM agent_threads WHERE id=%s AND site_id=%s", (thread_id, site))
     if not t:
         raise HTTPException(404, "thread not found")
     msgs = fetchall("SELECT id,role,content,created_at FROM agent_messages WHERE thread_id=%s ORDER BY id", (thread_id,))
@@ -254,6 +254,6 @@ def thread(thread_id: str):
     for m in msgs:
         c = dict(m["content"])
         if c.get("finding_id"):
-            c["finding"] = get_finding(c["finding_id"])
+            c["finding"] = get_finding(c["finding_id"], site)
         out.append({"id": m["id"], "role": m["role"], "content": c, "created_at": iso(m["created_at"])})
     return {"id": t["id"], "site": t["site_id"], "title": t["title"], "created_at": iso(t["created_at"]), "messages": out}

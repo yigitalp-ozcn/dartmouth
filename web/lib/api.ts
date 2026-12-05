@@ -112,10 +112,12 @@ export interface SessionsQuery {
 }
 export const useSessions = (q: SessionsQuery = {}) => useFiltered<SessionsResponse>("sessions", "/api/sessions", q as Extra);
 export function useSession(id: string | undefined) {
-  return useQuery({ queryKey: ["session", id], queryFn: () => request<SessionDetail>(`/api/sessions/${id}`), enabled: !!id });
+  const f = useFilters();
+  return useQuery({ queryKey: ["session", f.site, id], queryFn: () => request<SessionDetail>(`/api/sessions/${id}`, { params: { site: f.site } }), enabled: !!id && f.ready });
 }
 export function useRecording(id: string | undefined, enabled = true) {
-  return useQuery({ queryKey: ["recording", id], queryFn: () => request<Recording>(`/api/sessions/${id}/recording`), enabled: !!id && enabled, retry: false });
+  const f = useFilters();
+  return useQuery({ queryKey: ["recording", f.site, id], queryFn: () => request<Recording>(`/api/sessions/${id}/recording`, { params: { site: f.site } }), enabled: !!id && enabled && f.ready, retry: false });
 }
 export const useCompare = (rows: string, cols: string, metric: CompareMetric = "conversion", attribution: Attribution = "last") =>
   useFiltered<Compare<string | null>>("compare", "/api/compare", { rows, cols, metric, attribution: attribution === "first" ? "first" : undefined });
@@ -269,10 +271,11 @@ export function useFindings(status: string = "pending") {
 }
 export function useFindingAction() {
   const qc = useQueryClient();
+  const f = useFilters();
   const inv = () => { qc.invalidateQueries({ queryKey: ["findings"] }); };
   return {
-    approve: useMutation({ mutationFn: (id: number) => request<Finding>(`/api/findings/${id}/approve`, { method: "POST" }), onSuccess: inv }),
-    reject: useMutation({ mutationFn: (id: number) => request<Finding>(`/api/findings/${id}/reject`, { method: "POST" }), onSuccess: inv }),
+    approve: useMutation({ mutationFn: (id: number) => request<Finding>(`/api/findings/${id}/approve`, { method: "POST", params: { site: f.site } }), onSuccess: inv }),
+    reject: useMutation({ mutationFn: (id: number) => request<Finding>(`/api/findings/${id}/reject`, { method: "POST", params: { site: f.site } }), onSuccess: inv }),
   };
 }
 export function useAgentThreads() {

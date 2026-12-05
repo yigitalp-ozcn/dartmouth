@@ -83,12 +83,12 @@ export function useAgentChat() {
     run(label, "/api/agent/investigate", undefined, { site, ad_id: adId, from, to });
   }, [run]);
 
-  const openThread = useCallback(async (id: string | number) => {
+  const openThread = useCallback(async (site: string, id: string | number) => {
     abort.current?.abort();
     setBusy(false);
     setThreadId(id);
     setLoadingThread(true);
-    try { setMsgs(normalize(await request<unknown>(`/api/agent/threads/${id}`))); }
+    try { setMsgs(normalize(await request<unknown>(`/api/agent/threads/${id}`, { params: { site } }))); }
     catch { setMsgs([{ id: uid++, role: "assistant", text: "", steps: [], findings: [], error: AGENT.threadError }]); }
     finally { setLoadingThread(false); }
   }, []);

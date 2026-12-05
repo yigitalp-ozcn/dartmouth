@@ -91,15 +91,15 @@ def paths(start_kind: str = "session", start: str | None = None, direction: str 
 
 
 @router.get("/api/sessions/{session_id}")
-def session(session_id: str):
-    r = q.session_detail(session_id)
+def session(session_id: str, site: str):
+    r = q.session_detail(session_id, site)  # another site's session is 404, like a missing one
     if r is None:
         raise HTTPException(404, "session not found")
     return r
 
 
 @router.get("/api/sessions/{session_id}/recording")
-def recording(session_id: str, site: str | None = None):
+def recording(session_id: str, site: str):
     r = q.recording(session_id, site)
     if r is None:
         raise HTTPException(404, "no recording")

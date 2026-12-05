@@ -110,8 +110,10 @@ def timeline_line(e: dict) -> str:
     return f"{ts} {txt}"
 
 
-def session_detail(session_id: str) -> dict | None:
-    s = fetchone("SELECT site_id FROM sessions WHERE id=%(i)s", {"i": session_id})
+def session_detail(session_id: str, site: str | None = None) -> dict | None:
+    """None when the session does not exist or (with `site`) belongs to another site."""
+    s = fetchone("SELECT site_id FROM sessions WHERE id=%(i)s AND (%(s)s::text IS NULL OR site_id=%(s)s)",
+                 {"i": session_id, "s": site})
     if not s:
         return None
     goal = primary_goal(s["site_id"])

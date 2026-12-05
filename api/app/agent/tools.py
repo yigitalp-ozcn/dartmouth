@@ -347,11 +347,11 @@ def insert_finding(site: str, ad_id: str | None, v: dict, text: dict) -> dict:
              "dev": v.get("device"), "rule": json.dumps(rule), "ra": v["rate_ad"], "na": v["n_ad"],
              "rc": v["rate_cmp"], "nc": v["n_cmp"], "p": v["p_value"], "lpd": v.get("lost_per_day") or 0,
              "ev": json.dumps(v.get("evidence") or []), "act": text["action"]}).fetchone()["id"]
-    return get_finding(fid)
+    return get_finding(fid, site)
 
 
-def get_finding(fid: int) -> dict | None:
-    return q.get_finding(fid)
+def get_finding(fid: int, site: str | None = None) -> dict | None:
+    return q.get_finding(fid, site)
 
 
 def find_equivalent(site: str, rule: dict, statuses=("pending", "approved")) -> dict | None:
@@ -472,7 +472,7 @@ def list_sessions(site: str, ad_id: str | None = None, reached: str | None = Non
 
 
 def get_session_timeline(site: str | None, session_id: str, max_lines: int = 18) -> dict:
-    d = q.session_detail(session_id)
+    d = q.session_detail(session_id, site)  # another site's session: not found
     if not d:
         return {"error": "session not found"}
     lines = d["timeline_text"].splitlines()

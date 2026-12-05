@@ -1188,7 +1188,7 @@ def test_live_review_history_and_findings_compatibility():
                    "detail": "Geçmişteki kanıt korunur", "device": None, "rate_ad": .01, "n_ad": 100,
                    "rate_cmp": .05, "n_cmp": 100, "p_value": .01, "lost_per_day": 10,
                    "evidence": [], "action": "Ödeme adımını incele", "status": "approved"}
-        page.route("**/api/agent/threads/review-history", lambda route: route.fulfill(json={"messages": [
+        page.route("**/api/agent/threads/review-history*", lambda route: route.fulfill(json={"messages": [
             {"role": "user", "content": {"text": "Kayıtlı soru", "context": {"page": "overview"}}},
             {"role": "assistant", "content": {"text": "Kayıtlı yanıt"}},
             {"role": "assistant", "content": {"finding_id": 991, "finding": finding}},

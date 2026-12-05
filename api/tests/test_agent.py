@@ -359,7 +359,7 @@ def test_thread_endpoint_returns_object_messages_with_text_and_findings():
     chat_mod.add_message(tid, "user", {"text": "Soru?", "context": {"page": "overview"}})
     chat_mod.add_message(tid, "assistant", {"text": "Yanıt"})
     chat_mod.add_message(tid, "assistant", {"finding_id": fid})
-    body = TestClient(app).get(f"/api/agent/threads/{tid}").json()
+    body = TestClient(app).get(f"/api/agent/threads/{tid}", params={"site": SITE}).json()
     msgs = body["messages"]
     assert [m["role"] for m in msgs] == ["user", "assistant", "assistant"]
     assert all(isinstance(m["content"], dict) for m in msgs)
@@ -392,3 +392,41 @@ def test_masked_path_inputs():
                             "outcome": {"not_event": "purchase"}}, {"purchase"})
     assert rule["condition"]["page_prefix"] == "/siparis/"
     assert "first_segment" in T.get_paths(SITE, "/siparis/:id")["error"]
+
+
+def test_session_thread_and_finding_endpoints_are_site_scoped():
+    """api.md: session detail, recording, thread and finding approve/reject need `site`; another site's record is 404."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+    c = TestClient(app)
+    ids = [r["id"] for r in fetchall("SELECT id FROM sessions WHERE site_id=%s AND has_recording ORDER BY id LIMIT 100", (SITE,))]
+    sid = next((i for i in ids if q.recording(i, SITE) is not None), ids[0])  # prefer one whose files exist locally
+    assert c.get(f"/api/sessions/{sid}", params={"site": SITE}).status_code == 200
+    assert c.get(f"/api/sessions/{sid}", params={"site": EMPTY}).status_code == 404
+    assert c.get(f"/api/sessions/{sid}").status_code == 422
+    if q.recording(sid, SITE) is not None:  # recording files may be absent in a local data dir
+        assert c.get(f"/api/sessions/{sid}/recording", params={"site": SITE}).status_code == 200
+    assert c.get(f"/api/sessions/{sid}/recording", params={"site": EMPTY}).status_code == 404
+    assert c.get(f"/api/sessions/{sid}/recording").status_code == 422
+
+    tid = "thr-scope"
+    with conn() as cx:
+        cx.execute("INSERT INTO agent_threads (id,site_id,title) VALUES (%s,%s,'Kapsam')", (tid, SITE))
+        fid = cx.execute("INSERT INTO findings (site_id,origin,title,detail,rule,rate_ad,n_ad,rate_cmp,n_cmp,p_value,lost_per_day,"
+                         "evidence,action,status) VALUES (%s,'agent','T','D','{}'::jsonb,.01,100,.05,100,.01,1,'[]'::jsonb,'A','pending') "
+                         "RETURNING id", (SITE,)).fetchone()["id"]
+    assert c.get(f"/api/agent/threads/{tid}", params={"site": SITE}).status_code == 200
+    assert c.get(f"/api/agent/threads/{tid}", params={"site": EMPTY}).status_code == 404
+    assert c.post(f"/api/findings/{fid}/approve", params={"site": EMPTY}).status_code == 404
+    assert c.post(f"/api/findings/{fid}/reject", params={"site": EMPTY}).status_code == 404
+    assert fetchone("SELECT status FROM findings WHERE id=%s", (fid,))["status"] == "pending"
+    assert c.post(f"/api/findings/{fid}/approve", params={"site": SITE}).json()["status"] == "approved"
+
+
+def test_session_timeline_tool_refuses_another_sites_session():
+    """The agent bound to one site never reads (or sends to the model) another site's session."""
+    sid = fetchone("SELECT id FROM sessions WHERE site_id=%s ORDER BY id LIMIT 1", (SITE,))["id"]
+    assert T.get_session_timeline(EMPTY, sid) == {"error": "session not found"}
+    assert T.get_session_timeline(SITE, sid)["session_id"] == sid
+    tools = {t.name: t for t in T.make_tools(EMPTY, None, None, T.Sink())}
+    assert json.loads(tools["get_session_timeline"].invoke({"session_id": sid})) == {"error": "session not found"}

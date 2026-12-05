@@ -41,16 +41,19 @@ def findings(site: str, status: str | None = None, ad_id: str | None = None, lim
     return _mark_deleted([_finding(r) for r in rows])
 
 
-def get_finding(fid: int) -> dict | None:
-    r = fetchone(_FINDING_SELECT + "WHERE f.id=%(i)s", {"i": fid})
+def get_finding(fid: int, site: str | None = None) -> dict | None:
+    """None when the finding does not exist or (with `site`) belongs to another site."""
+    r = fetchone(_FINDING_SELECT + "WHERE f.id=%(i)s AND (%(s)s::text IS NULL OR f.site_id=%(s)s)",
+                 {"i": fid, "s": site})
     return _mark_deleted([_finding(r)])[0] if r else None
 
 
-def set_finding_status(fid: int, status: str) -> dict | None:
+def set_finding_status(fid: int, status: str, site: str | None = None) -> dict | None:
     if status not in ("approved", "rejected", "pending"):
         raise ValueError("bad status")
-    r = fetchone("UPDATE findings SET status=%(st)s WHERE id=%(i)s RETURNING id", {"st": status, "i": fid})
-    return get_finding(fid) if r else None
+    r = fetchone("UPDATE findings SET status=%(st)s WHERE id=%(i)s AND (%(s)s::text IS NULL OR site_id=%(s)s) "
+                 "RETURNING id", {"st": status, "i": fid, "s": site})
+    return get_finding(fid, site) if r else None
 
 
 def campaigns(f: Filters, group_by: str = "utm_campaign") -> dict:
