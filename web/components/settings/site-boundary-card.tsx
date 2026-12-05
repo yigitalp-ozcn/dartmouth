@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { useUpdateSite } from "@/lib/api";
 import { dateTime, int } from "@/lib/format";
 import type { Site } from "@/lib/types";
+import { NATIVE_SELECT } from "@/components/field-classes";
+import { cn } from "@/lib/utils";
 
 const COMMON_TZ = ["Europe/Istanbul", "Europe/Berlin", "Europe/London", "Europe/Amsterdam", "America/New_York", "UTC"];
 
@@ -36,7 +38,7 @@ export function SiteBoundaryCard({ site }: { site: Site }) {
   return (
     <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
       <div>
-        <h2 className="flex items-center gap-2 text-base font-semibold"><ShieldCheck className="size-4 text-primary" />İzinli alan adları</h2>
+        <h2 className="flex items-center gap-2 text-base font-semibold"><ShieldCheck className="size-4 text-accent" />İzinli alan adları</h2>
         <p className="text-sm text-muted-foreground">
           Bu site yalnızca bu alan adlarından ve alt alan adlarından gelen veriyi kabul eder. Başka bir sitede çalışan
           takip kodunun verisi reddedilir.
@@ -65,7 +67,7 @@ export function SiteBoundaryCard({ site }: { site: Site }) {
           <span className="text-sm font-semibold">Saat dilimi</span>
           <span className="block text-sm text-muted-foreground">Günlük grafikler ve tarih aralıkları bu saat dilimine göre bölünür. Meta verisi reklam hesabının saat dilimini kullanır.</span>
           <select value={tz} onChange={(e) => setTz(e.target.value)}
-            className="h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30">
+            className={cn(NATIVE_SELECT, "w-full")}>
             {zones.map((z) => <option key={z} value={z}>{z}</option>)}
           </select>
         </label>

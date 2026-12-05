@@ -88,7 +88,7 @@ export default function FunnelPage() {
           {!q.data.low_data && worst && worst.drop > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-strong bg-accent-subtle px-4 py-3">
               <div className="flex items-center gap-3">
-                <div className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground"><AlertTriangle className="size-4" /></div>
+                <div className="flex size-9 items-center justify-center rounded-full bg-accent text-accent-foreground"><AlertTriangle className="size-4" /></div>
                 <div>
                   <div className="text-sm font-semibold">En büyük kayıp: {worst.from.name} → {worst.to.name} (%{Math.round(worst.drop * 100)} düşüyor)</div>
                   <div className="text-xs text-muted-foreground tabular-nums">{int(worst.from.count - worst.to.count)} oturum bu adımda ayrıldı</div>

@@ -31,7 +31,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   return (
     <PageFrame routeKey="/sessions/[id]" title={d ? `${d.utm_campaign ?? d.ad_id ?? "Oturum"} · ${dateTime(d.started_at)}` : undefined}
       description={d ? `${deviceLabel(d.device)} · ${browserLabel(d.browser)} · ${d.landing_path}` : undefined}
-      actions={<Link href={f.href("/sessions", undefined, { keepAd: false })} className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-card px-2.5 text-sm hover:border-primary/40"><ArrowLeft className="size-3.5" />Oturumlar</Link>}>
+      actions={<Link href={f.href("/sessions", undefined, { keepAd: false })} className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-card px-2.5 text-sm hover:border-border-strong"><ArrowLeft className="size-3.5" />Oturumlar</Link>}>
       {s.isLoading && <><CardSkeleton className="h-16" /><CardSkeleton className="h-96" /></>}
       {notFound && (s.error as { status?: number })?.status === 404
         ? <EmptyState title={PAGES["/sessions/[id]"].empty.title} body={PAGES["/sessions/[id]"].empty.body} cta="Oturumlara dön" href={f.href("/sessions", undefined, { keepAd: false })} />
@@ -45,7 +45,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
             <span className="inline-flex items-center gap-1.5"><Target className="size-4 text-muted-foreground" />
               {d.goal_reached ? <Pill tone="green">Hedefe ulaştı</Pill> : <Pill tone="muted">Hedefe ulaşmadı</Pill>}</span>
             <SessionBadges rage={d.has_rage_click} error={d.has_error} goal={false} />
-            {d.ad_id && <Link href={f.href("/sessions", { ad_id: d.ad_id }, { keepAd: false })} className="ml-auto font-medium text-primary hover:underline">Bu reklam kimliğinin oturumları →</Link>}
+            {d.ad_id && <Link href={f.href("/sessions", { ad_id: d.ad_id }, { keepAd: false })} className="ml-auto font-medium text-accent-text hover:underline">Bu reklam kimliğinin oturumları →</Link>}
           </div>
 
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">

@@ -11,13 +11,13 @@ const dec = (n: number | null) => (n === null ? "—" : n.toLocaleString("tr-TR"
 
 function Step({ n, label, value, hint, strong }: { n: number; label: string; value: string; hint?: string; strong?: boolean }) {
   return (
-    <li className={cn("flex items-start gap-3 rounded-lg border px-3 py-2.5", strong && "border-red-300 bg-red-50/60 dark:border-red-900 dark:bg-red-950/30")}>
+    <li className={cn("flex items-start gap-3 rounded-lg border px-3 py-2.5", strong && "border-transparent bg-danger-subtle")}>
       <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-medium">{n}</span>
       <div className="min-w-0 flex-1">
         <div className="text-xs text-muted-foreground">{label}</div>
         {hint && <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{hint}</div>}
       </div>
-      <div className={cn("text-right tabular-nums", strong ? "text-base font-semibold text-red-700 dark:text-red-400" : "font-medium")}>{value}</div>
+      <div className={cn("text-right tabular-nums", strong ? "text-base font-semibold text-danger" : "font-medium")}>{value}</div>
     </li>
   );
 }
@@ -54,7 +54,7 @@ export function AdLossSheet({ ad, days, currency, costOk, sessionsHref, onClose 
               </ol>
               {note && <p className="flex items-start gap-1.5 text-xs text-muted-foreground"><Info className="mt-0.5 size-3.5 shrink-0" />{note}</p>}
               <p className="text-xs text-muted-foreground">{INSIGHTS.oneLiner}</p>
-              <Link href={sessionsHref} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+              <Link href={sessionsHref} className="inline-flex items-center gap-1 text-sm font-medium text-accent-text hover:underline">
                 {INSIGHTS.sheetSessionsLink}<ArrowRight className="size-4" />
               </Link>
             </div>

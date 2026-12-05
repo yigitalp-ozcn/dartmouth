@@ -33,19 +33,19 @@ export function FunnelBars({ steps, hrefFor, highlightKey, whyFor }: { steps: Fu
           <div key={s.key}>
             {prev && <div className="my-1 ml-[7.5rem] flex items-center gap-1">{(
               hrefFor ? (
-                <Link href={hrefFor(prev, s)} title="Bu adımda düşen oturumlar" className={cn("group flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition hover:bg-muted", worst ? "font-semibold text-primary" : "text-muted-foreground")}>
+                <Link href={hrefFor(prev, s)} title="Bu adımda düşen oturumlar" className={cn("group flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition hover:bg-muted", worst ? "font-semibold text-accent-text" : "text-muted-foreground")}>
                   <ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span>
                   {s.low_data && <LowDataMark />}
-                  <span className="hidden items-center gap-1 text-primary group-hover:flex">· düşen oturumlar<ArrowRight className="size-3" /></span>
+                  <span className="hidden items-center gap-1 text-accent-text group-hover:flex">· düşen oturumlar<ArrowRight className="size-3" /></span>
                 </Link>
               ) : (
-                <div className={cn("flex items-center gap-1.5 px-2 py-1 text-xs", worst ? "font-semibold text-primary" : "text-muted-foreground")}><ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span>{s.low_data && <LowDataMark />}</div>
+                <div className={cn("flex items-center gap-1.5 px-2 py-1 text-xs", worst ? "font-semibold text-accent-text" : "text-muted-foreground")}><ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span>{s.low_data && <LowDataMark />}</div>
               )
             )}{whyFor && s.prev_count > 0 && !s.low_data && whyFor(prev, s, drop)}</div>}
             <div className="flex items-center gap-4">
               <div className="w-[6.5rem] shrink-0 text-sm font-medium">{s.name}</div>
               <div className="relative h-11 flex-1 rounded-lg bg-muted/60">
-                <div className={cn("h-full rounded-lg bg-primary transition-all", worst ? "opacity-100" : "opacity-80")} style={{ width: `${Math.max((s.count / max) * 100, s.count > 0 ? 1.5 : 0)}%` }} />
+                <div className={cn("h-full rounded-lg bg-chart-1 transition-all", worst ? "opacity-100" : "opacity-80")} style={{ width: `${Math.max((s.count / max) * 100, s.count > 0 ? 1.5 : 0)}%` }} />
               </div>
               <div className={cn("w-56 shrink-0 text-right tabular-nums", s.low_data && i > 0 && "opacity-60")}>
                 <span className="text-lg font-semibold">{int(s.count)}</span>

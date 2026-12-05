@@ -12,8 +12,9 @@ import { PAGES, T } from "@/lib/copy";
 import { cn } from "@/lib/utils";
 import { eventLabel } from "@/components/reports/spec";
 import type { PathNode, PathStartKind } from "@/lib/types";
+import { NATIVE_SELECT } from "@/components/field-classes";
 
-const sel = "h-8 rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
+const sel = NATIVE_SELECT;
 
 function Seg<V extends string>({ label, value, options, onChange }: { label: string; value: V; options: [V, string][]; onChange: (v: V) => void }) {
   return (

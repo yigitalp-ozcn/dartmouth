@@ -130,6 +130,7 @@ overrides the primitives. Every colour comes from a token; no component carries 
 | `--accent-subtle` | `rgb(255 74 0 / 0.12)` | `rgb(255 74 0 / 0.10)` | Accent grounds: sample band, selected tab, active filter chip |
 | `--primary` / `--primary-foreground` | `#FFFFFF` / `#0A0A0A` | `#0A0A0A` / `#FFFFFF` | Main pill button |
 | `--danger` (= `--destructive`) | `#FF3B5C` | `#CE2547` | Lost money, errors, negative change |
+| `--danger-foreground` | `#0A0A0A` | `#FFFFFF` | Ink on a solid danger button — it flips between themes, because white on the dark `--danger` is only 3.48:1 |
 | `--success` | `#2EBD85` | `#127A52` | Positive change, “Tutarlı”, converted |
 | `--warning` | `#F5B83D` | `#975F00` | Low data, partial, warning boxes |
 | `-subtle` variants | 12% of the same colour | 10% of the same colour | Badge and alert-box grounds |
@@ -227,7 +228,22 @@ Button variants: `primary` (pill, `--primary`), `secondary` (`--muted`), `outlin
 `StatusBadge` is the single status pill: `success | danger | warning | neutral | accent`, 11px, a
 `-subtle` ground with text in the same hue, plus a dot or icon. Every status in the panel uses it —
 the measurement-audit badges (Tutarlı, Meta fazla sayıyor, Meta az sayıyor, Yetersiz veri, Eşleme
-yok), the “kısmi” mark, “Model: …” / “Ajan kapalı”, recording state and connection state.
+yok), the link-check badges (Tamam / Kısmi / Eksik), the session marks (Öfkeli tıklama, Hata, Hedefe
+ulaştı), “Model: …” / “Ajan kapalı”, recording state and connection state. It also has a bare form,
+without dot or icon, for the audit summary count chips (“Meta fazla sayıyor: 2”).
+
+`AlertBox` is the single explanation / warning box: `info | warning | danger | success`, a `-subtle`
+ground (plain `--muted` for `info`), the icon on the left in the tone colour, 12px corners, and body
+text in `--foreground` rather than a tinted hue, so the copy keeps full contrast. The measurement-audit
+explanation, the Meta connection notices, the “Az veri” note, the Yolculuk cross-day warning and the
+agent's error line all use it; `role="alert"` / `role="status"` / `role="note"` pass through.
+
+Native `<select>` elements keep a shared class (`components/field-classes.ts`). They stay native on
+purpose: the acceptance suite drives them with Playwright's `select_option()`, which only works on a
+real `<select>`.
+
+A button keeps its exact width while loading: the label stays in the flow but hidden and the spinner
+sits on top. Only `loading` buttons get that wrapper, so `justify-between` buttons are unaffected.
 
 ### Accessibility
 

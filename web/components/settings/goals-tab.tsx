@@ -65,8 +65,8 @@ function MappingPicker({ goal, suggestions }: { goal: Goal; suggestions: string[
           </Command>
         </PopoverContent>
       </Popover>
-      {state === "saved" && <span className="inline-flex items-center gap-1 text-xs text-emerald-600 dark:text-emerald-400"><Check className="size-3.5" />{INSIGHTS.goalsSaved}</span>}
-      {state === "error" && <span className="text-xs text-red-600 dark:text-red-400">{INSIGHTS.goalsSaveError}</span>}
+      {state === "saved" && <span className="inline-flex items-center gap-1 text-xs text-success"><Check className="size-3.5" />{INSIGHTS.goalsSaved}</span>}
+      {state === "error" && <span className="text-xs text-danger">{INSIGHTS.goalsSaveError}</span>}
     </div>
   );
 }
@@ -102,7 +102,7 @@ export function GoalsTab() {
                   <tr key={g.id}>
                     <td className="px-3 py-2 font-medium">
                       {g.name}
-                      {g.is_primary && <span className="ml-2 rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">{INSIGHTS.goalsPrimary}</span>}
+                      {g.is_primary && <span className="ml-2 rounded-full bg-accent-subtle px-1.5 py-0.5 text-[11px] font-medium text-accent-text">{INSIGHTS.goalsPrimary}</span>}
                     </td>
                     <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{g.match}</td>
                     <td className="px-3 py-2"><MappingPicker goal={g} suggestions={suggestions} /></td>
@@ -112,7 +112,7 @@ export function GoalsTab() {
             </table>
           </div>
         ))}
-      <Link href={f.href("/events")} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+      <Link href={f.href("/events")} className="inline-flex items-center gap-1 text-sm font-medium text-accent-text hover:underline">
         {INSIGHTS.goalsMore}<ArrowRight className="size-4" />
       </Link>
     </section>

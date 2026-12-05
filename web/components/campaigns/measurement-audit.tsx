@@ -7,25 +7,26 @@ import { useMetaMeasurement } from "@/lib/api";
 import { INSIGHTS } from "@/lib/copy";
 import { useFilters } from "@/lib/filters";
 import { int } from "@/lib/format";
+import { AlertBox } from "@/components/alert-box";
+import { StatusBadge, type StatusTone } from "@/components/status-badge";
 import { cn } from "@/lib/utils";
 import type { AuditStatus } from "@/lib/types";
 
-const STYLE: Record<AuditStatus, { icon: typeof Info; cls: string }> = {
-  over: { icon: TrendingUp, cls: "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300" },
-  under: { icon: TrendingDown, cls: "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300" },
-  consistent: { icon: CheckCircle2, cls: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300" },
-  insufficient: { icon: CircleDashed, cls: "border-border bg-muted text-muted-foreground" },
-  no_mapping: { icon: Link2Off, cls: "border-border bg-muted text-muted-foreground" },
+// Meta over-counting is a measurement fault, not a loss: danger reads it as "wrong".
+const STYLE: Record<AuditStatus, { icon: typeof Info; tone: StatusTone }> = {
+  over: { icon: TrendingUp, tone: "danger" },
+  under: { icon: TrendingDown, tone: "warning" },
+  consistent: { icon: CheckCircle2, tone: "success" },
+  insufficient: { icon: CircleDashed, tone: "neutral" },
+  no_mapping: { icon: Link2Off, tone: "neutral" },
 };
 const ORDER: AuditStatus[] = ["over", "under", "insufficient", "consistent", "no_mapping"];
 
 export function AuditBadge({ status }: { status: AuditStatus }) {
-  const { icon: Icon, cls } = STYLE[status];
+  const { icon: Icon, tone } = STYLE[status];
   return (
     <Tooltip>
-      <TooltipTrigger render={<span tabIndex={0} className={cn("inline-flex cursor-help items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap", cls)} />}>
-        <Icon className="size-3.5" />{INSIGHTS.auditStatus[status]}
-      </TooltipTrigger>
+      <TooltipTrigger render={<StatusBadge tone={tone} tabIndex={0} className="cursor-help" icon={<Icon />}>{INSIGHTS.auditStatus[status]}</StatusBadge>} />
       <TooltipContent className="block max-w-sm text-left">{INSIGHTS.auditHint[status]}</TooltipContent>
     </Tooltip>
   );
@@ -48,21 +49,21 @@ export function MeasurementAudit() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-sm dark:border-sky-900 dark:bg-sky-950/30">
-        <p className="flex items-start gap-2"><Info className="mt-0.5 size-4 shrink-0 text-sky-700 dark:text-sky-400" />{INSIGHTS.auditBox}</p>
-        <p className="mt-1.5 pl-6 text-xs text-muted-foreground">{INSIGHTS.auditNote}</p>
-      </div>
+      <AlertBox tone="info" icon={<Info />}>
+        <p>{INSIGHTS.auditBox}</p>
+        <p className="mt-1.5 text-xs text-muted-foreground">{INSIGHTS.auditNote}</p>
+      </AlertBox>
 
       {data.goal ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
           <span><span className="text-muted-foreground">{INSIGHTS.auditGoal}:</span> <span className="font-medium">{data.goal.name}</span></span>
           <span><span className="text-muted-foreground">{INSIGHTS.auditMapping}:</span>{" "}
             <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{data.goal.meta_action_type ?? INSIGHTS.goalsNone}</code></span>
-          <Link href={goalsHref} className="inline-flex items-center gap-1 text-primary hover:underline">{INSIGHTS.auditEditMapping}<ArrowRight className="size-3.5" /></Link>
+          <Link href={goalsHref} className="inline-flex items-center gap-1 text-accent-text hover:underline">{INSIGHTS.auditEditMapping}<ArrowRight className="size-3.5" /></Link>
           {data.available && mapped && (
             <span className="flex flex-wrap gap-1.5 sm:ml-auto" aria-label="Durum özeti">
               {ORDER.filter((s) => s !== "no_mapping" && data.counts[s] > 0).map((s) => (
-                <span key={s} className={cn("rounded-full border px-2 py-0.5 text-xs", STYLE[s].cls)}>{INSIGHTS.auditStatus[s]}: {data.counts[s]}</span>
+                <StatusBadge key={s} tone={STYLE[s].tone}>{INSIGHTS.auditStatus[s]}: {data.counts[s]}</StatusBadge>
               ))}
             </span>
           )}
@@ -79,7 +80,7 @@ export function MeasurementAudit() {
             <div className="text-sm font-medium">{INSIGHTS.auditNoMappingTitle}</div>
             <p className="text-sm text-muted-foreground">{INSIGHTS.auditNoMappingBody}</p>
           </div>
-          <Link href={goalsHref} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">{INSIGHTS.auditEditMapping}<ArrowRight className="size-4" /></Link>
+          <Link href={goalsHref} className="inline-flex items-center gap-1 text-sm font-medium text-accent-text hover:underline">{INSIGHTS.auditEditMapping}<ArrowRight className="size-4" /></Link>
         </div>
       )}
 
@@ -100,7 +101,7 @@ export function MeasurementAudit() {
               {data.rows.map((r) => (
                 <tr key={r.ad_id}>
                   <td className="px-3 py-2">
-                    <Link href={f.href("/sessions", { ad_id: r.ad_id })} className="font-medium hover:text-primary hover:underline">{r.ad_name ?? r.ad_id}</Link>
+                    <Link href={f.href("/sessions", { ad_id: r.ad_id })} className="font-medium hover:text-accent-text hover:underline">{r.ad_name ?? r.ad_id}</Link>
                     {r.campaign_name && <div className="text-xs text-muted-foreground">{r.campaign_name}</div>}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">{r.meta_count === null ? "—" : r.meta_count.toLocaleString("tr-TR", { maximumFractionDigits: 2 })}</td>

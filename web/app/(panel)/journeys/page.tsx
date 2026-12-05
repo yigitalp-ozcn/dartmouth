@@ -5,23 +5,25 @@ import { Info, TriangleAlert } from "lucide-react";
 import { crossDayWarning } from "@/lib/consent";
 import { Layer, Rectangle, ResponsiveContainer, Sankey, Tooltip as RTooltip } from "recharts";
 import { PageFrame } from "@/components/page-frame";
+import { AlertBox } from "@/components/alert-box";
 import { CardSkeleton, EmptyState, ErrorState } from "@/components/states";
 import { useJourneys } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { int, pct } from "@/lib/format";
 import { PAGES } from "@/lib/copy";
+import { CHART_CONVERTED, CHART_OTHER, CHART_SERIES } from "@/lib/chart-colors";
 import { cn } from "@/lib/utils";
 import type { JourneyLevel, JourneyNode, Journeys } from "@/lib/types";
 
 const LEVELS: { v: JourneyLevel; label: string }[] = [{ v: "source", label: "Kaynak" }, { v: "campaign", label: "Kampanya" }, { v: "ad", label: "Reklam" }];
 const COLUMNS = ["İlk temas", "Son temas", "Sonuç"];
-const COLORS = ["#2563eb", "#f97316", "#10b981", "#a855f7", "#0ea5e9", "#ef4444", "#64748b"];
+const COLORS = CHART_SERIES;
 const nodeLine = (n: JourneyNode) => `${int(n.visitors)} kişi · ${n.rate === null ? "—" : pct(n.rate)} · ${int(n.conversions)} dönüşüm`;
 
 function color(n: JourneyNode, order: Map<string, number>) {
-  if (n.id === "outcome:converted") return "#10b981";
-  if (n.id === "outcome:not_converted") return "#94a3b8";
-  if (n.id.endsWith("__other__")) return "#64748b";
+  if (n.id === "outcome:converted") return CHART_CONVERTED;
+  if (n.id === "outcome:not_converted") return CHART_OTHER;
+  if (n.id.endsWith("__other__")) return CHART_OTHER;
   return COLORS[(order.get(n.id.split(":").slice(1).join(":")) ?? 0) % COLORS.length];
 }
 
@@ -92,13 +94,13 @@ export default function JourneysPage() {
           {d?.goal && <span className="text-sm text-muted-foreground">Hedef: <span className="font-medium text-foreground">{d.goal.name}</span></span>}
           {d && <span className="ml-auto text-sm tabular-nums text-muted-foreground">{int(d.total_visitors)} ziyaretçi · {int(d.converted)} dönüştü</span>}
         </div>
-        {f.siteObj?.consent_mode !== "daily" && <p data-testid="journey-note" className="flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-sm text-muted-foreground">
-          <Info className="mt-0.5 size-4 shrink-0" />Aynı kişinin farklı günlerdeki ziyaretleri birleştirilir. Ziyaretçi kimliği tarayıcıda saklanır; farklı cihazlar ayrı kişi sayılır.
-        </p>}
+        {f.siteObj?.consent_mode !== "daily" && <AlertBox tone="info" icon={<Info />} data-testid="journey-note" className="text-muted-foreground">
+          Aynı kişinin farklı günlerdeki ziyaretleri birleştirilir. Ziyaretçi kimliği tarayıcıda saklanır; farklı cihazlar ayrı kişi sayılır.
+        </AlertBox>}
         {warn && (
-          <p data-testid="cross-day-warning" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" />{warn} (Ayarlar &gt; Gizlilik &gt; Onay modu)
-          </p>
+          <AlertBox tone="warning" icon={<TriangleAlert />} data-testid="cross-day-warning">
+            {warn} (Ayarlar &gt; Gizlilik &gt; Onay modu)
+          </AlertBox>
         )}
         {q.isLoading && <CardSkeleton className="h-96" />}
         {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}

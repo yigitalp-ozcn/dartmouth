@@ -23,8 +23,8 @@ export function DeltaBadge({ pct, pp, prev, invert, caption, className }: {
   const badge = (
     <span data-testid="delta" className="inline-flex items-center gap-1.5">
       <span className={cn("inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums",
-        good && "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400",
-        bad && "bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-400",
+        good && "bg-success-subtle text-success",
+        bad && "bg-danger-subtle text-danger",
         !good && !bad && "bg-muted text-muted-foreground", className)}>
         <Icon className="size-3" />{text}
       </span>
@@ -48,7 +48,7 @@ export function DeltaLine({ cur, prev, rate, invert }: { cur: number | null; pre
   const up = d > (rate ? 0.00005 : 0.0005), down = d < -(rate ? 0.00005 : 0.0005);
   const good = invert ? down : up, bad = invert ? up : down;
   return (
-    <span data-testid="delta-line" className={cn("block text-[11px] tabular-nums", good ? "text-emerald-600 dark:text-emerald-400" : bad ? "text-red-600 dark:text-red-400" : "text-muted-foreground")}>
+    <span data-testid="delta-line" className={cn("block text-[11px] tabular-nums", good ? "text-success" : bad ? "text-danger" : "text-muted-foreground")}>
       {rate ? T.points(deltaPoints(d)) : deltaPct(d)}
     </span>
   );

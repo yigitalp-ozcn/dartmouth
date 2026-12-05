@@ -56,10 +56,10 @@ export function HeatTable({ data, metric, rowLabel, colLabel, onCell, whyFor }: 
                 const body = (
                   <Tag type={onCell ? "button" : undefined} onClick={onCell ? () => onCell(r.key, c.key) : undefined}
                     data-flag={below ? "below" : undefined}
-                    className={cn("w-full rounded-lg p-3 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                      onCell && "hover:ring-2 hover:ring-primary/50",
+                    className={cn("w-full rounded-lg p-3 text-center transition",
+                      onCell && "hover:ring-2 hover:ring-border-strong",
                       cell.low_data && "opacity-45",
-                      below && "ring-2 ring-red-600 ring-offset-1 ring-offset-card dark:ring-red-400")}
+                      below && "ring-[1.5px] ring-danger ring-offset-1 ring-offset-card")}
                     style={{ background: cell.low_data ? "var(--muted)" : bg(m.v) }}>
                     <span className="flex items-center justify-center gap-1 text-lg font-semibold leading-tight tabular-nums">{cell.low_data && <LowDataMark />}{m.big}</span>
                     <span className="block text-xs text-foreground/70 tabular-nums">{m.small}</span>
@@ -107,7 +107,7 @@ export function HeatLegend({ metric }: { metric: CompareMetric }) {
           {metric === "conversion" ? T.compareLegendScale : metric === "reach" ? T.compareLegendReach : "Renk: değer, açıktan koyuya artar."}
         </span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-muted opacity-60" /><LowDataMark />{T.compareLegendLow}</span>
-        {(metric === "conversion" || metric === "reach") && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm ring-2 ring-red-600" />{T.compareLegendBelow}</span>}
+        {(metric === "conversion" || metric === "reach") && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm ring-[1.5px] ring-danger" />{T.compareLegendBelow}</span>}
       </div>
       {(metric === "conversion" || metric === "reach") && <p data-testid="compare-pattern" className="font-medium text-foreground/80">{T.comparePattern}</p>}
       <p>{T.compareLegendCells}</p>

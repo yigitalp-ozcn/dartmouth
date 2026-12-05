@@ -28,7 +28,7 @@ export function LostMoneyCard() {
   return (
     <section aria-label={INSIGHTS.cardTitle} className="rounded-xl border bg-card p-4 shadow-sm">
       <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        <TrendingDown className="size-3.5 text-red-600 dark:text-red-400" />{INSIGHTS.cardTitle}
+        <TrendingDown className="size-3.5 text-danger" />{INSIGHTS.cardTitle}
         <Tooltip>
           <TooltipTrigger render={<button type="button" aria-label={INSIGHTS.lossInfoLabel} className="hover:text-foreground" />}>
             <Info className="size-3.5" />
@@ -48,10 +48,10 @@ export function LostMoneyCard() {
           {data.cost_available && data.top_loss_ad && (
             <div><span className="text-muted-foreground">{INSIGHTS.cardTop}</span>{" "}
               <span className="font-medium">{data.top_loss_ad.name ?? data.top_loss_ad.id}</span>{" "}
-              <span className="tabular-nums text-red-700 dark:text-red-400">({money(data.top_loss_ad.lost_money, cur)})</span></div>
+              <span className="tabular-nums text-danger">({money(data.top_loss_ad.lost_money, cur)})</span></div>
           )}
           {data.cost_available && t.loss_partial && <div className="text-xs text-muted-foreground">{INSIGHTS.cardPartial}</div>}
-          <Link href={f.href("/campaigns")} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+          <Link href={f.href("/campaigns")} className="inline-flex items-center gap-1 text-sm font-medium text-accent-text hover:underline">
             {INSIGHTS.cardOpen}<ArrowRight className="size-4" />
           </Link>
         </div>

@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 export function LowDataMark({ className }: { className?: string }) {
   return (
     <Tooltip>
-      <TooltipTrigger render={<span data-testid="low-data-mark" className={cn("inline-flex cursor-default items-center rounded bg-amber-500/15 px-1 text-[10px] font-medium leading-4 text-amber-800 dark:text-amber-300", className)} />}>
+      <TooltipTrigger render={<span data-testid="low-data-mark" className={cn("inline-flex cursor-default items-center gap-1 rounded-full bg-warning-subtle px-1.5 text-[10px] font-medium leading-4 text-warning", className)} />}>
         {T.lowData}
       </TooltipTrigger>
       <TooltipContent>{T.lowDataTip}</TooltipContent>

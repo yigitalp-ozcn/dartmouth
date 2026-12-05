@@ -5,10 +5,11 @@ import { consentMark, markLabelPosition } from "@/lib/consent";
 import { ConsentChangeNote } from "@/components/overview-chart";
 import { dateShort, int, pct } from "@/lib/format";
 import type { ReportMeasure, ReportResult } from "@/lib/types";
+import { CHART_ANNOTATION, CHART_GRID, CHART_SERIES, CHART_TICK, CHART_TOOLTIP_STYLE } from "@/lib/chart-colors";
 import type { ChartKind } from "./spec";
 
-const COLORS = ["#2563eb", "#f97316", "#10b981", "#a855f7", "#ef4444", "#0ea5e9"];
-const tick = { fontSize: 11, fill: "var(--muted-foreground)" };
+const COLORS = CHART_SERIES;
+const tick = CHART_TICK;
 
 export function fmtMeasure(m: ReportMeasure, v: number | null | undefined): string {
   if (v === null || v === undefined) return "—";
@@ -50,15 +51,15 @@ export function ReportChart({ res, measure, kind, label }: { res: ReportResult; 
   const common = { data: s.rows as Record<string, unknown>[], margin: { top: 6, right: 8, left: -8, bottom: 0 } };
   const axes = (
     <>
-      <CartesianGrid vertical={false} stroke="var(--border)" />
+      <CartesianGrid vertical={false} stroke={CHART_GRID} />
       <XAxis dataKey="name" tickLine={false} axisLine={false} tick={tick} minTickGap={20} interval={isTime ? "preserveStartEnd" : 0}
         tickFormatter={(v) => (isTime ? dateShort(String(v)) : String(v).length > 22 ? String(v).slice(0, 21) + "…" : String(v))} />
       <YAxis allowDecimals={measure === "cvr" || measure === "avg_prop" || measure === "events_per_session"} tickLine={false} axisLine={false} tick={tick}
         tickFormatter={(v) => (measure === "cvr" ? pct(Number(v)) : String(v))} />
       <RTooltip cursor={{ fill: "var(--muted)", opacity: 0.5 }} formatter={(v) => fmtMeasure(measure, Number(v))} labelFormatter={(l) => (isTime ? dateShort(String(l)) : String(l))}
-        contentStyle={{ borderRadius: 8, fontSize: 12, border: "1px solid var(--border)", background: "var(--popover)", color: "var(--popover-foreground)" }} />
+        contentStyle={CHART_TOOLTIP_STYLE} />
       {multi && <Legend wrapperStyle={{ fontSize: 11 }} />}
-      {mark && <ReferenceLine x={mark} stroke="#a855f7" strokeWidth={1.5} strokeDasharray="3 3" label={{ value: "Onay modu", position: markLabelPosition(mark, s.rows.map((r) => String(r.name))), fontSize: 11, fill: "#a855f7" }} />}
+      {mark && <ReferenceLine x={mark} stroke={CHART_ANNOTATION} strokeWidth={1.5} strokeDasharray="3 3" label={{ value: "Onay modu", position: markLabelPosition(mark, s.rows.map((r) => String(r.name))), fontSize: 11, fill: CHART_ANNOTATION }} />}
     </>
   );
   return (

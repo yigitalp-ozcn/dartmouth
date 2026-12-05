@@ -69,7 +69,7 @@ function LossCell({ m, v, currency, costOk, why }: { m: MetaMetrics; v: number |
     return <Explained text={why} className="text-muted-foreground">—</Explained>;
   }
   return (
-    <span className={cn(v > 0 && "font-medium text-red-700 dark:text-red-400")}>
+    <span className={cn(v > 0 && "font-medium text-danger")}>
       {money(v, currency)}
       {m.loss_partial && <Explained text={INSIGHTS.partialHint} className="ml-1 text-[11px] font-normal text-muted-foreground">{INSIGHTS.partial}</Explained>}
       {why && v > 0 && <span className="block"><WhyButton className="-mr-1.5" question={WHY.lost(why.name, money(v, currency))} view={{ column: "lost_money", ...why.view }} /></span>}
@@ -158,14 +158,14 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
       {!data.cost_available && filtered && <Note>{META.costHidden}</Note>}
       {data.timezone_name && <Note>{META.tzNote(data.timezone_name, f.siteObj?.timezone)}</Note>}
       {data.partial_today && (
-        <p data-testid="meta-partial-today" className="flex items-start gap-1.5 text-xs text-amber-800 dark:text-amber-300">
+        <p data-testid="meta-partial-today" className="flex items-start gap-1.5 text-xs text-warning">
           <Clock className="mt-0.5 size-3.5 shrink-0" />{T.metaPartialToday}
         </p>
       )}
       {onCompare && (
         <label className="inline-flex cursor-pointer select-none items-center gap-2 text-sm">
           <button type="button" role="switch" aria-checked={!!compare} data-testid="meta-compare" onClick={() => onCompare(!compare)}
-            className={cn("relative h-5 w-9 rounded-full border transition", compare ? "border-primary bg-primary" : "bg-muted")}>
+            className={cn("relative h-5 w-9 rounded-full border transition", compare ? "border-accent bg-accent" : "bg-muted")}>
             <span className={cn("absolute top-0.5 size-3.5 rounded-full bg-background shadow transition-all", compare ? "left-[1.15rem]" : "left-0.5")} />
           </button>
           {T.comparePrev}
@@ -188,7 +188,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
                 <Fragment key={ck}>
                   <tr className={cn("bg-muted/20 font-medium", c.low_data && LOW_ROW)}>
                     <td className="px-3 py-2">
-                      <button type="button" onClick={() => toggle(ck)} aria-expanded={open.has(ck)} className="inline-flex items-center gap-1.5 text-left hover:text-primary">
+                      <button type="button" onClick={() => toggle(ck)} aria-expanded={open.has(ck)} className="inline-flex items-center gap-1.5 text-left hover:text-accent-text">
                         {open.has(ck) ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}{label(c.name, c.id)}
                       </button>
                       <NameMark m={c} />
@@ -201,7 +201,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
                       <Fragment key={sk}>
                         <tr className={cn(s.low_data && LOW_ROW)}>
                           <td className="py-2 pr-3 pl-8">
-                            <button type="button" onClick={() => toggle(sk)} aria-expanded={open.has(sk)} className="inline-flex items-center gap-1.5 text-left hover:text-primary">
+                            <button type="button" onClick={() => toggle(sk)} aria-expanded={open.has(sk)} className="inline-flex items-center gap-1.5 text-left hover:text-accent-text">
                               {open.has(sk) ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}{label(s.name, s.id)}
                             </button>
                             <NameMark m={s} />
@@ -214,7 +214,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
                               <div className="flex items-center gap-2">
                                 <Thumb src={a.thumbnail_url} />
                                 <div className="min-w-0">
-                                  <button type="button" onClick={() => setDetail(a)} title={INSIGHTS.openDetail} className="block max-w-full truncate text-left font-medium hover:text-primary hover:underline">{label(a.name, a.id)}</button>
+                                  <button type="button" onClick={() => setDetail(a)} title={INSIGHTS.openDetail} className="block max-w-full truncate text-left font-medium hover:text-accent-text hover:underline">{label(a.name, a.id)}</button>
                                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                                     <span className="font-mono">{a.id}</span>
                                     {a.link_status !== "ok" && <LinkStatusBadge status={a.link_status} />}
@@ -277,7 +277,7 @@ function SmallTable({ title, hint, head, rows }: {
           <tbody className="divide-y">
             {rows.map((r) => (
               <tr key={r.key}>
-                <td className="px-3 py-2"><Link href={r.href} className={cn("hover:text-primary hover:underline", r.mono && "font-mono text-xs")}>{r.label}</Link></td>
+                <td className="px-3 py-2"><Link href={r.href} className={cn("hover:text-accent-text hover:underline", r.mono && "font-mono text-xs")}>{r.label}</Link></td>
                 <td className="px-3 py-2 text-right tabular-nums">{int(r.sessions)}</td>
                 <td className="px-3 py-2 text-right tabular-nums">{int(r.goal_sessions)}</td>
                 <td className="px-3 py-2 text-right"><RateCell num={r.goal_sessions} den={r.sessions} rate={r.cvr} lowData={r.low_data} /></td>

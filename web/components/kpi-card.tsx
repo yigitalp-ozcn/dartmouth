@@ -1,5 +1,6 @@
 "use client";
 import { cn } from "@/lib/utils";
+import { Eyebrow } from "./eyebrow";
 import { DeltaBadge } from "./delta-badge";
 
 /** `delta` = relative change (counts), `deltaPp` = point difference (rates); pass one of them. */
@@ -17,14 +18,14 @@ export function KpiCard({ label, value, delta, deltaPp, prev, invert, selected, 
       onClick={onClick}
       aria-pressed={onClick ? !!selected : undefined}
       className={cn(
-        "rounded-xl border bg-card p-4 text-left shadow-sm transition",
-        onClick && "cursor-pointer hover:border-primary/40 hover:shadow-md focus-visible:outline-2 focus-visible:outline-ring",
-        selected && "border-primary ring-2 ring-primary/20",
+        "rounded-xl border bg-card p-5 text-left transition-colors duration-150",
+        onClick && "cursor-pointer hover:border-border-strong",
+        selected && "border-accent ring-2 ring-accent/40",
         className,
       )}
     >
-      <div className="flex min-h-5 items-start justify-between gap-2"><div className="text-xs font-medium text-muted-foreground">{label}</div>{!onClick && action}</div>
-      <div className="mt-1.5 text-3xl font-semibold tabular-nums leading-none tracking-tight">{value}</div>
+      <div className="flex min-h-5 items-start justify-between gap-2"><Eyebrow>{label}</Eyebrow>{!onClick && action}</div>
+      <div className="mt-2.5 text-[36px] font-normal tabular-nums leading-[1.05] tracking-[-0.03em]">{value}</div>
       {base && <div className="mt-1 text-[11px] tabular-nums text-muted-foreground">{base}</div>}
       {deltaPp !== undefined
         ? <div className="mt-2"><DeltaBadge pp={deltaPp} prev={prev} invert={invert} /></div>

@@ -9,8 +9,9 @@ import { useFilters } from "@/lib/filters";
 import { dateTime, int } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ConsentMode, DeletedCounts, Site } from "@/lib/types";
+import { NATIVE_SELECT } from "@/components/field-classes";
 
-const sel = "h-8 rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
+const sel = NATIVE_SELECT;
 const card = "space-y-4 rounded-xl border bg-card p-5 shadow-sm";
 
 export const CONSENT_LABELS: Record<ConsentMode, string> = { persistent: "Kalıcı kimlik", ask_first: "Önce onay iste", daily: "Günlük kimlik" };
@@ -37,7 +38,7 @@ function ConsentCard({ site }: { site: Site }) {
   return (
     <section className={card} data-testid="consent-card">
       <div>
-        <h2 className="flex items-center gap-2 text-base font-semibold"><Fingerprint className="size-4 text-primary" />Onay modu</h2>
+        <h2 className="flex items-center gap-2 text-base font-semibold"><Fingerprint className="size-4 text-accent" />Onay modu</h2>
         <p className="text-sm text-muted-foreground">Takip kodu ziyaretçiyi nasıl tanısın? Reklam ve UTM bilgisi her modda kaydedilir; yalnızca ziyaretçi kimliği değişir.</p>
       </div>
       <div role="radiogroup" aria-label="Onay modu" className="grid gap-2 sm:grid-cols-3">
@@ -114,7 +115,7 @@ function RetentionCard({ site }: { site: Site }) {
   return (
     <section className={card} data-testid="retention-card">
       <div>
-        <h2 className="flex items-center gap-2 text-base font-semibold"><History className="size-4 text-primary" />Saklama süresi</h2>
+        <h2 className="flex items-center gap-2 text-base font-semibold"><History className="size-4 text-accent" />Saklama süresi</h2>
         <p className="text-sm text-muted-foreground">Süresi dolan veriler her gün silinir. Meta verisi ve ajan bulguları silinmez; silinen oturumlara giden kanıtlar “silindi” görünür.</p>
       </div>
       <div className="flex flex-wrap gap-6">
@@ -178,7 +179,7 @@ function VisitorCard({ site }: { site: Site }) {
   return (
     <section className={card} data-testid="visitor-card">
       <div>
-        <h2 className="flex items-center gap-2 text-base font-semibold"><Download className="size-4 text-primary" />Ziyaretçi verisi</h2>
+        <h2 className="flex items-center gap-2 text-base font-semibold"><Download className="size-4 text-accent" />Ziyaretçi verisi</h2>
         <p className="text-sm text-muted-foreground">Bir ziyaretçi verisini isterse ya da silinmesini isterse: kimliği sitende <code className="rounded bg-muted px-1">postclick.visitorId()</code> ile görebilir. Günlük modda bir kimlik yalnızca bir günü kapsar.</p>
       </div>
       <form className="flex max-w-xl flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (v) download(); }}>

@@ -44,6 +44,7 @@
   --color-accent-text: var(--accent-text);
 
   --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
   --color-danger-subtle: var(--danger-subtle);
   --color-success: var(--success);
   --color-success-subtle: var(--success-subtle);
@@ -122,6 +123,7 @@
   /* Darkened from the brief so each clears 4.5:1 on card, page, muted and on
      its own `-subtle` badge background. See contracts/design.md. */
   --danger: #ce2547;
+  --danger-foreground: #ffffff;
   --danger-subtle: rgb(206 37 71 / 0.1);
   --success: #127a52;
   --success-subtle: rgb(18 122 82 / 0.1);
@@ -166,7 +168,7 @@
   --secondary-foreground: var(--foreground);
   --accent-foreground: #0a0a0a;
   --destructive: var(--danger);
-  --destructive-foreground: var(--primary-foreground);
+  --destructive-foreground: var(--danger-foreground);
   --input: var(--border-strong);
   --chart-axis: var(--muted-foreground);
   --chart-annotation: var(--chart-5);
@@ -201,6 +203,8 @@
   --primary-foreground: #0a0a0a;
 
   --danger: #ff3b5c;
+  /* Ink flips between themes: white on #FF3B5C is 3.48, dark ink is 5.69. */
+  --danger-foreground: #0a0a0a;
   --danger-subtle: rgb(255 59 92 / 0.12);
   --success: #2ebd85;
   --success-subtle: rgb(46 189 133 / 0.12);

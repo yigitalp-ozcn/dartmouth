@@ -95,7 +95,7 @@ export function AgentSheetProvider({ children }: { children: React.ReactNode }) 
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetContent side="right" data-testid="agent-sheet" className="w-full gap-0 sm:max-w-md">
             <SheetHeader className="border-b pr-12">
-              <SheetTitle className="flex items-center gap-2"><Sparkles className="size-4 text-primary" />{AGENT.sheetTitle}</SheetTitle>
+              <SheetTitle className="flex items-center gap-2"><Sparkles className="size-4 text-accent" />{AGENT.sheetTitle}</SheetTitle>
               <SheetDescription>{AGENT.sheetDescription}</SheetDescription>
               <div className="mt-1.5 flex gap-3 text-xs">
                 <button type="button" onClick={() => { reset(); setView({}); }} className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"><Plus className="size-3.5" />{AGENT.newChat}</button>
@@ -108,7 +108,7 @@ export function AgentSheetProvider({ children }: { children: React.ReactNode }) 
               <div ref={endRef} />
             </div>
             <div className="space-y-2 border-t p-3">
-              <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex items-end gap-2 rounded-xl border bg-card p-2 focus-within:border-primary/50">
+              <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex items-end gap-2 rounded-xl border bg-card p-2 focus-within:border-border-strong">
                 <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={1} aria-label={T.agentPlaceholder} placeholder={T.agentPlaceholder}
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
                   className="min-h-8 flex-1 resize-none bg-transparent px-1.5 py-1 text-sm outline-none placeholder:text-muted-foreground" />
@@ -120,7 +120,7 @@ export function AgentSheetProvider({ children }: { children: React.ReactNode }) 
                 title={withContext ? AGENT.contextOffHint : AGENT.contextOnHint}
                 className={cn("flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs transition hover:bg-muted",
                   withContext ? "text-muted-foreground" : "text-muted-foreground/70 line-through decoration-muted-foreground/40")}>
-                {withContext ? <Eye className="size-3.5 shrink-0 text-primary" /> : <EyeOff className="size-3.5 shrink-0" />}
+                {withContext ? <Eye className="size-3.5 shrink-0 text-accent" /> : <EyeOff className="size-3.5 shrink-0" />}
                 <span className="truncate">{withContext ? AGENT.sees(label) : AGENT.noContext}</span>
               </button>
             </div>
@@ -138,7 +138,7 @@ export function WhyButton({ question, view, className }: { question: string; vie
   return (
     <button type="button" data-testid="why" title={question}
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); s.ask(question, view); }}
-      className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-primary transition hover:bg-primary/10", className)}>
+      className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-accent-text transition hover:bg-accent-subtle", className)}>
       <HelpCircle className="size-3" />{AGENT.why}
     </button>
   );

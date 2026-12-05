@@ -12,6 +12,7 @@ import { useFilters } from "@/lib/filters";
 import { PAGES } from "@/lib/copy";
 import { int, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { HEAT_GRADIENT_CSS } from "@/lib/chart-colors";
 
 type Mode = "click" | "scroll";
 
@@ -21,7 +22,7 @@ function Seg<T extends string>({ value, onChange, items }: { value: T; onChange:
       {items.map((i) => (
         <button key={i.v} role="tab" aria-selected={value === i.v} onClick={() => onChange(i.v)}
           className={cn("inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors",
-            value === i.v ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+            value === i.v ? "bg-raised text-foreground" : "text-muted-foreground hover:text-foreground")}>
           {i.icon}{i.label}
         </button>
       ))}
@@ -71,9 +72,9 @@ export default function HeatmapPage() {
 
   const frame = (child: React.ReactNode) => (
     <div className={cn("mx-auto w-full", device === "mobile" ? "max-w-[390px]" : "max-w-none")}>
-      <div className={cn("overflow-hidden border bg-card shadow-lg", device === "mobile" ? "rounded-[2rem] border-[7px] border-slate-900 dark:border-slate-700" : "rounded-xl")}>
+      <div className={cn("overflow-hidden border bg-card shadow-lg", device === "mobile" ? "rounded-[2rem] border-[7px] border-snapshot-ink" : "rounded-xl")}>
         {device === "desktop" && (
-          <div className="flex items-center gap-1.5 border-b bg-muted/60 px-3 py-2"><span className="size-2.5 rounded-full bg-red-400" /><span className="size-2.5 rounded-full bg-amber-400" /><span className="size-2.5 rounded-full bg-green-400" />
+          <div className="flex items-center gap-1.5 border-b bg-muted/60 px-3 py-2"><span className="size-2.5 rounded-full bg-danger" /><span className="size-2.5 rounded-full bg-warning" /><span className="size-2.5 rounded-full bg-success" />
             <span className="ml-3 truncate rounded bg-background px-2 py-0.5 font-mono text-[11px] text-muted-foreground">{path}</span></div>)}
         {child}
       </div>
@@ -102,23 +103,23 @@ export default function HeatmapPage() {
                   <li key={e.selector} onMouseEnter={() => setHl(i)} onMouseLeave={() => setHl(null)}
                     className="rounded-lg border px-3 py-2 transition-colors hover:bg-muted">
                     <div className="flex items-center gap-2">
-                      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">{i + 1}</span>
+                      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-snapshot-ink text-[10px] font-bold text-snapshot-bg">{i + 1}</span>
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">{labelOf(e.selector, e.text)}</span>
                       <span className="text-sm font-semibold tabular-nums">{int(e.clicks + e.rage)}</span>
                     </div>
                     <div className="mt-1.5 flex items-center gap-2 pl-7">
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(2, share * 100)}%` }} /></div>
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-chart-1" style={{ width: `${Math.max(2, share * 100)}%` }} /></div>
                       <span className="w-10 text-right text-xs tabular-nums text-muted-foreground">{pct(share)}</span>
                     </div>
                     {e.rage > 0 && (
-                      <p className="mt-1.5 flex items-center gap-1 pl-7 text-xs font-medium text-red-600"><AlertTriangle className="size-3" />{int(e.rage)} öfke tıklaması — tıklıyorlar ama bir şey olmuyor</p>
+                      <p className="mt-1.5 flex items-center gap-1 pl-7 text-xs font-medium text-danger"><AlertTriangle className="size-3" />{int(e.rage)} öfke tıklaması — tıklıyorlar ama bir şey olmuyor</p>
                     )}
                   </li>
                 );
               })}
             </ol>
             <div className="mt-4 flex items-center gap-2 text-[11px] text-muted-foreground">
-              <span>Az</span><span className="h-2 flex-1 rounded-full" style={{ background: "linear-gradient(90deg,#38bdf8,#4ade80,#facc15,#fb923c,#ef4444)" }} /><span>Çok</span>
+              <span>Az</span><span className="h-2 flex-1 rounded-full" style={{ background: HEAT_GRADIENT_CSS }} /><span>Çok</span>
             </div>
           </section>
         </div>

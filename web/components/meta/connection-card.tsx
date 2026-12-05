@@ -9,14 +9,13 @@ import { CardSkeleton, ErrorState } from "@/components/states";
 import { metaConnectUrl, useMetaAccounts, useMetaMutations, useMetaStatus } from "@/lib/api";
 import { META } from "@/lib/copy";
 import { dateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { AlertBox, type AlertTone } from "@/components/alert-box";
+
+const NOTICE_TONE: Record<"warn" | "ok" | "info", AlertTone> = { warn: "warning", ok: "success", info: "info" };
 
 function Notice({ tone, children }: { tone: "warn" | "ok" | "info"; children: React.ReactNode }) {
-  const cls = tone === "warn" ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
-    : tone === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
-      : "bg-muted/40 text-muted-foreground";
   const Icon = tone === "ok" ? CheckCircle2 : tone === "info" ? Info : AlertTriangle;
-  return <div role={tone === "warn" ? "alert" : "status"} className={cn("flex items-start gap-2 rounded-lg border px-3 py-2 text-sm", cls)}><Icon className="mt-0.5 size-4 shrink-0" /><div>{children}</div></div>;
+  return <AlertBox tone={NOTICE_TONE[tone]} icon={<Icon />} role={tone === "warn" ? "alert" : "status"}>{children}</AlertBox>;
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -73,7 +72,7 @@ export function MetaConnectionCard({ siteId, ret = "settings" }: { siteId: strin
             {accounts.data?.map((a) => (
               <li key={a.id}>
                 <button type="button" disabled={m.select.isPending} onClick={() => m.select.mutate(a.id)}
-                  className="flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-left text-sm transition hover:border-primary/40 disabled:opacity-60">
+                  className="flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-left text-sm transition hover:border-border-strong disabled:opacity-60">
                   <span><b className="font-medium">{a.name ?? a.id}</b><span className="ml-2 font-mono text-xs text-muted-foreground">{a.id}</span></span>
                   <span className="text-xs text-muted-foreground">{a.currency} · {a.timezone_name}</span>
                 </button>

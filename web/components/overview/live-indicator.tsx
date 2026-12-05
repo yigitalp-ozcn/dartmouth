@@ -21,10 +21,10 @@ export function LiveIndicator() {
   return (
     <>
       <button type="button" data-testid="live-indicator" onClick={() => setOpen(true)}
-        className="inline-flex h-8 items-center gap-2 rounded-lg border bg-card px-2.5 text-sm shadow-xs transition hover:border-primary/40">
+        className="inline-flex h-8 items-center gap-2 rounded-lg border bg-card px-2.5 text-sm shadow-xs transition hover:border-border-strong">
         <span className={cn("relative flex size-2", d.count === 0 && "opacity-60")}>
-          {d.count > 0 && <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60" />}
-          <span className={cn("relative inline-flex size-2 rounded-full", d.count > 0 ? "bg-emerald-500" : "bg-muted-foreground/50")} />
+          {d.count > 0 && <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-60" />}
+          <span className={cn("relative inline-flex size-2 rounded-full", d.count > 0 ? "bg-accent" : "bg-muted-foreground")} />
         </span>
         <span className="tabular-nums">{text}</span>
       </button>

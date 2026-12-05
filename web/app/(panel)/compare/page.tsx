@@ -110,7 +110,7 @@ export default function ComparePage() {
         <button type="button" data-testid="preset-ad-funnel" aria-pressed={adPreset}
           onClick={() => set({ rows: "ad", cols: "funnel_step", metric: "reach" })}
           className={cn("inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition",
-            adPreset ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/40")}>
+            adPreset ? "border-accent bg-accent-subtle text-foreground" : "bg-card hover:border-border-strong")}>
           <Rows3 className="size-4" />Reklam × huni
         </button>
         <Pick label="Satırlar" value={rows} onChange={(v) => set({ rows: v })} options={DIMS} />
