@@ -2,11 +2,11 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
-
 ROOT = Path(__file__).resolve().parents[2]  # repo root (dartmouth/)
+load_dotenv(ROOT / ".env")  # single settings file for the whole repo (see .env.example)
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres@127.0.0.1:65200/postclick")
-DATA_DIR = Path(os.getenv("DATA_DIR", str(ROOT / "data")))
+_data = Path(os.getenv("DATA_DIR", str(ROOT / "data")))
+DATA_DIR = _data if _data.is_absolute() else (ROOT / _data).resolve()
 PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "http://localhost:8000")
 WEB_ORIGINS = os.getenv("WEB_ORIGINS", "http://localhost:3000").split(",")
 DEMO_STORE_DIR = Path(os.getenv("DEMO_STORE_DIR", str(ROOT / "demo-store")))
@@ -16,7 +16,7 @@ TRACKER_JS = Path(os.getenv("TRACKER_JS", str(ROOT / "tracker" / "dist" / "t.js"
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_MODEL = os.getenv("LLM_MODEL", "meta/muse-glimmer-30b")
-LLM_VISION_MODEL = os.getenv("LLM_VISION_MODEL", LLM_MODEL)
+LLM_VISION_MODEL = os.getenv("LLM_VISION_MODEL") or LLM_MODEL
 
 META_GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", "v21.0")
 

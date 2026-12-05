@@ -1,4 +1,4 @@
-# Coolify: deploy as "Docker Compose" resource. Set env in Coolify UI:
+# Coolify: deploy as "Docker Compose" resource. Variables: see .env.example (enter them in Coolify UI):
 # POSTGRES_PASSWORD, PUBLIC_API_URL (https://api.your-domain), WEB_ORIGINS (https://app.your-domain),
 # LLM_BASE_URL / LLM_API_KEY / LLM_MODEL. Assign domains: api -> port 8000, web -> port 3000.
 services:
@@ -35,9 +35,9 @@ services:
     build:
       context: ./web
       args:
-        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-${PUBLIC_API_URL:-http://localhost:8000}}
     environment:
-      NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-${PUBLIC_API_URL:-http://localhost:8000}}
     depends_on: [api]
     ports: ["3000:3000"]
 
