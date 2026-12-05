@@ -284,8 +284,10 @@ export const INSIGHTS = {
 };
 
 export const AGENT = {
-  basicMode: "Basit mod",
-  basicModeHint: "Model anahtarı (LLM_API_KEY) tanımlı değil. Ajan kural tabanlı çalışıyor: hipotezleri oturum verisinden kendisi çıkarır, sınar ve şablon metinle yazar. Sayılar yine yalnızca sorgu katmanından gelir.",
+  off: "Ajan kapalı",
+  offHint: "Ajan bir dil modeliyle çalışır ve model anahtarı (LLM_API_KEY) tanımlı değil. Anahtar sunucuya eklenince ajan açılır.",
+  offTitle: "Ajan kapalı",
+  offBody: "Ajan, verini okuyup inceleme yapmak için bir dil modeli kullanır. Model anahtarı (LLM_API_KEY) henüz tanımlı değil; site yöneticisi anahtarı sunucuya eklediğinde soru sorabilir ve reklam inceletebilirsin.",
   model: (name: string) => `Model: ${name}`,
   notReadyTitle: "İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor",
   notReadyBody: "Ajan, kaybedilen parası hesaplanabilen reklamları inceler: seçili dönemde harcaması olan ve en az 30 oturum getiren bir reklam. Meta reklam hesabını bağlayıp hesap seçtiğinde ve takip kodu veri topladığında burada inceleme başlatabilirsin.",

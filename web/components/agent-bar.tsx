@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowUp, Sparkles } from "lucide-react";
+import { useAgentStatus } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { T, suggestionsFor } from "@/lib/copy";
 
@@ -12,11 +13,13 @@ export function AgentBar({ page }: { page?: string }) {
   const pathname = usePathname();
   const key = page ?? (pathname.startsWith("/sessions/") ? "/sessions" : pathname);
   const [q, setQ] = useState("");
+  const status = useAgentStatus();
   const go = (text: string) => {
     const t = text.trim();
     if (!t) return;
     router.push(f.href("/agent", { q: t, page: key === "/" ? "overview" : key.slice(1) }));
   };
+  if (status.data?.mode !== "llm") return null; // hidden while loading and while the agent is off
   return (
     <div className="rounded-xl border bg-card p-2 shadow-sm">
       <form onSubmit={(e) => { e.preventDefault(); go(q); }} className="flex items-center gap-2">

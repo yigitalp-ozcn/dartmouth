@@ -92,10 +92,10 @@ export function AgentView() {
 
   const send = useCallback((text: string) => {
     const t = text.trim();
-    if (!t || busy) return;
+    if (!t || busy || status.data?.mode === "off") return;
     setInput("");
     run(t, "/api/agent/chat", { site: f.site, thread_id: threadRef.current, message: t, context: { page: page ?? undefined, from: f.from, to: f.to, ad_id: f.adId } });
-  }, [busy, run, f.site, f.from, f.to, f.adId, page]);
+  }, [busy, run, f.site, f.from, f.to, f.adId, page, status.data?.mode]);
 
   const investigate = () => {
     if (!f.adId || busy) return;
@@ -129,21 +129,22 @@ export function AgentView() {
   const sug = SUGGESTIONS["/agent"];
   const empty = msgs.length === 0 && !loadingThread;
   const st = status.data;
-  const notReady = st?.ready === false;
+  const off = st?.mode === "off";
+  const notReady = !off && st?.ready === false;
 
   const box = (big: boolean) => (
     <form onSubmit={(e) => { e.preventDefault(); send(input); }}
       className={cn("rounded-2xl border bg-card shadow-sm transition focus-within:border-primary/50 focus-within:ring-3 focus-within:ring-primary/10", big ? "p-3" : "p-2")}>
-      <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={big ? 3 : 1} autoFocus={big}
+      <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={big ? 3 : 1} autoFocus={big && !off} disabled={off}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }}
         placeholder={T.agentPlaceholder} aria-label={T.agentPlaceholder}
-        className={cn("w-full resize-none bg-transparent px-2 py-1.5 outline-none placeholder:text-muted-foreground", big ? "text-base" : "text-sm")} />
+        className={cn("w-full resize-none bg-transparent px-2 py-1.5 outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed", big ? "text-base" : "text-sm")} />
       <div className="flex items-center justify-between px-1">
         <span className="text-[11px] text-muted-foreground">{AGENT.sendHint}</span>
         {busy ? (
           <button type="button" onClick={() => abort.current?.abort()} aria-label={AGENT.stop} className="flex size-8 items-center justify-center rounded-lg bg-muted text-foreground"><Square className="size-3.5 fill-current" /></button>
         ) : (
-          <button type="submit" disabled={!input.trim()} aria-label={T.agentSubmit} className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground transition disabled:opacity-30"><ArrowUp className="size-4" /></button>
+          <button type="submit" disabled={off || !input.trim()} aria-label={T.agentSubmit} className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground transition disabled:opacity-30"><ArrowUp className="size-4" /></button>
         )}
       </div>
     </form>
@@ -161,17 +162,17 @@ export function AgentView() {
     <>
       <PageHeader title={PAGES["/agent"].title} description={PAGES["/agent"].description}
         actions={<>
-          {f.adId && <Button variant="outline" size="sm" disabled={busy || notReady} onClick={investigate}><Search />{AGENT.investigateAd}</Button>}
+          {f.adId && <Button variant="outline" size="sm" disabled={busy || notReady || off} onClick={investigate}><Search />{AGENT.investigateAd}</Button>}
           {st && (st.mode === "llm" ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">
               <span className="size-1.5 rounded-full bg-emerald-500" />{AGENT.model(st.model)}</span>
           ) : (
             <Tooltip>
-              <TooltipTrigger render={<span tabIndex={0} data-testid="agent-basic-mode"
-                className="inline-flex cursor-help items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300" />}>
-                <span className="size-1.5 rounded-full bg-amber-500" />{AGENT.basicMode}<Info className="size-3.5" />
+              <TooltipTrigger render={<span tabIndex={0} data-testid="agent-off"
+                className="inline-flex cursor-help items-center gap-1.5 rounded-full border bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground" />}>
+                <span className="size-1.5 rounded-full bg-muted-foreground/60" />{AGENT.off}<Info className="size-3.5" />
               </TooltipTrigger>
-              <TooltipContent className="block max-w-sm text-left">{AGENT.basicModeHint}</TooltipContent>
+              <TooltipContent className="block max-w-sm text-left">{AGENT.offHint}</TooltipContent>
             </Tooltip>
           ))}
         </>} />
@@ -213,7 +214,12 @@ export function AgentView() {
           {empty ? (
             <div className="mx-auto flex max-w-2xl flex-col items-center gap-5 py-10 text-center">
               <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Sparkles className="size-6" /></div>
-              {notReady ? (
+              {off ? (
+                <div data-testid="agent-off-panel" className="w-full rounded-xl border border-dashed bg-card px-5 py-4 text-left">
+                  <h2 className="text-base font-semibold">{AGENT.offTitle}</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">{AGENT.offBody}</p>
+                </div>
+              ) : notReady ? (
                 <div data-testid="agent-not-ready" className="w-full rounded-xl border border-dashed bg-card px-5 py-4 text-left">
                   <h2 className="text-base font-semibold">{AGENT.notReadyTitle}</h2>
                   <p className="mt-1 text-sm text-muted-foreground">{AGENT.notReadyBody}</p>
@@ -230,7 +236,7 @@ export function AgentView() {
               )}
               <div className="w-full text-left">{box(true)}</div>
               <div className="flex flex-wrap justify-center gap-2">
-                {sug.map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-full border bg-card px-3.5 py-1.5 text-sm text-muted-foreground shadow-sm transition hover:border-primary/40 hover:text-foreground">{s}</button>)}
+                {!off && sug.map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-full border bg-card px-3.5 py-1.5 text-sm text-muted-foreground shadow-sm transition hover:border-primary/40 hover:text-foreground">{s}</button>)}
               </div>
               {chips}
             </div>
