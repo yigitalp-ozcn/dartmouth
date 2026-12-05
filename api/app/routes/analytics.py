@@ -1,0 +1,182 @@
+"""Analytics endpoints: thin wrappers over app.query."""
+from datetime import date
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
+
+from .. import query as q
+
+router = APIRouter()
+
+
+def filters(site: str, date_from: date | None = Query(None, alias="from"), date_to: date | None = Query(None, alias="to"),
+            ad_id: str | None = None, device: str | None = None, goal: int | None = None) -> q.Filters:
+    if not q.site_exists(site):
+        raise HTTPException(404, f"site '{site}' not found")
+    return q.Filters(site=site, date_from=date_from, date_to=date_to, ad_id=ad_id, device=device, goal_id=goal)
+
+
+def run(fn, *a, **kw):
+    try:
+        return fn(*a, **kw)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.get("/api/overview")
+def overview(f: q.Filters = Depends(filters)):
+    return run(q.overview, f)
+
+
+@router.get("/api/ads")
+def ads(f: q.Filters = Depends(filters)):
+    return run(q.ads, f)
+
+
+@router.get("/api/ads/{ad:int}")  # int convertor: "link-check" falls through to the meta router
+def ad_detail(ad: int, f: q.Filters = Depends(filters)):
+    r = run(q.ad_detail, f, str(ad))
+    if r is None:
+        raise HTTPException(404, "ad not found")
+    return r
+
+
+@router.get("/api/funnel")
+def funnel(breakdown: str | None = None, f: q.Filters = Depends(filters)):
+    return run(q.funnel, f, breakdown)
+
+
+@router.get("/api/sessions")
+def sessions(goal_reached: bool | None = None, reached: str | None = None, not_reached: str | None = None,
+             has_rage_click: bool | None = None, has_error: bool | None = None, limit: int = 50,
+             offset: int = 0, f: q.Filters = Depends(filters)):
+    return run(q.sessions, f, goal_reached, reached, not_reached, has_rage_click, has_error, limit, offset)
+
+
+@router.get("/api/sessions/{session_id}")
+def session(session_id: str):
+    r = q.session_detail(session_id)
+    if r is None:
+        raise HTTPException(404, "session not found")
+    return r
+
+
+@router.get("/api/sessions/{session_id}/recording")
+def recording(session_id: str):
+    r = q.recording(session_id)
+    if r is None:
+        raise HTTPException(404, "no recording")
+    return r
+
+
+@router.get("/api/compare")
+def compare(rows: str = "ad", cols: str = "device", metric: str = "conversion", f: q.Filters = Depends(filters)):
+    return run(q.compare, f, rows, cols, metric)
+
+
+class QueryIn(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    site: str
+    date_from: date | None = Field(None, alias="from")
+    date_to: date | None = Field(None, alias="to")
+    event: str | None = None
+    measure: str = "count"
+    breakdown: str | None = None
+    granularity: str = "total"
+    filters: list[dict[str, Any]] = []
+
+
+@router.post("/api/query")
+def query(body: QueryIn):
+    if not q.site_exists(body.site):
+        raise HTTPException(404, "site not found")
+    f = q.Filters(site=body.site, date_from=body.date_from, date_to=body.date_to)
+    return run(q.run_query, f, body.event, body.measure, body.breakdown, body.granularity, body.filters)
+
+
+class ReportIn(BaseModel):
+    site: str
+    name: str
+    spec: dict[str, Any]
+
+
+@router.get("/api/saved_reports")
+def saved_reports(site: str):
+    return q.list_reports(site)
+
+
+@router.post("/api/saved_reports")
+def create_report(body: ReportIn):
+    if not q.site_exists(body.site):
+        raise HTTPException(404, "site not found")
+    return q.create_report(body.site, body.name, body.spec)
+
+
+@router.delete("/api/saved_reports/{rid}")
+def delete_report(rid: int):
+    if not q.delete_report(rid):
+        raise HTTPException(404, "not found")
+    return {"ok": True}
+
+
+@router.get("/api/events")
+def events(f: q.Filters = Depends(filters)):
+    return q.events_catalogue(f)
+
+
+class GoalIn(BaseModel):
+    site: str | None = None
+    name: str | None = None
+    kind: str | None = None
+    match: str | None = None
+    is_primary: bool | None = None
+
+
+@router.get("/api/goals")
+def goals(site: str):
+    return q.list_goals(site)
+
+
+@router.post("/api/goals")
+def create_goal(body: GoalIn, site: str | None = None):
+    s = body.site or site
+    if not s or not q.site_exists(s):
+        raise HTTPException(404, "site not found")
+    return run(q.create_goal, s, body.name or "", body.kind or "", body.match or "", bool(body.is_primary))
+
+
+@router.patch("/api/goals/{goal_id}")
+def patch_goal(goal_id: int, body: GoalIn):
+    r = run(q.update_goal, goal_id, name=body.name, kind=body.kind, match=body.match, is_primary=body.is_primary)
+    if r is None:
+        raise HTTPException(404, "goal not found")
+    return r
+
+
+@router.delete("/api/goals/{goal_id}")
+def delete_goal(goal_id: int):
+    if not q.delete_goal(goal_id):
+        raise HTTPException(404, "goal not found")
+    return {"ok": True}
+
+
+@router.get("/api/findings")
+def findings(site: str, status: str | None = None, ad_id: str | None = None):
+    return q.findings(site, status, ad_id)
+
+
+@router.post("/api/findings/{fid}/approve")
+def approve(fid: int):
+    r = q.set_finding_status(fid, "approved")
+    if r is None:
+        raise HTTPException(404, "finding not found")
+    return r
+
+
+@router.post("/api/findings/{fid}/reject")
+def reject(fid: int):
+    r = q.set_finding_status(fid, "rejected")
+    if r is None:
+        raise HTTPException(404, "finding not found")
+    return r
