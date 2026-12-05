@@ -342,17 +342,17 @@ export interface AgentThread {
   title: string;
   created_at: string;
 }
-/** mode "basic" = no LLM_API_KEY (rule-based). ready = at least one ad with loss_status "ok". */
+/** mode "off" = no LLM_API_KEY (the agent needs a model). ready = at least one ad with loss_status "ok". */
 export interface AgentStatus {
   llm: boolean;
   model: string;
-  mode: "llm" | "basic";
+  mode: "llm" | "off";
   ready?: boolean;
   reason?: string | null;
 }
 export type AgentSseEvent =
   | { event: "thread"; data: { thread_id: string | number } }
-  | { event: "step"; data: { tool: string; label: string; mode?: string } }
+  | { event: "step"; data: { tool: string; label: string } }
   | { event: "text"; data: { delta: string } }
   | { event: "finding"; data: Finding }
   | { event: "done"; data: Record<string, unknown> };

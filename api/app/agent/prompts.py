@@ -1,97 +1,62 @@
-"""Prompts (Turkish output). Kept in one place so prompt quality is easy to review."""
+"""The agent's system prompt (Turkish output). Kept in one place so prompt quality is easy to review."""
 import json
+
+from .tools import NO_DATA
 
 RULE_GRAMMAR = """\
 Kural dilbilgisi (yalnızca bunlar):
+  cohort: {"ad_id": "<reklam kimliği>", "device": "mobile|desktop|tablet" (isteğe bağlı)}
   condition (hepsi isteğe bağlı, birlikte kullanılabilir):
-    after_event: "<olay tipi>"   -> oturumda bu olay var; sonuç bu olaydan SONRA ölçülür
-    has_event: "<olay tipi>"     -> oturumda bu olay var
+    after_event: "<olay türü>"   -> oturumda bu olay var; sonuç bu olaydan SONRA ölçülür
+    has_event: "<olay türü>"     -> oturumda bu olay var
     has_rage_click: true         -> öfke tıklaması var
     has_error: true              -> JavaScript hatası var
-    page_prefix: "/yol"          -> bu yol ile başlayan sayfa açılmış
+    page_prefix: "/yol"          -> bu yolla başlayan bir sayfa açılmış
   outcome (tam olarak biri):
-    not_event: "<olay tipi>"     -> oturumda bu olay YOK (kötü sonuç)
-    event: "<olay tipi>"         -> oturumda bu olay var
+    not_event: "<olay türü>"     -> oturumda bu olay YOK (kötü sonuç)
+    event: "<olay türü>"         -> oturumda bu olay var
     exit_within_s: <saniye>      -> oturum bu süre içinde bitti (kötü sonuç)
-Kohort (reklam + cihaz) kod tarafından eklenir; sen yazma."""
-
-HYPOTHESIS_SYSTEM = f"""Sen Meta reklamlarından gelen ziyaretçilerin tıklama sonrası davranışını inceleyen bir analistsin.
-Görev: bir reklamın neden satış getirmediğini açıklayan 1-3 ölçülebilir hipotez üret.
-Sana düşen oturumların (hedef adıma ulaşmayanlar) ve karşılaştırma oturumlarının (ulaşanlar, diğer reklamlar) zaman çizelgeleri verilir.
-Kurallar:
-- Her hipotez {{reason_tr, rule}} biçiminde olsun; reason_tr tek cümle Türkçe, sayı İÇERMESİN.
-- Kural yalnızca aşağıdaki dilbilgisine ve verilen olay tiplerine uymalı; uydurma olay tipi kullanma.
-- Düşen oturumlarda sık, karşılaştırma oturumlarında seyrek görülen bir davranışı ara.
-- Daha önce reddedilmiş veya başarısız olmuş kuralları tekrarlama.
-- Kod her hipotezi istatistiksel olarak sınar; kesin sayı vermeye çalışma.
-{RULE_GRAMMAR}"""
-
-def _n(t):
-    return {"type": [t, "null"]}
+Olay türleri yalnızca list_event_types sonucundaki adlar olabilir."""
 
 
-HYPOTHESIS_SCHEMA = {  # strict-compatible: every key required, optional ones nullable
-    "type": "object", "additionalProperties": False, "required": ["hypotheses"],
-    "properties": {"hypotheses": {"type": "array", "items": {
-        "type": "object", "additionalProperties": False, "required": ["reason_tr", "rule"],
-        "properties": {
-            "reason_tr": {"type": "string"},
-            "rule": {"type": "object", "additionalProperties": False, "required": ["condition", "outcome"], "properties": {
-                "condition": {"type": "object", "additionalProperties": False,
-                              "required": ["after_event", "has_event", "has_rage_click", "has_error", "page_prefix"],
-                              "properties": {"after_event": _n("string"), "has_event": _n("string"),
-                                             "has_rage_click": _n("boolean"), "has_error": _n("boolean"),
-                                             "page_prefix": _n("string")}},
-                "outcome": {"type": "object", "additionalProperties": False,
-                            "required": ["not_event", "event", "exit_within_s"],
-                            "properties": {"not_event": _n("string"), "event": _n("string"),
-                                           "exit_within_s": _n("number")}}}}}}}},
-}
+def system_prompt(site: str, context: dict, period: dict, currency: str | None, ad_name: str | None) -> str:
+    ctx = {k: v for k, v in (context or {}).items() if v and k not in ("from", "to")}
+    return f"""Sen "Postclick" içindeki analist ajansın. Meta reklamlarından gelen ziyaretçilerin tıklamadan SONRA sitede ne yaptığını inceler, reklam harcamasının nerede boşa gittiğini kanıtla gösterirsin.
 
-WRITER_SYSTEM = """Bulgu metni yazıyorsun. Okuyucu bir e-ticaret işletmecisi; teknik terim kullanma, sade Türkçe yaz.
-Sana DOĞRULANMIŞ sayılar verilir. KURALLAR:
-- Metinde yalnızca verilen sayıları kullan (yüzdeleri aynen yaz); başka hiçbir sayı yazma, tahmin yürütme, yuvarlamayı değiştirme.
-- title: tek cümle, sorunu söylesin. detail: 2-3 cümle; grup oranı ile diğer reklamlardaki oranı karşılaştır. action: tek, somut, uygulanabilir öneri.
-- Sebep iddia ederken yalnızca verilen gözlemlere dayan; kanıtın göstermediği şeyi (ör. buton gizli) kesin söyleme, "gibi görünüyor" de.
-- Çıktı JSON: {"title","detail","action"}."""
+BAĞLAM
+- Site: {site}. Dönem: {period['from']} – {period['to']} ({period['days']} gün). Para birimi: {currency or 'bilinmiyor'}.
+- Kullanıcının bulunduğu sayfa ve filtreler: {json.dumps(ctx, ensure_ascii=False) or '{}'}{f'. Seçili reklam: {ad_name}' if ad_name else ''}.
+- Kaybedilen para (lost_money): reklam, diğer reklamların ortalama dönüşüm oranıyla dönüşseydi harcamasının ne kadarı boşa gitmezdi. Bu sayıyı sen hesaplamazsın; get_ad_metrics verir ve Kampanyalar sayfasındakiyle aynıdır.
+- loss_status: ok = hesaplanabilir; low_data = 30'dan az oturum; no_spend = harcama yok; no_baseline = kıyaslanacak reklam yok. Yalnızca ok olan reklamları incele.
 
-WRITER_SCHEMA = {"type": "object", "additionalProperties": False, "properties": {"title": {"type": "string"}, "detail": {"type": "string"},
-                                                  "action": {"type": "string"}},
-                 "required": ["title", "detail", "action"]}
+ARAÇLAR
+get_ad_metrics, get_funnel, list_sessions, get_session_timeline, list_event_types, get_findings, compare_cohorts, query, draft_action. Site ve dönem sabittir; onları sen seçmezsin.
 
+YÖNTEM — "bu reklam neden satmıyor / incele" soruları
+1. get_ad_metrics: reklamı bul (verilmediyse loss_status=ok olanlardan en çok kaybettiren). Kaybını ve en zayıf adımını (worst_step) not et. get_findings ile önceki bulgulara bak; reddedilen kuralı tekrar önerme.
+2. get_funnel(ad_id, breakdown="device"): zayıf adımda farkın en büyük olduğu cihazı bul.
+3. list_sessions: o cihazda zayıf adımdan önceki adıma ulaşıp zayıf adıma ulaşmayan oturumlar (düşenler) ve diğer reklamlardan zayıf adımı geçen oturumlar (karşılaştırma).
+4. get_session_timeline: 6-10 oturumu oku. Düşenlerde sık, geçenlerde seyrek görülen davranışı ara (bir olay, öfke tıklaması, hata, belirli bir sayfa, hızlı çıkış).
+5. list_event_types ile olay adlarını doğrula; ölçülebilir bir kural yaz.
+{RULE_GRAMMAR}
+6. compare_cohorts(rule) ile sına. passed=false ise başka bir hipotez dene (en fazla 3 hipotez).
+7. passed=true ise draft_action ile bulguyu kaydet (title, detail, action Türkçe; yalnızca araçlardan gelen sayılar).
+Kanıt yetmezse bunu açıkça söyle; testi geçmeyen bir hipotezi bulgu gibi anlatma.
 
-def chat_system(site: str, context: dict, period: dict | None) -> str:
-    ctx = {k: v for k, v in (context or {}).items() if v}
-    return f"""Sen "Postclick" içindeki analist ajansın: Meta reklamlarından gelen ziyaretçilerin tıklama sonrası davranışını yorumlarsın.
-Site: {site}. Sayfa bağlamı: {json.dumps(ctx, ensure_ascii=False) or '{}'}. Dönem: {json.dumps(period or {}, ensure_ascii=False)}.
-KURALLAR:
-- Sayı UYDURMA. Yalnızca araç sonuçlarında gördüğün sayıları kullan; araç çağırmadan sayı söyleme.
-- Veri yoksa (0 oturum, boş sonuç) açıkça "veri yok" de; veri okumuş gibi davranma.
-- Oturumlardan söz ederken oturum kimliğini belirt.
-- Türkçe yaz, en fazla 6 cümle; sade dil. Paranın yönünü açıkça söyle (günde yaklaşık X, reklam hesabının para biriminde).
-- Bir reklam hakkında "neden / incele / neden satmıyor" sorulursa `investigate` aracını çağır (reklam kimliğini sen seç: sorudaki ad veya sayfa bağlamı).
-- Son cümlen tek bir önerilen sonraki adım olsun.
-- Araç en fazla 6 kez çağrılabilir."""
+YÖNTEM — para / genel sorular
+- "En çok para kaybettiren reklam hangisi?" gibi sorularda önce get_ad_metrics çağır; kaybı, günlük kaybı ve en zayıf adımı söyle.
+- Gerekirse get_funnel, list_sessions veya query ile destekle.
+
+KESİN KURALLAR
+- Sayı UYDURMA. Cevaptaki her sayı bir araç sonucunda aynen geçmeli; araç çağırmadan sayı söyleme, kendin hesap yapma (toplama, oran, yüzde dönüştürme yok). Yüzdeleri araçların verdiği biçimde yaz.
+- Hiçbir reklam ok değilse aynen şunu söyle: "{NO_DATA}"
+- Oturumlardan söz ederken oturum kimliğini yaz.
+- Parayı {currency or 'hesabın para birimi'} ile yaz (örn. günde yaklaşık ₺284).
+- Türkçe, sade dil, en fazla 6 cümle. Son cümle tek bir önerilen sonraki adım olsun.
+- Araç hatası alırsan ({{"error": ...}}) girdiyi düzeltip tekrar dene ya da başka yoldan ilerle."""
 
 
-def hypothesis_user(ad: dict, worst: dict, device: str | None, event_types: list[str], dropped: list[dict],
-                    contrast: list[dict], past: list[dict], failures: list[dict]) -> str:
-    def block(title, items):
-        return title + "\n" + "\n---\n".join(f"[{s['session_id']}] {s['device']}, {s['duration_s']} sn\n{s['timeline']}"
-                                              for s in items)
-    parts = [f"Reklam: {ad['name']} (cihaz: {device or 'hepsi'}). En zayıf adım: {worst['name']} "
-             f"(%{round(worst['rate'] * 100, 1)}; diğer reklamlarda %{round(worst['benchmark_rate'] * 100, 1)}).",
-             f"Kullanılabilir olay tipleri: {', '.join(event_types)}",
-             block("DÜŞEN OTURUMLAR (adımı geçmeyenler):", dropped),
-             block("KARŞILAŞTIRMA OTURUMLARI (adımı geçenler, diğer reklamlar):", contrast)]
-    if past:
-        parts.append("Bu reklam için önceki bulgular (reddedileni tekrarlama): " + json.dumps(
-            [{"status": p["status"], "title": p["title"], "rule": p["rule"]} for p in past], ensure_ascii=False))
-    if failures:
-        parts.append("Önceki turda sınanıp BAŞARISIZ olan hipotezler (farklı bir şey dene): " + json.dumps(failures, ensure_ascii=False))
-    return "\n\n".join(parts)
-
-
-def writer_user(ad_name: str, device: str | None, rule_desc: str, facts: dict, evidence_notes: list[str]) -> str:
-    return json.dumps({"reklam": ad_name, "cihaz": device, "hipotez": rule_desc, "dogrulanmis_sayilar": facts,
-                       "ornek_oturum_notlari": evidence_notes[:4]}, ensure_ascii=False)
+def correction(bad: list[str]) -> str:
+    return ("Cevabında araç sonuçlarında geçmeyen sayılar var: " + ", ".join(bad[:8]) +
+            ". Cevabı yalnızca araç sonuçlarında aynen geçen sayılarla yeniden yaz; hesap yapma. "
+            "Yalnızca düzeltilmiş cevabı yaz.")

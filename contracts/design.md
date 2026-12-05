@@ -7,7 +7,7 @@ Postclick is a Turkish-language behavioral analytics panel. The product name is 
 | Route | Purpose |
 | --- | --- |
 | `/` | Genel bakış. Goal cards, traffic over time, source and campaign tables. |
-| `/agent` | Ajan. Ask about the data; investigate an ad; approve or reject findings. Every page carries the agent bar (question box + two suggestions) that opens this page with the question. |
+| `/agent` | Ajan. Ask about the data; investigate an ad; approve or reject findings. While the agent is on, every page carries the agent bar (question box + two suggestions) that opens this page with the question. |
 | `/campaigns` | Kampanyalar. Group visitors, sessions, goal sessions and conversion by source, UTM campaign or ad ID. Open a group's matching sessions. With a Meta connection (or earlier synced data) the default view is “Meta reklamları”: a campaign > ad set > ad tree with spend. |
 | `/reports` | Raporlar. Select events, measures and breakdowns and save report definitions. |
 | `/compare` | Karşılaştırma. Compare two dimensions and open the corresponding sessions. |
@@ -55,7 +55,7 @@ The Hedefler tab lists the site's goals. Each row has “Meta'daki karşılığ�
 
 ## Agent (Ajan)
 
-Header badge: "Basit mod" (amber, tooltip explains the missing `LLM_API_KEY` and rule-based work) or "Model: …". Left column: new chat, threads, pending findings (daily loss in the account currency). The conversation shows the collapsible step list ("Ajan ne yaptı?"), the answer text and finding cards (ad · device, title, daily loss, this ad vs comparison rate with session counts, p-value sentence, evidence sessions with timestamps, recommended fix, approve/reject). With nothing to investigate (`status.ready = false`) the empty state says "İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor" with links to Kampanyalar and Ayarlar > Meta bağlantısı; the question box stays.
+Header badge: "Model: …", or "Ajan kapalı" (grey, tooltip explains the missing `LLM_API_KEY`). While off, the page shows an "Ajan kapalı" panel, the question box, send button, suggestions and "Bu reklamı incele" are disabled or hidden, and the agent bar is hidden on every other page. Left column: new chat, threads, pending findings (daily loss in the account currency). The conversation shows the collapsible step list ("Ajan ne yaptı?"), the answer text and finding cards (ad · device, title, daily loss, this ad vs comparison rate with session counts, p-value sentence, evidence sessions with timestamps, recommended fix, approve/reject). With nothing to investigate (`status.ready = false`) the empty state says "İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor" with links to Kampanyalar and Ayarlar > Meta bağlantısı; the question box stays.
 
 ## Not found
 

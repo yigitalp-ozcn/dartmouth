@@ -1,4 +1,4 @@
-"""Agent tools: Python functions over the single query layer (app.query) + OpenAI tool schemas.
+"""Agent tools: Python functions over the single query layer (app.query), exposed to the LangChain agent.
 Outputs are compact (rounded, truncated). Numbers shown to users come only from here, never from the model."""
 import json
 import re
@@ -373,8 +373,9 @@ def get_ad_metrics(site: str, ad_id: str | None = None, date_from=None, date_to=
                     "worst_step": r["worst_step"] and {"key": r["worst_step"]["key"], "name": r["worst_step"]["name"],
                                                        "rate_pct": round(r["worst_step"]["rate"] * 100, 1),
                                                        "benchmark_pct": round(r["worst_step"]["benchmark_rate"] * 100, 1)}})
+    out_note = None if any(r["loss_status"] == "ok" for r in rows) else NO_DATA
     return {"period": {"from": str(base.date_from), "to": str(base.date_to), "days": base.days},
-            "currency": rows[0]["currency"] if rows else None,
+            "note": out_note, "currency": rows[0]["currency"] if rows else None,
             "benchmark_cvr_pct": round(bench * 100, 1), "ads": out}
 
 
@@ -421,10 +422,6 @@ def get_session_timeline(site: str | None, session_id: str, max_lines: int = 18)
             "_pages": sorted({e["path"] for e in d["events"] if e["type"] == "page_view" and e["path"]})}
 
 
-def get_snapshot(site: str, session_id: str, t_ms: int = 0) -> dict:
-    return {"available": False, "note": "Ekran görüntüsü bu sürümde yok; zaman çizelgesini kullan."}
-
-
 def compare_cohorts(site: str, rule: dict, date_from=None, date_to=None) -> dict:
     try:
         rule = validate_rule(rule, event_types(site, date_from, date_to))
@@ -447,73 +444,165 @@ def run_query(site: str, spec: dict, date_from=None, date_to=None) -> dict:
     return {"total": r["total"], "rows": r["rows"][:30]}
 
 
-# ---------------------------------------------------------------- LLM-facing registry
-def _fn(name, desc, props, req=()):
-    return {"type": "function", "function": {"name": name, "description": desc,
-                                              "parameters": {"type": "object", "properties": props, "required": list(req)}}}
-
-
-_RULE = {"type": "object", "description": "metrics.md rule: {cohort:{ad_id,device}, condition:{after_event|has_event|"
-         "has_rage_click|has_error|page_prefix}, outcome:{event|not_event|exit_within_s}}"}
-TOOL_SCHEMAS = [
-    _fn("get_ad_metrics", "Reklam metrikleri: harcama, oturum, dönüşüm, kaybedilen para, en zayıf adım.",
-        {"ad_id": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"}}),
-    _fn("get_funnel", "Huni adımları; breakdown=device ile cihaz kırılımı.",
-        {"ad_id": {"type": "string"}, "breakdown": {"type": "string", "enum": ["device", "ad"]}}),
-    _fn("list_sessions", "Oturum listesi (filtreli).",
-        {"ad_id": {"type": "string"}, "reached": {"type": "string"}, "not_reached": {"type": "string"},
-         "device": {"type": "string"}, "goal_reached": {"type": "boolean"}, "limit": {"type": "integer"}}),
-    _fn("get_session_timeline", "Bir oturumun Türkçe zaman çizelgesi ve sinyalleri.",
-        {"session_id": {"type": "string"}}, ["session_id"]),
-    _fn("get_snapshot", "(P2) Oturumun belirli anının ekran görüntüsü.",
-        {"session_id": {"type": "string"}, "t_ms": {"type": "integer"}}, ["session_id"]),
-    _fn("compare_cohorts", "Bir kuralı istatistiksel olarak sına (reklam kohortu vs diğer reklamlar).",
-        {"rule": _RULE}, ["rule"]),
-    _fn("query", "Serbest olay sorgusu.",
-        {"spec": {"type": "object", "description": "{event, measure: count|visitors|sessions, breakdown: ad|device|path|source|browser|os, granularity: total|day}"}},
-        ["spec"]),
-    _fn("draft_action", "Doğrulanmış bir hipotezden bekleyen bulgu oluşturur (kod yeniden doğrular).",
-        {"ad_id": {"type": "string"}, "rule": _RULE, "title": {"type": "string"}, "detail": {"type": "string"},
-         "action": {"type": "string"}}, ["ad_id", "rule"]),
-    _fn("investigate", "Bir reklam için tam inceleme: neden satmıyor? Örnekler okunur, hipotez sınanır, bulgu üretilir.",
-        {"ad_id": {"type": "string"}}),
-]
-
+# ---------------------------------------------------------------- LangChain tools
 TOOL_LABELS = {
     "get_ad_metrics": "Reklam metrikleri okunuyor", "get_funnel": "Huni adımları okunuyor",
     "list_sessions": "Oturumlar listeleniyor", "get_session_timeline": "Oturum zaman çizelgesi okunuyor",
-    "get_snapshot": "Ekran görüntüsü alınıyor", "compare_cohorts": "Hipotez sınanıyor",
-    "query": "Olay sorgusu çalıştırılıyor", "draft_action": "Bulgu taslağı hazırlanıyor",
-    "investigate": "İnceleme başlatılıyor",
+    "compare_cohorts": "Hipotez sınanıyor", "query": "Olay sorgusu çalıştırılıyor",
+    "draft_action": "Bulgu taslağı hazırlanıyor", "list_event_types": "Olay türleri okunuyor",
+    "get_findings": "Önceki bulgular okunuyor",
 }
+MAX_TOOL_OUTPUT = 7000
 
 
-def call_tool(site: str, name: str, args: dict, date_from=None, date_to=None) -> dict:
-    """Dispatch an LLM tool call; never raises (errors are returned as {"error"} so the model can recover)."""
-    a = args or {}
-    df, dt = a.get("from") or date_from, a.get("to") or date_to
-    try:
-        if name == "get_ad_metrics":
-            return get_ad_metrics(site, a.get("ad_id"), df, dt)
-        if name == "get_funnel":
-            return get_funnel(site, a.get("ad_id"), a.get("breakdown"), df, dt)
-        if name == "list_sessions":
-            return list_sessions(site, a.get("ad_id"), a.get("reached"), a.get("not_reached"), a.get("device"),
-                                 a.get("goal_reached"), a.get("limit", 10), df, dt)
-        if name == "get_session_timeline":
-            r = get_session_timeline(site, str(a.get("session_id")))
+def digits(text: str) -> set[float]:
+    """Every number in a text, in the forms numbers_ok accepts (6,1 / 1.234 / 0.05)."""
+    out = set()
+    for tok in _NUM.findall(text or ""):
+        for c in (tok.replace(",", "."), re.sub(r"[.,]", "", tok)):
+            if re.fullmatch(r"\d+(?:\.\d+)?", c):
+                out |= allowed_numbers([float(c)])
+    return out
+
+
+class Sink:
+    """Per-run collector: numbers the tools returned (number guard), findings created (SSE), raw outputs."""
+    def __init__(self):
+        self.numbers: set[float] = set()
+        self.findings: list[dict] = []
+        self.outputs: list[str] = []
+        self._sent = 0
+
+    def new_findings(self) -> list[dict]:
+        out = self.findings[self._sent:]
+        self._sent = len(self.findings)
+        return out
+
+
+def make_tools(site: str, date_from, date_to, sink: Sink) -> list:
+    """The agent's tools. Site and period are bound here by code; the model never chooses them.
+    Every tool returns JSON text and never raises: errors come back as {"error": ...} so the model can recover."""
+    from langchain_core.tools import tool
+
+    def emit(fn):
+        try:
+            obj = fn()
+        except Exception as e:  # noqa: BLE001
+            obj = {"error": f"{type(e).__name__}: {e}"}
+        s = json.dumps(obj, ensure_ascii=False, default=str)[:MAX_TOOL_OUTPUT]
+        sink.numbers |= digits(s)
+        sink.outputs.append(s)
+        return s
+
+    @tool("get_ad_metrics", parse_docstring=True)
+    def t_ad_metrics(ad_id: str | None = None) -> str:
+        """Reklam metrikleri (Kampanyalar ile aynı sayılar): harcama, oturum, hedef, dönüşüm, kaybedilen para
+        (lost_money, lost_per_day), loss_status, mobil payı ve en zayıf huni adımı (worst_step). Kayba göre sıralı.
+
+        Args:
+            ad_id: İsteğe bağlı; yalnızca bu reklam.
+        """
+        return emit(lambda: get_ad_metrics(site, ad_id, date_from, date_to))
+
+    @tool("get_funnel", parse_docstring=True)
+    def t_funnel(ad_id: str | None = None, breakdown: str | None = None) -> str:
+        """Huni adımları (sayı ve bir önceki adıma göre geçiş oranı).
+
+        Args:
+            ad_id: İsteğe bağlı; yalnızca bu reklamın oturumları.
+            breakdown: "device" (cihaz kırılımı) veya "ad" (reklam kırılımı).
+        """
+        return emit(lambda: get_funnel(site, ad_id, breakdown, date_from, date_to))
+
+    @tool("list_sessions", parse_docstring=True)
+    def t_sessions(ad_id: str | None = None, reached: str | None = None, not_reached: str | None = None,
+                   device: str | None = None, goal_reached: bool | None = None, limit: int = 10) -> str:
+        """Oturum listesi. Düşenler için reached=<önceki adım>, not_reached=<zayıf adım>; geçenler için reached=<zayıf adım>.
+
+        Args:
+            ad_id: Reklam kimliği.
+            reached: Ulaşılan huni adımı anahtarı (virgülle birden çok).
+            not_reached: Ulaşılmayan huni adımı anahtarı.
+            device: mobile, desktop veya tablet.
+            goal_reached: Hedefe ulaşanlar (true) ya da ulaşmayanlar (false).
+            limit: En fazla 40.
+        """
+        return emit(lambda: list_sessions(site, ad_id, reached, not_reached, device, goal_reached, limit,
+                                          date_from, date_to, prefer_recording=True))
+
+    @tool("get_session_timeline", parse_docstring=True)
+    def t_timeline(session_id: str) -> str:
+        """Bir oturumun Türkçe zaman çizelgesi ve sinyalleri (öfke tıklaması, hata, beden tablosu, süre).
+
+        Args:
+            session_id: Oturum kimliği.
+        """
+        def run():
+            r = get_session_timeline(site, session_id)
             r.pop("_types", None)
             r.pop("_pages", None)
             return r
-        if name == "get_snapshot":
-            return get_snapshot(site, str(a.get("session_id")), int(a.get("t_ms") or 0))
-        if name == "compare_cohorts":
-            return compare_cohorts(site, a.get("rule") or {}, df, dt)
-        if name == "query":
-            return run_query(site, a.get("spec") or {}, df, dt)
-        if name == "draft_action":
-            return draft_action(site, a.get("ad_id"), a.get("rule") or {}, a.get("title"), a.get("detail"),
-                                a.get("action"), df, dt)
-        return {"error": f"unknown tool {name}"}
-    except Exception as e:  # noqa: BLE001
-        return {"error": f"{type(e).__name__}: {e}"}
+        return emit(run)
+
+    @tool("list_event_types", parse_docstring=True)
+    def t_event_types() -> str:
+        """Bu sitede bu dönemde görülen olay türleri ve sayıları. Kurallarda yalnızca bu adlar kullanılabilir."""
+        return emit(lambda: [{"type": e["type"], "count": e["count"]}
+                             for e in q.events_catalogue(base_filters(site, date_from, date_to))])
+
+    @tool("get_findings", parse_docstring=True)
+    def t_findings(ad_id: str | None = None) -> str:
+        """Önceki bulgular (bekleyen, onaylanan, reddedilen). Reddedilen kuralları tekrar önerme.
+
+        Args:
+            ad_id: İsteğe bağlı; yalnızca bu reklam.
+        """
+        return emit(lambda: [{"id": f["id"], "status": f["status"], "title": f["title"], "rule": f["rule"],
+                              "lost_per_day": f["lost_per_day"]} for f in q.findings(site, ad_id=ad_id, limit=10)])
+
+    @tool("compare_cohorts", parse_docstring=True)
+    def t_compare(rule: dict) -> str:
+        """Bir hipotezi istatistiksel olarak sınar: kural kohortu vs aynı cihazdaki diğer reklamlar
+        (iki oran z-testi). passed=true için p<0,05, iki tarafta en az 30 oturum ve doğru yön gerekir.
+
+        Args:
+            rule: {"cohort": {"ad_id": ..., "device": ...}, "condition": {after_event | has_event | has_rage_click |
+                has_error | page_prefix}, "outcome": {event | not_event | exit_within_s}}.
+        """
+        return emit(lambda: compare_cohorts(site, rule, date_from, date_to))
+
+    @tool("query", parse_docstring=True)
+    def t_query(spec: dict) -> str:
+        """Serbest olay sorgusu.
+
+        Args:
+            spec: {event, measure: count|visitors|sessions, breakdown: ad|device|path|source|browser|os,
+                granularity: total|day, filters: [{field, op, value}]}.
+        """
+        return emit(lambda: run_query(site, spec, date_from, date_to))
+
+    @tool("draft_action", parse_docstring=True)
+    def t_draft(ad_id: str, rule: dict, title: str | None = None, detail: str | None = None,
+                action: str | None = None) -> str:
+        """Testi geçen bir hipotezden onay bekleyen bulgu oluşturur. Kod kuralı yeniden sınar; geçmezse bulgu
+        yazılmaz. Metinlerdeki her sayı doğrulanmış sayılardan olmalı, yoksa şablon metin kullanılır.
+
+        Args:
+            ad_id: Reklam kimliği.
+            rule: compare_cohorts ile geçen kural.
+            title: Tek cümle, sorunu söyler.
+            detail: 2-3 cümle; bu reklamdaki oran ile diğer reklamlardaki oranı karşılaştırır.
+            action: Tek, somut öneri.
+        """
+        def run():
+            r = draft_action(site, ad_id, rule, title, detail, action, date_from, date_to)
+            if "error" in r:
+                return r
+            sink.findings.append(r)
+            return {"finding_id": r["id"], "existing": bool(r.get("existing")), "title": r["title"],
+                    "action": r["action"], "rate_ad": r["rate_ad"], "n_ad": r["n_ad"], "rate_cmp": r["rate_cmp"],
+                    "n_cmp": r["n_cmp"], "p_value": r["p_value"], "lost_per_day": r["lost_per_day"],
+                    "evidence_sessions": [e["session_id"] for e in r["evidence"][:3]]}
+        return emit(run)
+
+    return [t_ad_metrics, t_funnel, t_sessions, t_timeline, t_event_types, t_findings, t_compare, t_query, t_draft]
