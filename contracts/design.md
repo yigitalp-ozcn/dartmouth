@@ -75,6 +75,18 @@ Small “Neden?” buttons sit on the overview cards, the Meta tree's Kaybedilen
 
 At the top of Genel bakış, an “Özet” card shows the sentences of `/api/summary`: each sentence's opening phrase in bold and a small source link at its end (“Kampanyalar'da gör”). Below them up to three action cards (title, one line, arrow). “Ajanla incele” opens the agent sheet and starts the investigation of that ad; it is hidden while the agent is off. The card works while the agent is off. Without sentences: “Henüz öne çıkan bir şey yok. Veri arttıkça burada özet görünecek.”
 
+## Overview: Şu an sitede
+
+Next to the Genel bakış title a small live indicator: a green dot and “Şu an sitede: 3 kişi (2'si Meta reklamından)”; with nobody “Şu an sitede kimse yok” and a grey dot. A click opens a right-hand sheet listing the live sessions (device, source or ad name, current page, duration, event count, last event “x sn önce”); a row opens the session. Indicator and list poll `/api/live` every 10 seconds (no WebSocket) and ignore the date range. Empty list: “Şu an sitede kimse yok.”
+
+## Yolculuk (channel journey)
+
+Menu item “Yolculuk” (`/journeys`). Above the chart one sentence: “Aynı kişinin farklı günlerdeki ziyaretleri birleştirilir. Ziyaretçi kimliği tarayıcıda saklanır; farklı cihazlar ayrı kişi sayılır.” A switch chooses the level (Kaynak / Kampanya / Reklam); the goal follows the global goal filter. A three-column Sankey (İlk temas → Son temas → Sonuç) is drawn with Recharts `Sankey`; link widths are visitors. Each node reads its label, visitors, conversion rate and conversions (“412 kişi · %3,4 · 14 dönüşüm”); low-data nodes are faded with the “Az veri” mark. Clicking a node opens Oturumlar with that node's visitors (a removable chip names the node). Empty state: “Bu aralıkta yolculuk yok.”
+
+## Yollar (path exploration)
+
+Menu item “Yollar” (`/paths`). At the top: Başlangıç (Oturum başı / Sayfa / Olay, with a page or event picker), Yön (İleri / Hedeften önce), Adım (1–5), Gruplama (Tam yol / İlk bölüm), and Reklam and Cihaz filters. The tree opens left to right: one column per step, each node a box with the path, “x oturum”, “y çıktı” and the goal rate as `RateCell`; “Diğer” is italic, low-data nodes are faded. Clicking a node's caret opens or closes its children (the first two levels open by default); clicking the box opens Oturumlar with the sessions that follow that path (a removable chip shows the path “/ → /products/kaban”).
+
 ## Not found
 
 Every unknown URL renders a Turkish 404 inside the root layout: "Sayfa bulunamadı", one sentence and a "Genel bakış'a dön" link to `/`.

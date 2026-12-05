@@ -180,6 +180,26 @@ With no sentence the card reads “Henüz öne çıkan bir şey yok. Veri arttı
 
 Actions, in this order, at most three: “Bu reklamın oturumlarını izle” (the `top_loss` ad's sessions that did not reach the goal and have a playable recording), “Bekleyen bulguyu incele” (the pending finding with the largest `lost_per_day`), “Ajanla incele” (the investigation of the `top_loss` ad; agent only), “Ölçümü düzelt” (Ayarlar > Hedefler when the goal has no Meta mapping, otherwise the measurement audit), when a measurement sentence exists.
 
+## Live visitors (`app.query.live`)
+A live session is a countable session whose last event is at most 5 minutes old (`ended_at >= now() - 5 min`). It ignores the date filter and every other panel filter. `from_meta` counts live sessions with an `ad_id`. The current page is the path of the session's last `page_view`. The demo site gets no invented live visitors: only real visits (for example to `/store`) appear.
+
+## Channel journey (`app.query.journeys`, Yolculuk)
+Per visitor. The population is visitors with at least one countable session started in the period.
+- **First touch** = the visitor's `first_source` (`visitors`; the source of their first session ever, which may lie before the period). Missing → `direct`.
+- **Last touch** = the source of the visitor's first goal-reaching session in the period; without one, the source of their last session in the period.
+- **Outcome** = "Dönüştü" when the visitor has a goal-reaching session in the period, else "Henüz dönüşmedi". The goal is the selected one (`goal`) or the primary goal.
+- `level=source` uses the source (`meta`, `google`, `organic_social`, `referral`, `direct`, `email`). With `level=campaign|ad` a Meta touch is split by the Meta campaign / ad name (first touch from `visitors.first_ad_id`, last touch from the session's `ad_id`); an unknown ad id keeps its raw id, a Meta touch without an ad id is "Meta (reklam bilinmiyor)". Non-Meta touches keep their source.
+- A node's `visitors` are the visitors passing through it, `conversions` those of them who converted, `rate` = conversions / visitors, `low_data` = visitors < 30 (`LOW_DATA_MIN`).
+- Nodes of the first two columns with fewer than 3% of the column's visitors merge into one "Diğer (n)" node per column, n = the number of merged channels. A merge of a single channel keeps it as is.
+- A visitor id lives in one browser: different devices count as different visitors, and the panel says so.
+
+## Path exploration (`app.query.paths`, Yollar)
+Built from the `page_view` paths of countable sessions in the period (panel filters `ad_id`, `device` apply). Consecutive equal paths (after grouping) are one step. `group=first_segment` replaces a path by its first segment plus `/*` (`/products/kaban` → `/products/*`; `/` stays `/`).
+- **Forward** from an anchor: `start_kind=session` → the session's first page is step 1; `start_kind=page` → sessions that viewed the page (`start`, grouped the same way); step 1 is the next different page after its first view; `start_kind=event` → sessions with the event `start`; step 1 is the first page viewed after the event that differs from the page the event happened on.
+- **Backward** (“Hedeften önce”): sessions that reached the goal (`goal` or primary; `start_kind=page|event` with `start` sets another anchor). Step 1 is the page on which the anchor happened (the last page view at or before it), step 2 the different page before it, and so on.
+- At most `steps` levels (1–5, default 4). Per level at most 5 branches by sessions, then one "Diğer" branch for the rest (a leaf: it is not opened further); sessions without a further step are the node's `exits` (shown as "Çıktı").
+- A node's `sessions` follow its whole path from the anchor; `goal_sessions` of them reached the goal in that session; `low_data` = sessions < 30.
+
 ## Cohort test (agent, `app.query.cohort.compare_cohorts`)
 Two-proportion z-test (p from `math.erfc`, no scipy). Pass iff `p < 0.05` AND `n_ad ≥ 30` AND `n_cmp ≥ 30` (`LOW_DATA_MIN`) AND the effect direction matches the hypothesis. Comparison group = sessions of **other ads** with the same device filter, same period.
 

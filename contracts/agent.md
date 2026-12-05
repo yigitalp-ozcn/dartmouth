@@ -24,6 +24,7 @@ A **free LangChain agent**: the model decides which tools to call, in what order
 | `get_findings(ad_id?)` | earlier findings with status and rule (rejected rules are not proposed again) |
 | `compare_cohorts(rule)` | rate_ad/n_ad vs rate_cmp/n_cmp (other ads, same device), p_value, passed |
 | `compare(rows, cols, metric, attribution?)` | the comparison matrix of `app.query.compare` (Karşılaştırma): row and column labels, per cell `rate`, `numerator`, `denominator`, `low_data`, `flag`; for "is it the ad or the site?" use `rows="ad", cols="funnel_step", metric="reach"`: reds gathered in a row point at the ad, in a column at the site's step |
+| `get_paths(start, direction, ad_id?, device?, start_kind?, steps?, group?)` | the path tree of `app.query.paths` (Yollar): per node `path`, `sessions`, `goal_sessions`, `rate`, `exits`, `low_data`, at most 3 levels and 5 branches per node in the tool output; `direction=backward` is “Hedeften önce” (pages before the goal); `start` is a page path or event name, `start_kind` defaults to `page` when `start` starts with `/`, `event` when it is another name, `session` when empty |
 | `query(spec)` | POST /api/query result; a spec with `measures` runs report query v2 (rows with labels, values, sessions, low_data; at most 30 rows) |
 | `draft_action(ad_id, rule, title?, detail?, action?)` | re-validates and re-tests the rule; writes a pending finding only if it passes; model text is kept only if every number in it is verified, otherwise the template |
 
