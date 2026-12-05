@@ -7,6 +7,8 @@ loadEnvConfig(path.resolve(__dirname, ".."));
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Optional second build folder, so an isolated test server can run next to the usual `next dev`.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   skipTrailingSlashRedirect: true,
   async rewrites() {
     const api = (process.env.INTERNAL_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");

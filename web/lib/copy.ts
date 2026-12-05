@@ -203,7 +203,7 @@ export const META = {
   colCpg: "Hedef başına maliyet",
   colName: "Kampanya / reklam seti / reklam",
   total: "Toplam",
-  tzNote: (tz: string) => `Harcama günleri reklam hesabının saat dilimine (${tz}) göre, oturum günleri UTC'ye göredir; gün sınırında küçük farklar olabilir.`,
+  tzNote: (tz: string, siteTz?: string | null) => `Harcama günleri reklam hesabının saat dilimine (${tz}), oturum günleri sitenin saat dilimine (${siteTz ?? "site ayarı"}) göredir; ikisi farklıysa gün sınırında küçük farklar olabilir.`,
   costHidden: "Cihaz, tarayıcı veya kaynak filtresi açıkken Meta harcaması bölünemez; maliyet ve geliş oranı gösterilmez.",
   weakTitle: "Zayıf eşleşme (yalnızca kampanya adı)",
   weakHint: "ad_id taşımayan ama utm_campaign değeri Meta kampanya adıyla aynı olan oturumlar. Maliyet hesabına katılmaz.",

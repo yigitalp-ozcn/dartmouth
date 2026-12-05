@@ -673,3 +673,71 @@ def test_agent_screens():
         page.wait_for_timeout(800)
         assert not errors, errors
         browser.close()
+
+
+def test_phase1_data_trust():
+    """Faz 1: rates with their base and low-data marks, dashed unfinished today, previous period, Meta compare."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample screens")
+    OUT.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+
+        # Genel bakış: changes vs previous period, the conversion card in points, today dashed with its tooltip
+        open_panel(page, "/?site=demo")
+        chart = page.get_by_test_id("overview-chart")
+        chart.wait_for()
+        expect(page.get_by_text("öncekine göre").first).to_be_visible()
+        expect(page.get_by_text("puan", exact=False).first).to_be_visible()
+        expect(page.get_by_text("Önceki dönem", exact=True).first).to_be_visible()
+        expect(page.get_by_text("Bugün (tamamlanmadı)")).to_be_visible()
+        chart.scroll_into_view_if_needed()
+        box = chart.locator(".recharts-surface").bounding_box()
+        page.mouse.move(box["x"] + box["width"] - 20, box["y"] + box["height"] / 2)
+        page.mouse.move(box["x"] + box["width"] - 12, box["y"] + box["height"] / 2)
+        expect(page.get_by_test_id("partial-tip")).to_contain_text("henüz tamamlanmadı")
+        page.screenshot(path=str(OUT / "phase1-overview.png"), full_page=True)
+
+        # Kampanyalar > Meta reklamları with the previous period switched on
+        open_panel(page, "/campaigns?site=demo&compare=previous")
+        switch = page.get_by_test_id("meta-compare")
+        expect(switch).to_have_attribute("aria-checked", "true")
+        for name in ["Kaban — mobil", "Kaban — geniş kitle", "Triko — ilgi alanı"]:
+            page.get_by_role("button", name=name).click()
+        expect(page.get_by_test_id("delta-line").first).to_be_visible()
+        expect(page.get_by_test_id("rate-cell").first).to_be_visible()
+        expect(page.get_by_test_id("meta-partial-today")).to_be_visible()
+        page.screenshot(path=str(OUT / "phase1-campaigns-meta-compare.png"), full_page=True)
+        switch.click()
+        page.wait_for_timeout(800)
+        assert "compare=previous" not in page.url and page.get_by_test_id("delta-line").count() == 0
+
+        # Kampanyalar > UTM: rate cells with numerator / denominator
+        open_panel(page, "/campaigns?site=demo")
+        page.get_by_role("tab", name="Kampanya", exact=True).click()
+        expect(page.get_by_test_id("rate-cell").first).to_contain_text("/")
+
+        # Karşılaştırma: legend, low-data marks on small cells
+        open_panel(page, "/compare?site=demo&rows=ad&cols=browser")
+        expect(page.get_by_test_id("compare-legend")).to_contain_text("toplanmaz")
+        assert page.get_by_test_id("low-data-mark").count() > 0
+        page.screenshot(path=str(OUT / "phase1-compare.png"), full_page=True)
+
+        # Huni: each step shows count / previous step count
+        open_panel(page, "/funnel?site=demo")
+        expect(page.get_by_test_id("funnel-base").first).to_contain_text("/")
+        page.screenshot(path=str(OUT / "phase1-funnel.png"), full_page=True)
+
+        # Raporlar: rows carry their sessions; low-data rows are marked
+        open_panel(page, "/reports?site=demo")
+        page.get_by_text("Kampanyaya göre form gönderimleri").click()
+        page.get_by_role("columnheader", name="Oturum").wait_for()
+        page.screenshot(path=str(OUT / "phase1-reports.png"), full_page=True)
+
+        browser.close()
+    assert not errors, errors

@@ -153,7 +153,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
     <div className="space-y-4">
       {!data.connected && <Note>{META.disconnectedNote}</Note>}
       {!data.cost_available && filtered && <Note>{META.costHidden}</Note>}
-      {data.timezone_name && <Note>{META.tzNote(data.timezone_name)}</Note>}
+      {data.timezone_name && <Note>{META.tzNote(data.timezone_name, f.siteObj?.timezone)}</Note>}
       {data.partial_today && (
         <p data-testid="meta-partial-today" className="flex items-start gap-1.5 text-xs text-amber-800 dark:text-amber-300">
           <Clock className="mt-0.5 size-3.5 shrink-0" />{T.metaPartialToday}
