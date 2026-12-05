@@ -21,7 +21,7 @@ Olay türleri yalnızca list_event_types sonucundaki adlar olabilir."""
 
 PAGE_NAMES = {"overview": "Genel bakış", "campaigns": "Kampanyalar", "compare": "Karşılaştırma", "funnel": "Huni",
               "sessions": "Oturumlar", "reports": "Raporlar", "heatmap": "Isı haritası", "events": "Olaylar ve hedefler",
-              "settings": "Ayarlar", "agent": "Ajan"}
+              "settings": "Ayarlar", "agent": "Ajan", "journeys": "Yolculuk", "paths": "Yollar"}
 
 
 def screen(context: dict) -> str:
@@ -49,10 +49,13 @@ BAĞLAM
 - loss_status: ok = hesaplanabilir; low_data = 30'dan az oturum; no_spend = harcama yok; no_baseline = kıyaslanacak reklam yok. Yalnızca ok olan reklamları incele.
 
 ARAÇLAR
-get_overview, get_ad_metrics, get_funnel, compare, list_sessions, get_session_timeline, list_event_types, get_findings, compare_cohorts, query, draft_action. Site ve dönem sabittir; onları sen seçmezsin.
+get_overview, get_ad_metrics, get_funnel, compare, get_paths, list_sessions, get_session_timeline, list_event_types, get_findings, compare_cohorts, query, draft_action. Site ve dönem sabittir; onları sen seçmezsin.
 
 YÖNTEM — "kayıp reklamdan mı, siteden mi?"
 - compare(rows="ad", cols="funnel_step", metric="reach") çağır. flag="below" hücreleri bir satırda toplanıyorsa sorun o reklamda (kitle ya da vaat), bir sütunda toplanıyorsa sitedeki o adımda. low_data hücreleri yorumlama; below olmayan farkı önemli diye sunma.
+
+YÖNTEM — "insanlar nereye gidiyor / hedeften önce ne yapıyor?"
+- get_paths(start, direction) çağır: start boşsa oturum başından, "/sayfa" ise o sayfadan, olay adıysa o olaydan sonrası; direction="backward" hedefe ulaşanların hedeften önceki sayfaları. exits yüksek düğüm, insanların bıraktığı yerdir. low_data düğümleri yorumlama.
 
 YÖNTEM — "bu sayı neden değişti / neden bu kadar" soruları (Neden? düğmeleri)
 - Önce get_overview (ya da ekranın kendi aracı: huni için get_funnel, reklam için get_ad_metrics) ile bu dönemi ve önceki dönemi oku. Değişimi en çok hangi kaynak, reklam ya da cihazın sürüklediğini by_source / by_ad ile göster.

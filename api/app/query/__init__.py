@@ -12,4 +12,8 @@ from .cohort import cohort_rate, compare_cohorts, evidence, filters_from_rule, l
 from .summary import summary  # after meta and insights
 from .report import legacy_to_v2, run_report
 
+from .live import live
+from .journeys import channels, journey_visitors
+from .paths import path_sessions, paths
+
 __all__ = [n for n in dir() if not n.startswith("_")]

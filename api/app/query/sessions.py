@@ -16,7 +16,7 @@ def _row(r: dict, steps: list[dict]) -> dict:
     for st in steps:
         if r.get(f"r{st['idx']}"):
             furthest = st["key"]
-    return {"id": r["id"], "started_at": iso(r["started_at"]), "duration_s": int(r["duration_s"] or 0),
+    return {"id": r["id"], "visitor_id": r["visitor_id"], "started_at": iso(r["started_at"]), "duration_s": int(r["duration_s"] or 0),
             "page_count": r["page_count"], "device": r["device"], "browser": r["browser"], "os": r["os"],
             "ad_id": r["ad_id"], "utm_source": r["utm_source"], "utm_campaign": r["utm_campaign"], "source": r["source"],
             "landing_path": r["landing_path"], "furthest_step": furthest, "goal_reached": bool(r["goal_hit"]),
@@ -32,7 +32,8 @@ def _session_select(goal, steps, params: dict) -> str:
 
 def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None = None,
              not_reached: str | None = None, has_rage_click: bool | None = None,
-             has_error: bool | None = None, recording: str | None = None, limit: int = 50, offset: int = 0) -> dict:
+             has_error: bool | None = None, recording: str | None = None, limit: int = 50, offset: int = 0,
+             session_ids: list[str] | None = None, visitor_ids: list[str] | None = None) -> dict:
     f = f.resolved()
     goal = primary_goal(f.site, f.goal_id)
     steps = get_steps(f.site)
@@ -52,6 +53,12 @@ def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None =
         cond.append("q.has_rage_click" if has_rage_click else "NOT q.has_rage_click")
     if has_error is not None:
         cond.append("q.has_error" if has_error else "NOT q.has_error")
+    if session_ids is not None:     # Yollar: the sessions of one path node (app.query.paths.path_sessions)
+        params["only_ids"] = session_ids
+        cond.append("q.id = ANY(%(only_ids)s)")
+    if visitor_ids is not None:     # Yolculuk: the visitors of one journey node (app.query.journeys.journey_visitors)
+        params["only_vids"] = visitor_ids
+        cond.append("q.visitor_id = ANY(%(only_vids)s)")
     if recording not in (None, "", "missing", "ok"):
         raise ValueError("recording must be missing|ok")
     if recording == "missing":

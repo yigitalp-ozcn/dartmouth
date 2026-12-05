@@ -1,4 +1,5 @@
 """Analytics endpoints: thin wrappers over app.query."""
+import json
 from datetime import date
 from typing import Any
 
@@ -52,8 +53,41 @@ def funnel(breakdown: str | None = None, f: q.Filters = Depends(filters)):
 @router.get("/api/sessions")
 def sessions(goal_reached: bool | None = None, reached: str | None = None, not_reached: str | None = None,
              has_rage_click: bool | None = None, has_error: bool | None = None, recording: str | None = None,
-             limit: int = 50, offset: int = 0, f: q.Filters = Depends(filters)):
-    return run(q.sessions, f, goal_reached, reached, not_reached, has_rage_click, has_error, recording, limit, offset)
+             limit: int = 50, offset: int = 0, journey: str | None = None, level: str = "source", path: str | None = None,
+             f: q.Filters = Depends(filters)):
+    def go():
+        sids = vids = None
+        if path:
+            try:
+                spec = json.loads(path)
+            except ValueError:
+                raise q.BadQuery("path must be JSON")
+            if not isinstance(spec, dict):
+                raise q.BadQuery("path must be a JSON object")
+            sids = q.path_sessions(f, spec)
+        if journey:
+            vids = q.journey_visitors(f, level, journey)
+        return q.sessions(f, goal_reached, reached, not_reached, has_rage_click, has_error, recording, limit, offset,
+                          session_ids=sids, visitor_ids=vids)
+    return run(go)
+
+
+@router.get("/api/live")
+def live(site: str):
+    if not q.site_exists(site):
+        raise HTTPException(404, f"site '{site}' not found")
+    return q.live(site)
+
+
+@router.get("/api/journeys/channels")
+def journeys(level: str = "source", f: q.Filters = Depends(filters)):
+    return run(q.channels, f, level)
+
+
+@router.get("/api/paths")
+def paths(start_kind: str = "session", start: str | None = None, direction: str = "forward", steps: int = 4,
+          group: str = "exact", f: q.Filters = Depends(filters)):
+    return run(q.paths, f, start_kind, start, direction, steps, group)
 
 
 @router.get("/api/sessions/{session_id}")

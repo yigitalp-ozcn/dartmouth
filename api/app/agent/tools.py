@@ -529,6 +529,30 @@ def compare_matrix(site: str, rows: str = "ad", cols: str = "funnel_step", metri
                      "sorunludur. low_data hücreleri yorumlama.")}
 
 
+def get_paths(site: str, start: str | None = None, direction: str = "forward", start_kind: str | None = None,
+              steps: int = 3, group: str = "exact", date_from=None, date_to=None, **flt) -> dict:
+    """The Yollar tree (app.query.paths) in compact form: at most 3 levels and 5 branches per node."""
+    f = base_filters(site, date_from, date_to, **flt)
+    start = (start or "").strip() or None
+    kind = start_kind or ("session" if not start else "page" if start.startswith("/") else "event")
+    try:
+        r = q.paths(f, kind, start, direction, max(1, min(int(steps), 3)), group)
+    except ValueError as e:
+        return {"error": str(e)}
+
+    def slim(n, depth=0):
+        out = {"path": n["path"], "sessions": n["sessions"], "goal_sessions": n["goal_sessions"],
+               "rate_pct": None if n["rate"] is None else round(n["rate"] * 100, 1), "exits": n["exits"],
+               "low_data": n["low_data"]}
+        kids = [c for c in n["children"] if not c["other"]][:5]
+        if kids and depth < 3:
+            out["children"] = [slim(c, depth + 1) for c in kids]
+        return out
+    return {"direction": direction, "anchor": r["anchor"], "tree": slim(r["root"]),
+            "note": ("backward: hedefe ulaşan oturumların hedeften önceki sayfaları. exits = o düğümden sonra sayfa "
+                     "görmeden çıkanlar. low_data düğümleri yorumlama.")}
+
+
 def run_query(site: str, spec: dict, date_from=None, date_to=None) -> dict:
     base = base_filters(site, date_from, date_to)
     if isinstance(spec, dict) and ("measures" in spec or spec.get("version") == 2):
@@ -555,7 +579,7 @@ TOOL_LABELS = {
     "compare_cohorts": "Hipotez sınanıyor", "query": "Olay sorgusu çalıştırılıyor",
     "draft_action": "Bulgu taslağı hazırlanıyor", "list_event_types": "Olay türleri okunuyor",
     "get_findings": "Önceki bulgular okunuyor", "get_overview": "Genel bakış ve önceki dönem okunuyor",
-    "compare": "Karşılaştırma tablosu okunuyor",
+    "compare": "Karşılaştırma tablosu okunuyor", "get_paths": "Sayfa yolları okunuyor",
 }
 MAX_TOOL_OUTPUT = 7000
 
@@ -649,6 +673,22 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
             attribution: last (oturumun reklamı) veya first (ziyaretçinin ilk reklamı).
         """
         return emit(lambda: compare_matrix(site, rows, cols, metric, attribution, date_from, date_to, **dflt))
+
+    @tool("get_paths", parse_docstring=True)
+    def t_paths(start: str | None = None, direction: str = "forward", ad_id: str | None = None,
+                device: str | None = None) -> str:
+        """Yol keşfi (Yollar): oturumların bir başlangıçtan sonra (forward) ya da hedeften önce (backward) hangi
+        sayfalara gittiği; her düğümde oturum, hedefe ulaşan, çıkan (exits) ve low_data. Ardışık aynı sayfa tek adım.
+
+        Args:
+            start: Boş = oturum başı; "/" ile başlıyorsa sayfa yolu; aksi halde olay adı (ör. add_to_cart).
+            direction: forward (sonrası) veya backward (hedeften önce).
+            ad_id: İsteğe bağlı reklam; boş dize filtreyi kaldırır.
+            device: mobile, desktop veya tablet; boş dize filtreyi kaldırır.
+        """
+        return emit(lambda: get_paths(site, start, direction, date_from=date_from, date_to=date_to,
+                                      ad_id=opt(ad_id, "ad_id"), device=opt(device, "device"),
+                                      **rest("ad_id", "device")))
 
     @tool("get_funnel", parse_docstring=True)
     def t_funnel(ad_id: str | None = None, device: str | None = None, breakdown: str | None = None) -> str:
@@ -754,5 +794,5 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
                     "evidence_sessions": [e["session_id"] for e in r["evidence"][:3]]}
         return emit(run)
 
-    return [t_overview, t_ad_metrics, t_funnel, t_compare_matrix, t_sessions, t_timeline, t_event_types, t_findings,
-            t_compare, t_query, t_draft]
+    return [t_overview, t_ad_metrics, t_funnel, t_compare_matrix, t_paths, t_sessions, t_timeline, t_event_types,
+            t_findings, t_compare, t_query, t_draft]

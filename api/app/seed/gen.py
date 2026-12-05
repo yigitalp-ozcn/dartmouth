@@ -248,20 +248,7 @@ def run(verbose: bool = True) -> dict:
     visitors: dict[str, dict] = {}
     pool: dict[str, list[str]] = {"mobile": [], "tablet": [], "desktop": []}
     sessions, events = [], []
-    for start, key in plan:
-        P = PROFILES[key]
-        device = pick_device(rng, P)
-        reuse = rng.random() < (0.35 if key == "ad4" else 0.10)
-        if reuse and pool[device]:
-            vid = rng.choice(pool[device])
-            v = visitors[vid]
-            browser, os_, screen_w, in_app = v["browser"], v["os"], v["screen_w"], v["in_app"]
-        else:
-            browser, os_, screen_w, in_app = pick_client(rng, P, device)
-            vid = f"v-{rng.getrandbits(64):016x}"
-            visitors[vid] = dict(first_seen=start, first_ad=P.get("ad"), first_source=None, browser=browser, os=os_,
-                                 screen_w=screen_w, in_app=in_app)
-            pool[device].append(vid)
+    def emit(rng, start, P, vid, device, browser, os_, screen_w, in_app):
         evs, st = sim(rng, P, device, browser, os_)
         sid = f"s-{rng.getrandbits(64):016x}"
         ad = P.get("ad")
@@ -293,6 +280,49 @@ def run(verbose: bool = True) -> dict:
             events.append((SITE, sid, vid, start + timedelta(seconds=e["t"]), e["type"], e["path"], e.get("title"),
                            ad, device, e.get("selector"), e.get("text"), e.get("x"), e.get("y"), e.get("page_w"),
                            e.get("page_h"), e.get("scroll_pct"), json.dumps(props)))
+
+
+    for start, key in plan:
+        P = PROFILES[key]
+        device = pick_device(rng, P)
+        reuse = rng.random() < (0.35 if key == "ad4" else 0.10)
+        if reuse and pool[device]:
+            vid = rng.choice(pool[device])
+            v = visitors[vid]
+            browser, os_, screen_w, in_app = v["browser"], v["os"], v["screen_w"], v["in_app"]
+        else:
+            browser, os_, screen_w, in_app = pick_client(rng, P, device)
+            vid = f"v-{rng.getrandbits(64):016x}"
+            visitors[vid] = dict(first_seen=start, first_ad=P.get("ad"), first_source=None, browser=browser, os=os_,
+                                 screen_w=screen_w, in_app=in_app)
+            pool[device].append(vid)
+        emit(rng, start, P, vid, device, browser, os_, screen_w, in_app)
+
+    # 2b) multi-session journeys from a second random stream (sample-scenario.md, "Multi-session journeys"): the
+    # sessions above keep their numbers. First visit from a Meta ad, a return 1-5 days later directly, through Google
+    # or through an ad; about a third of the returns buy.
+    jrng = random.Random(4242)
+    back = dict(PROFILES["ad4"], landing=[("/", 30), ("/products/kaban", 50), ("/products/triko", 20)], nav_p=0.8,
+                bounce=0.05, atc_chart=0.6, atc_nochart={"mobile": 0.6, "desktop": 0.6}, co=0.85, co_d=0.85, pu=0.75, pu_d=0.75)
+    for d in days:
+        for _ in range(4):
+            P = PROFILES[wchoice(jrng, [("ad1", 50), ("ad2", 25), ("ad3", 25)])]
+            start = datetime(d.year, d.month, d.day, tzinfo=UTC) + timedelta(
+                seconds=wchoice(jrng, list(enumerate(HOUR_W))) * 3600 + jrng.uniform(0, 3600))
+            ret = start + timedelta(days=jrng.randint(1, 5), seconds=jrng.uniform(-3 * 3600, 3 * 3600))
+            how = wchoice(jrng, [("direct", 40), ("google", 35), ("ad", 25)])
+            ret_ad = wchoice(jrng, [(AD1, 2), (AD2, 1), (AD4, 1)])
+            device = pick_device(jrng, P)
+            browser, os_, screen_w, in_app = pick_client(jrng, P, device)
+            vid = f"j-{jrng.getrandbits(64):016x}"
+            if start > now - timedelta(minutes=10):
+                continue
+            visitors[vid] = dict(first_seen=start, first_ad=P["ad"], first_source=None, browser=browser, os=os_,
+                                 screen_w=screen_w, in_app=in_app)
+            emit(jrng, start, P, vid, device, browser, os_, screen_w, in_app)
+            if ret <= now - timedelta(minutes=10):
+                RP = dict(back, ad=ret_ad) if how == "ad" else dict(back, ad=None, source=how)
+                emit(jrng, ret, RP, vid, device, browser, os_, screen_w, in_app)
 
     # 3) replace the sample site in one transaction
     with conn() as c:

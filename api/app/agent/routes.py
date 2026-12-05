@@ -30,7 +30,7 @@ def _site(site: str):
         raise HTTPException(404, f"site '{site}' not found")
 
 
-PAGES = ("overview", "campaigns", "compare", "funnel", "sessions", "reports", "heatmap", "events", "settings", "agent")
+PAGES = ("overview", "campaigns", "compare", "funnel", "sessions", "reports", "heatmap", "events", "settings", "agent", "journeys", "paths")
 
 
 def _no_numbers(value, path: str = "view"):

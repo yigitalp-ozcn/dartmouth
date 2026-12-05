@@ -28,7 +28,7 @@ Generated values are deterministic (fixed random seeds), so every seed run shows
 
 ## Multi-session journeys
 
-On top of the generated traffic, a second fixed random stream (seed 4242, so the sessions above keep their numbers) adds visitors who first arrive from a Meta ad and come back on a later day: about 40 % return directly, 35 % through Google search and 25 % through the same or another ad; returning visits buy at the returning-shopper rate. They are flagged `is_synthetic` like every seed session. They give Yolculuk paths such as “Kış kabanı — video → Doğrudan → Dönüştü”. In the default 14 days about 60 such visitors return; their ad sessions are part of the ads' sessions, so the ads' numbers in the tables above include them. The sample has no live visitors: browsing `/store` in another tab creates real live sessions.
+On top of the generated traffic, a second fixed random stream (seed 4242, so the sessions above keep their numbers) adds visitors who first arrive from a Meta ad and come back on a later day: about 40 % return directly, 35 % through Google search and 25 % through the same or another ad; returning visits come back to buy: roughly a third of them purchase. They are flagged `is_synthetic` like every seed session. They give Yolculuk paths such as “Kış kabanı — video → Doğrudan → Dönüştü”. In the default 14 days about 60 such visitors return; their ad sessions are part of the ads' sessions, so the ads' numbers in the tables above include them. The sample has no live visitors: browsing `/store` in another tab creates real live sessions.
 
 ## Goals and events
 
