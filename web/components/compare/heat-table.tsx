@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { int, pct } from "@/lib/format";
 import type { Compare, CompareMetric } from "@/lib/types";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { T } from "@/lib/copy";
 
 type Cell = { goal_sessions: number; sessions: number; rate: number; visitors?: number; events?: number; value?: number; low_data?: boolean };
 
@@ -55,7 +56,7 @@ export function HeatTable({ data, metric, rowLabel, colLabel, onCell }: {
                 return (
                   <td key={c.key} className="border-t p-1.5">
                     {cell.low_data
-                      ? <Tooltip><TooltipTrigger render={<div />}>{body}</TooltipTrigger><TooltipContent>30&apos;dan az oturum</TooltipContent></Tooltip>
+                      ? <Tooltip><TooltipTrigger render={<div />}>{body}</TooltipTrigger><TooltipContent>{T.lowDataCell}</TooltipContent></Tooltip>
                       : body}
                   </td>
                 );

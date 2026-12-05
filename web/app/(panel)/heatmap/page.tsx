@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { Flame, MousePointerClick, MoveVertical, Smartphone, Monitor, AlertTriangle } from "lucide-react";
 import { PageFrame } from "@/components/page-frame";
 import { EmptyState, ErrorState, CardSkeleton } from "@/components/states";
+import { LowDataNote } from "@/components/low-data-note";
 import { ClickMap, labelOf } from "@/components/heatmap/click-map";
 import { ScrollMap, reachColor } from "@/components/heatmap/scroll-map";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -30,15 +31,19 @@ function Seg<T extends string>({ value, onChange, items }: { value: T; onChange:
 
 export default function HeatmapPage() {
   const f = useFilters();
-  const device = f.device === "desktop" ? "desktop" : "mobile";
   const [mode, setMode] = useState<Mode>("click");
   const [picked, setPath] = useState<string | undefined>();
   const [hl, setHl] = useState<number | null>(null);
 
   const pagesQ = useHeatmapPages();
   const pages = useMemo(() => pagesQ.data ?? [], [pagesQ.data]);
-  // default page until the user picks one (derived, not synced via an effect)
-  const path = picked ?? pages.find((p) => p.path === "/products/kaban")?.path ?? pages[0]?.path;
+  // default page until the user picks one: the most viewed (derived, not synced via an effect)
+  const path = picked ?? pages[0]?.path;
+  const page = pages.find((p) => p.path === path);
+  // an explicit device filter wins; otherwise open the device that has the clicks (desktop on a tie)
+  const device: "mobile" | "desktop" | undefined = f.device === "desktop" ? "desktop"
+    : f.device === "mobile" || f.device === "tablet" ? "mobile"
+    : page ? (page.clicks_mobile > page.clicks_desktop ? "mobile" : "desktop") : undefined;
 
   const clicksQ = useHeatmapClicks(mode === "click" ? path : undefined, device);
   const scrollQ = useHeatmapScroll(mode === "scroll" ? path : undefined, device);
@@ -56,7 +61,7 @@ export default function HeatmapPage() {
           {pages.map((p) => <SelectItem key={p.path} value={p.path}>{p.path} <span className="ml-2 text-muted-foreground">{int(p.views)} görüntüleme</span></SelectItem>)}
         </SelectContent>
       </Select>
-      <Seg value={device} onChange={(v) => f.set({ device: v })} items={[
+      <Seg value={device ?? "desktop"} onChange={(v) => f.set({ device: v })} items={[
         { v: "mobile", label: "Mobil", icon: <Smartphone className="size-3.5" /> }, { v: "desktop", label: "Masaüstü", icon: <Monitor className="size-3.5" /> }]} />
       <Seg value={mode} onChange={setMode} items={[
         { v: "click", label: "Tıklama", icon: <MousePointerClick className="size-3.5" /> }, { v: "scroll", label: "Kaydırma", icon: <MoveVertical className="size-3.5" /> }]} />
@@ -82,6 +87,7 @@ export default function HeatmapPage() {
       {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
       {pagesQ.data && !pages.length && <EmptyState title={PAGES["/heatmap"].empty.title} body={PAGES["/heatmap"].empty.body} />}
       {empty && <EmptyState title={PAGES["/heatmap"].empty.title} body={PAGES["/heatmap"].empty.body} icon={<Flame className="size-5" />} />}
+      {!empty && (mode === "click" ? cd?.low_data : sd?.low_data) && <LowDataNote>{`Bu sayfada seçili cihazda ${int((mode === "click" ? cd?.views : sd?.views) ?? 0)} sayfa görüntüleme var; 30'un altında harita yanıltıcı olabilir.`}</LowDataNote>}
 
       {mode === "click" && cd && !empty && (
         <div className={cn("grid items-start gap-5", device === "mobile" ? "lg:grid-cols-[minmax(0,1fr)_420px]" : "xl:grid-cols-[minmax(0,1fr)_340px]")}>

@@ -6,12 +6,12 @@ import { ArrowLeft, Clock, Megaphone, VideoOff, Target } from "lucide-react";
 import { PageFrame } from "@/components/page-frame";
 import { EmptyState, ErrorState, CardSkeleton } from "@/components/states";
 import { DeviceIcon, Pill, SessionBadges } from "@/components/sessions/labels";
-import { RecordingPlayer, type PlayerHandle } from "@/components/sessions/player";
+import { RecordingPlayer, isPlayable, type PlayerHandle } from "@/components/sessions/player";
 import { Timeline } from "@/components/sessions/timeline";
 import { useRecording, useSession } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { PAGES } from "@/lib/copy";
-import { dateTime, deviceLabel, duration } from "@/lib/format";
+import { PAGES, T } from "@/lib/copy";
+import { browserLabel, dateTime, deviceLabel, duration, osLabel } from "@/lib/format";
 
 export default function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -25,11 +25,12 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   const [cur, setCur] = useState(0);
   const startedAt = useMemo(() => (s.data ? new Date(s.data.started_at).getTime() : 0), [s.data]);
   const d = s.data;
+  const playable = isPlayable(rec.data?.events);
 
   const notFound = s.isError;
   return (
     <PageFrame routeKey="/sessions/[id]" title={d ? `${d.utm_campaign ?? d.ad_id ?? "Oturum"} · ${dateTime(d.started_at)}` : undefined}
-      description={d ? `${deviceLabel(d.device)} · ${d.browser} · ${d.landing_path}` : undefined}
+      description={d ? `${deviceLabel(d.device)} · ${browserLabel(d.browser)} · ${d.landing_path}` : undefined}
       actions={<Link href={f.href("/sessions", undefined, { keepAd: false })} className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-card px-2.5 text-sm hover:border-primary/40"><ArrowLeft className="size-3.5" />Oturumlar</Link>}>
       {s.isLoading && <><CardSkeleton className="h-16" /><CardSkeleton className="h-96" /></>}
       {notFound && (s.error as { status?: number })?.status === 404
@@ -39,7 +40,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
         <>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm shadow-sm">
             <span className="inline-flex items-center gap-1.5"><Megaphone className="size-4 text-muted-foreground" />{[d.source, d.utm_campaign, d.ad_id].filter(Boolean).join(" · ") || "Kaynak belirtilmemiş"}</span>
-            <span className="inline-flex items-center gap-1.5"><DeviceIcon device={d.device} className="text-muted-foreground" />{deviceLabel(d.device)} · {d.browser} / {d.os}</span>
+            <span className="inline-flex items-center gap-1.5"><DeviceIcon device={d.device} className="text-muted-foreground" />{deviceLabel(d.device)} · {browserLabel(d.browser)} / {osLabel(d.os)}</span>
             <span className="inline-flex items-center gap-1.5 tabular-nums"><Clock className="size-4 text-muted-foreground" />{duration(d.duration_s)}</span>
             <span className="inline-flex items-center gap-1.5"><Target className="size-4 text-muted-foreground" />
               {d.goal_reached ? <Pill tone="green">Hedefe ulaştı</Pill> : <Pill tone="muted">Hedefe ulaşmadı</Pill>}</span>
@@ -50,15 +51,15 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
             <section>
               {rec.isLoading && <CardSkeleton className="h-96" />}
-              {rec.data && rec.data.events.length > 0 && <RecordingPlayer ref={player} events={rec.data.events} startedAt={startedAt} initialMs={initialMs} onTime={setCur} />}
-              {!rec.isLoading && !rec.data?.events.length && (
-                <EmptyState icon={<VideoOff className="size-5" />} title="Bu oturumun kaydı yok"
-                  body="Tüm oturumlar kaydedilmez. Sağdaki olay akışı yine de ziyaretçinin ne yaptığını adım adım gösterir." className="py-20" />
+              {rec.data && playable && <RecordingPlayer ref={player} events={rec.data.events} startedAt={startedAt} initialMs={initialMs} onTime={setCur} />}
+              {!rec.isLoading && !playable && (
+                <EmptyState icon={<VideoOff className="size-5" />} title={T.recordingMissing}
+                  body={T.recordingBroken} className="py-20" />
               )}
             </section>
             <aside className="rounded-xl border bg-card p-3 shadow-sm">
               <h2 className="mb-2 px-2 text-sm font-semibold">Olay akışı <span className="font-normal text-muted-foreground">· tıkla, kayıt o ana atlasın</span></h2>
-              <Timeline events={d.events} currentMs={rec.data ? cur : undefined} onSeek={(ms) => player.current?.seek(ms)} />
+              <Timeline events={d.events} currentMs={playable ? cur : undefined} onSeek={(ms) => player.current?.seek(ms)} />
             </aside>
           </div>
         </>

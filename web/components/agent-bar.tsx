@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ArrowUp, Sparkles } from "lucide-react";
-import { useAgentStatus } from "@/lib/api";
+import { useAgentStatus, useAgentSuggestions } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { T, suggestionsFor } from "@/lib/copy";
 
@@ -14,6 +14,7 @@ export function AgentBar({ page }: { page?: string }) {
   const key = page ?? (pathname.startsWith("/sessions/") ? "/sessions" : pathname);
   const [q, setQ] = useState("");
   const status = useAgentStatus();
+  const names = useAgentSuggestions(status.data?.mode === "llm").data;
   const go = (text: string) => {
     const t = text.trim();
     if (!t) return;
@@ -32,7 +33,7 @@ export function AgentBar({ page }: { page?: string }) {
         </button>
       </form>
       <div className="mt-1.5 flex flex-wrap gap-1.5 px-1 pb-0.5">
-        {suggestionsFor(key).map((s) => (
+        {suggestionsFor(key, { ad: names?.ad?.name, page: names?.page, goal: names?.goal }).map((s) => (
           <button key={s} type="button" onClick={() => go(s)}
             className="rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground transition hover:border-primary/40 hover:text-foreground">{s}</button>
         ))}

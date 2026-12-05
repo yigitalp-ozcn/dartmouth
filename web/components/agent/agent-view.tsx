@@ -10,10 +10,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { FindingCard } from "./finding-card";
 import { Steps, type Step } from "./steps";
-import { useAgentStatus, useAgentThreads, useFindings, useMetaCampaigns, request } from "@/lib/api";
+import { useAgentStatus, useAgentSuggestions, useAgentThreads, useFindings, useMetaCampaigns, request } from "@/lib/api";
 import { streamSse } from "@/lib/sse";
 import { useFilters } from "@/lib/filters";
-import { AGENT, PAGES, SUGGESTIONS, T } from "@/lib/copy";
+import { AGENT, PAGES, T, suggestionsFor } from "@/lib/copy";
 import { dateShort, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Finding } from "@/lib/types";
@@ -39,6 +39,7 @@ export function AgentView() {
   const sp = useSearchParams();
   const qc = useQueryClient();
   const status = useAgentStatus();
+  const suggestionNames = useAgentSuggestions(status.data?.mode === "llm");
   const threads = useAgentThreads();
   const pending = useFindings("pending");
   const meta = useMetaCampaigns();
@@ -126,7 +127,8 @@ export function AgentView() {
   };
   const newChat = () => { abort.current?.abort(); setBusy(false); setThreadId(null); setMsgs([]); };
 
-  const sug = SUGGESTIONS["/agent"];
+  const names = suggestionNames.data;
+  const sug = suggestionsFor("/agent", { ad: names?.ad?.name, page: names?.page, goal: names?.goal });
   const empty = msgs.length === 0 && !loadingThread;
   const st = status.data;
   const off = st?.mode === "off";

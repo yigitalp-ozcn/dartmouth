@@ -9,7 +9,8 @@ import { DataTable, type Column } from "@/components/data-table";
 import { CardSkeleton, EmptyState, ErrorState } from "@/components/states";
 import { useEvents, useQueryReport, useSaveReport } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { dateShort, int } from "@/lib/format";
+import { dateShort, dimLabel, int } from "@/lib/format";
+import { LowDataNote } from "@/components/low-data-note";
 import { cn } from "@/lib/utils";
 import { ReportChart } from "./report-chart";
 import { BREAKDOWNS, DEVICES, GRANULARITIES, MEASURES, encodeSpec, eventLabel, toQuery, type RSpec } from "./spec";
@@ -43,7 +44,7 @@ export function ReportView({ spec, title }: { spec: RSpec; title?: string }) {
 
   const cols: Column<(string | number | null)[]>[] = [
     ...(spec.granularity === "day" ? [{ key: "d", header: "Tarih", sortValue: (r: (string | number | null)[]) => String(r[0]), cell: (r: (string | number | null)[]) => dateShort(String(r[0])) }] : []),
-    ...(spec.breakdown ? [{ key: "b", header: bdLabel, sortValue: (r: (string | number | null)[]) => String(r[1]), cell: (r: (string | number | null)[]) => <span className="font-medium">{String(r[1] ?? "(yok)")}</span> }] : []),
+    ...(spec.breakdown ? [{ key: "b", header: bdLabel, sortValue: (r: (string | number | null)[]) => String(r[1]), cell: (r: (string | number | null)[]) => <span className="font-medium">{dimLabel(spec.breakdown, r[1] === null ? null : String(r[1])) ?? "(yok)"}</span> }] : []),
     { key: "v", header: measureLabel, numeric: true, sortValue: (r) => Number(r[2]), cell: (r) => int(Number(r[2])) },
   ];
 
@@ -81,7 +82,8 @@ export function ReportView({ spec, title }: { spec: RSpec; title?: string }) {
               <p className="mt-1 text-5xl font-semibold tracking-tight tabular-nums">{int(res?.total ?? 0)}
                 <span className="ml-2 text-sm font-normal text-muted-foreground">{measureLabel.toLowerCase()} · {dateShort(f.from)} – {dateShort(f.to)}</span></p>
             )}
-            <div className="mt-4">
+            <div className="mt-4 space-y-3">
+              {res && res.low_data && res.rows.length > 0 && <LowDataNote sessions={res.sessions} />}
               {q.isLoading && <CardSkeleton className="h-72" />}
               {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
               {res && res.rows.length === 0 && <EmptyState title="Bu seçimde veri yok" body="Seçili tarih aralığında bu olay için kayıt bulunamadı. Olayı ya da tarih aralığını değiştir." className="py-10" />}

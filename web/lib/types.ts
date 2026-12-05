@@ -6,12 +6,16 @@ export interface Site {
   id: string;
   name: string;
   domain: string;
+  extra_domains: string[];
+  timezone: string;
   is_sample: boolean;
   first_event_at: string | null;
+  rejected_count: number;
+  rejected_last_at: string | null;
 }
 
 export interface SetupChecklistItem {
-  key: "snippet" | "goal" | "url_params";
+  key: "snippet" | "goal" | "meta" | "url_params";
   label: string;
   done: boolean;
 }
@@ -58,6 +62,9 @@ export interface Overview {
   series: SeriesPoint[];
   sources: CampaignRow[];
   campaigns: CampaignRow[];
+  timezone: string;
+  low_data: boolean;
+  recording_rate: number | null;
 }
 
 export interface FunnelStep {
@@ -66,8 +73,10 @@ export interface FunnelStep {
   count: number;
   rate_prev: number;
   rate_first: number;
+  low_data: boolean;
 }
 export interface Funnel {
+  low_data: boolean;
   steps: FunnelStep[];
   breakdown?: { key: string; label: string; steps: FunnelStep[] }[];
 }
@@ -90,9 +99,11 @@ export interface SessionRow {
   has_rage_click: boolean;
   has_error: boolean;
   has_recording: boolean;
+  recording: "ok" | "missing";
 }
 export interface SessionsResponse {
   total: number;
+  recording_rate: number | null;
   rows: SessionRow[];
 }
 export interface SessionEvent {
@@ -144,6 +155,8 @@ export interface Compare<K extends string | null = string> {
 export interface HeatmapPage {
   path: string;
   views: number;
+  clicks_mobile: number;
+  clicks_desktop: number;
 }
 export interface HeatmapClicks {
   snapshot_url: string;
@@ -151,12 +164,16 @@ export interface HeatmapClicks {
   height: number;
   points: { x: number; y: number; v: number }[];
   max: number;
+  device?: "mobile" | "desktop";
+  views?: number;
+  low_data?: boolean;
   total?: number;
   elements?: { selector: string; text: string; clicks: number; rage: number; x: number; y: number }[];
 }
 export interface HeatmapScroll {
   bands: { from_pct: number; to_pct: number; reach: number }[];
   views?: number;
+  low_data?: boolean;
   width?: number | null;
   height?: number | null;
   snapshot_url?: string;
@@ -176,6 +193,14 @@ export interface QueryResult {
   columns: string[];
   rows: (string | number | null)[][];
   total: number;
+  sessions: number;
+  low_data: boolean;
+}
+
+export interface AgentSuggestions {
+  ad: { id: string; name: string } | null;
+  page: string | null;
+  goal: string | null;
 }
 export interface SavedReport {
   id: number;

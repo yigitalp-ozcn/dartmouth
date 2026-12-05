@@ -7,6 +7,7 @@ import { useFilters } from "@/lib/filters";
 import { dateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "./copy-button";
+import { SiteBoundaryCard } from "./site-boundary-card";
 
 export function TrackingTab() {
   const f = useFilters();
@@ -45,6 +46,7 @@ export function TrackingTab() {
         </ul>
         <p className="mt-3 text-xs text-muted-foreground">Site: <span className="font-mono">{f.site}</span></p>
       </section>
+      {f.siteObj && <SiteBoundaryCard key={f.siteObj.id} site={f.siteObj} />}
     </div>
   );
 }

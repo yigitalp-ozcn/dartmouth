@@ -40,6 +40,7 @@ export function DateRangePicker() {
               <button key={p.days} onClick={() => apply(p.days)} className={`rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-muted ${preset?.days === p.days && !custom ? "bg-accent font-medium text-accent-foreground" : ""}`}>{p.label}</button>
             ))}
             <button onClick={() => setCustom(true)} className={`rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-muted ${custom || !preset ? "bg-accent font-medium text-accent-foreground" : ""}`}>{T.ranges.custom}</button>
+            <p className="mt-1 border-t px-2.5 pt-1.5 text-[11px] leading-snug text-muted-foreground">{T.daysIn(f.siteObj?.timezone ?? "Europe/Istanbul")}</p>
           </div>
           {(custom || !preset) && (
             <div className="border-l pl-1.5">

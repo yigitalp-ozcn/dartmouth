@@ -5,11 +5,14 @@ import { cn } from "@/lib/utils";
 import { int, pct } from "@/lib/format";
 import type { FunnelStep } from "@/lib/types";
 
+/** The largest step-to-step drop, only among transitions with enough sessions before them (`low_data` false,
+ *  i.e. at least 30; metrics.md). Null when every transition is low on data. */
 export function biggestDrop(steps: FunnelStep[]) {
   let best: { from: FunnelStep; to: FunnelStep; drop: number } | null = null;
   for (let i = 1; i < steps.length; i++) {
     const drop = 1 - steps[i].rate_prev;
-    if (steps[i - 1].count > 0 && (!best || drop > best.drop)) best = { from: steps[i - 1], to: steps[i], drop };
+    if (steps[i].low_data || steps[i - 1].count <= 0) continue;
+    if (!best || drop > best.drop) best = { from: steps[i - 1], to: steps[i], drop };
   }
   return best;
 }
@@ -29,6 +32,7 @@ export function FunnelBars({ steps, hrefFor, highlightKey }: { steps: FunnelStep
               hrefFor ? (
                 <Link href={hrefFor(prev, s)} title="Bu adımda düşen oturumlar" className={cn("group my-1 ml-[7.5rem] flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition hover:bg-accent", worst ? "font-semibold text-primary" : "text-muted-foreground")}>
                   <ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span>
+                  {s.low_data && <span className="rounded bg-muted px-1.5 text-[10px] font-medium text-muted-foreground">az veri</span>}
                   <span className="hidden items-center gap-1 text-primary group-hover:flex">· düşen oturumlar<ArrowRight className="size-3" /></span>
                 </Link>
               ) : (

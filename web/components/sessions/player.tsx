@@ -2,6 +2,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import "rrweb-player/dist/style.css";
+import { T } from "@/lib/copy";
+
+/** A recording plays only with an rrweb full snapshot (event type 2); without it the player is a blank box. */
+export const isPlayable = (events: unknown[] | undefined) =>
+  !!events?.some((e) => (e as { type?: number })?.type === 2);
 
 export interface PlayerHandle { seek: (sessionMs: number, play?: boolean) => void }
 
@@ -49,6 +54,8 @@ export const RecordingPlayer = forwardRef<PlayerHandle, {
         props: { events: events as never[], width: w, height: h, autoPlay: false, skipInactive: true, showController: true, speedOption: [1, 2, 4] },
       });
       player.current = p;
+      // rrweb-player has no i18n: its controller labels are static text, translated once after mount
+      el.querySelectorAll(".rr-controller .switch .label").forEach((n) => { n.textContent = T.skipInactive; });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (p as any).addEventListener?.("ui-update-current-time", (e: { payload: number }) => cb.current?.(e.payload + offset.current));
       setReady(true);

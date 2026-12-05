@@ -40,11 +40,28 @@ export function dateShort(iso: string): string {
   const d = new Date(iso.length === 10 ? iso + "T00:00:00" : iso);
   return d.toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
 }
+/** Browser-local time with the zone abbreviation, e.g. "5 Ara 08:53 GMT+1" (design.md, "Times"). */
 export function dateTime(iso: string): string {
-  return new Date(iso).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
 }
 export function deviceLabel(d: string | null | undefined): string {
   return d === "mobile" ? "Mobil" : d === "desktop" ? "Masaüstü" : d === "tablet" ? "Tablet" : d ?? "—";
+}
+// Automation tools and crawlers as ua-parser names them (their sessions are not counted, but may be opened by ID).
+const TOOL_RE = /curl|wget|python|httpx|aiohttp|go-http-client|okhttp|axios|node-fetch|headless|playwright|puppeteer|phantomjs|selenium|java|apache-httpclient|bot\b|spider|crawl/i;
+/** Browser / OS name for display: "Other" or empty -> "Bilinmiyor", tools -> "Otomatik araç". */
+export function browserLabel(b: string | null | undefined): string {
+  const v = (b ?? "").trim();
+  if (!v || v === "Other") return "Bilinmiyor";
+  return TOOL_RE.test(v) ? "Otomatik araç" : v;
+}
+export const osLabel = browserLabel;
+/** Label for a breakdown / comparison key of dimension `dim`. */
+export function dimLabel(dim: string | null | undefined, value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  if (dim === "device") return deviceLabel(value);
+  if (dim === "browser" || dim === "os") return browserLabel(value);
+  return value;
 }
 /** 1234.5, "TRY" -> "₺1.234,50"; null -> "—" */
 export function money(n: number | null | undefined, currency?: string | null): string {
