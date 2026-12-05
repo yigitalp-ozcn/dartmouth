@@ -14,9 +14,13 @@ import { INSIGHTS, META, PAGES } from "@/lib/copy";
 import { useFilters } from "@/lib/filters";
 import type { CampaignDimension } from "@/lib/types";
 
+const LOW_DATA_MIN = 30; // metrics.md: the one low-data threshold
+
 type View = CampaignDimension | "meta";
 
 function ConnectCta({ site }: { site: string }) {
+  const f = useFilters();
+  const sample = !!f.siteObj?.is_sample;
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed bg-card px-4 py-3">
       <div className="flex items-start gap-3">
@@ -26,7 +30,8 @@ function ConnectCta({ site }: { site: string }) {
           <p className="text-sm text-muted-foreground">{META.ctaBody}</p>
         </div>
       </div>
-      <a href={metaConnectUrl(site)} className={buttonVariants({ size: "sm" })}><Link2 />{META.connect}</a>
+      {sample ? <span className="text-sm text-muted-foreground">{META.errors.sample}</span>
+        : <a href={metaConnectUrl(site)} className={buttonVariants({ size: "sm" })}><Link2 />{META.connect}</a>}
     </div>
   );
 }
@@ -44,11 +49,15 @@ export default function CampaignsPage() {
   const query = useCampaigns(dimension);
   const empty = PAGES["/campaigns"].empty;
   const metaReady = status.isSuccess && meta.isSuccess;
+  const needsAccount = !!status.data?.connected && !status.data.account;
+  const noCampaigns = !!meta.data && meta.data.campaigns.length === 0;
+  const neverSynced = !status.data?.last_sync_at;
+  const fewSessions = !!meta.data && !noCampaigns && (meta.data.totals?.sessions ?? 0) < LOW_DATA_MIN;
   return (
     <PageFrame routeKey="/campaigns" adFilter>
       {metaReady && !hasMeta && f.site && <ConnectCta site={f.site} />}
       <Tabs value={view} onValueChange={(value) => setPicked(value as View)}>
-        <TabsList aria-label="Kampanya kırılımı">
+        <TabsList aria-label="Kampanya kırılımı" className="max-w-full justify-start overflow-x-auto">
           {hasMeta && <TabsTrigger value="meta">{META.viewMeta}</TabsTrigger>}
           {Object.entries(dimensionLabels).map(([key, label]) => <TabsTrigger key={key} value={key}>{label}</TabsTrigger>)}
         </TabsList>
@@ -62,9 +71,18 @@ export default function CampaignsPage() {
           <TabsContent value="spend" className="pt-3">
             {meta.isLoading && <TableSkeleton />}
             {meta.isError && <ErrorState error={meta.error} onRetry={() => meta.refetch()} />}
-            {meta.data && <MetaTree data={meta.data} compare={compare} onCompare={(on) => f.set({ compare: on ? "previous" : null })} />}
+            {needsAccount ? <EmptyState title={META.empty.accountTitle} body={META.empty.accountBody} cta={META.empty.accountCta} href={f.href("/settings", { tab: "meta" })} />
+              : noCampaigns && hasMeta ? (neverSynced
+                ? <EmptyState title={META.empty.noSyncTitle} body={META.empty.noSyncBody} cta={META.tab} href={f.href("/settings", { tab: "meta" })} />
+                : <EmptyState title={META.empty.noDataTitle} body={META.empty.noDataBody} />)
+              : meta.data && (
+                <>
+                  {fewSessions && <p data-testid="campaigns-few-sessions" className="mb-3 rounded-lg border border-dashed bg-card px-4 py-2.5 text-sm text-muted-foreground"><span className="font-medium text-foreground">{META.empty.fewSessionsTitle}. </span>{META.empty.fewSessionsBody(meta.data.totals?.sessions ?? 0)}</p>}
+                  <MetaTree data={meta.data} compare={compare} onCompare={(on) => f.set({ compare: on ? "previous" : null })} />
+                </>
+              )}
           </TabsContent>
-          <TabsContent value="audit" className="pt-3"><MeasurementAudit /></TabsContent>
+          <TabsContent value="audit" className="pt-3">{needsAccount ? <EmptyState title={META.empty.accountTitle} cta={META.empty.accountCta} href={f.href("/settings", { tab: "meta" })} /> : <MeasurementAudit />}</TabsContent>
         </Tabs>
       ) : (
         <>

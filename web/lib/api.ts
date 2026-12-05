@@ -255,11 +255,11 @@ export function useAgentStatus() {
     enabled: f.ready, retry: false, staleTime: 60_000,
   });
 }
-export function useAgentSuggestions(enabled = true) {
+export function useAgentSuggestions(enabled = true, page = "overview", path?: string) {
   const f = useFilters();
   return useQuery({
-    queryKey: ["agent-suggestions", f.site, f.from, f.to],
-    queryFn: () => request<AgentSuggestions>("/api/agent/suggestions", { params: { site: f.site, from: f.from, to: f.to } }),
+    queryKey: ["agent-suggestions", f.site, f.from, f.to, page, path],
+    queryFn: () => request<AgentSuggestions>("/api/agent/suggestions", { params: { site: f.site, from: f.from, to: f.to, page, path } }),
     enabled: f.ready && enabled, retry: false, staleTime: 300_000,
   });
 }

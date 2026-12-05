@@ -10,8 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DeviceIcon, SessionBadges, STEP_LABEL } from "@/components/sessions/labels";
 import { useSessions } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { PAGES, T } from "@/lib/copy";
-import { browserLabel, dateTime, deviceLabel, duration, int, osLabel, pct } from "@/lib/format";
+import { PAGES, T, missingDimensionLabel } from "@/lib/copy";
+import { browserLabel, dateTime, deviceLabel, duration, int, osLabel, pct, sourceLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SessionRow } from "@/lib/types";
 
@@ -79,7 +79,7 @@ export default function SessionsPage() {
         <DeviceIcon device={r.device} className="text-muted-foreground" />
         <span>{browserLabel(r.browser)}<span className="block text-xs text-muted-foreground">{osLabel(r.os)}</span></span>
       </span>) },
-    { key: "source", header: "Kaynak", cell: (r) => r.source || "Belirtilmemiş" },
+    { key: "source", header: "Kaynak", cell: (r) => sourceLabel(r.source) },
     { key: "attribution", header: "Kampanya / ad_id", cell: (r) => <span>{r.utm_campaign ?? "—"}<span className="block font-mono text-xs text-muted-foreground">{r.ad_id ?? "—"}</span></span> },
     { key: "path", header: "İniş sayfası", cell: (r) => <span className="font-mono text-xs">{r.landing_path}</span> },
     { key: "step", header: "En uzak adım", cell: (r) => stepName(r.furthest_step) },
@@ -133,10 +133,10 @@ export default function SessionsPage() {
               {reached && chip(`${stepName(reached)}'${dat(reached)} ulaşanlar`, () => go({ reached: null }))}
               {notReached && chip(`${stepName(notReached)}'${dat(notReached)} geçmeyenler`, () => go({ not_reached: null }))}
             </>}
-        {source && chip(`Kaynak · ${source}`, () => go({ source: null }))}
+        {source && chip(`Kaynak · ${sourceLabel(source)}`, () => go({ source: null }))}
         {campaign && chip(`Kampanya · ${campaign}`, () => go({ utm_campaign: null }))}
         {browser && chip(`Tarayıcı · ${browserLabel(browser)}`, () => go({ browser: null }))}
-        {missing && chip(`Belirtilmemiş · ${missing}`, () => go({ missing: null }))}
+        {missing && chip(missingDimensionLabel(missing), () => go({ missing: null }))}
         {hasFilters && (
           <Button variant="ghost" size="sm" onClick={() => router.replace(f.href(pathname, { ad_id: null, device: null, journey: null, level: null, path: null, node_label: null }, { keepAd: false }))}>Filtreleri temizle</Button>
         )}

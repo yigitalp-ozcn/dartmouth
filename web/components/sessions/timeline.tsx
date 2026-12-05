@@ -6,7 +6,29 @@ import type { SessionEvent } from "@/lib/types";
 import { eventIcon, eventLabel } from "./labels";
 
 export function visibleEvents(events: SessionEvent[]) {
-  return events.filter((e) => e.type !== "scroll" || [50, 100].includes(Number((e.props ?? {}).scroll_pct)));
+  // Mirrors api/app/pageviews.py: an explicit page_view_id wins; a legacy event belongs to the preceding
+  // page_view only when the paths match, otherwise its boundary is ambiguous and it stays as its own row.
+  let current: string | null = null;
+  let path: string | null | undefined = null;
+  const best = new Map<string, { depth: number; event: SessionEvent }>();
+  const keys = new Map<SessionEvent, string | null>();
+  events.forEach((event, index) => {
+    const raw = event.props?.page_view_id;
+    const explicit = typeof raw === "string" && raw.trim() ? raw : null;
+    if (event.type === "page_view") { current = explicit ? `id:${explicit}` : `legacy:${index}`; path = event.path; }
+    const key = explicit ? `id:${explicit}` : event.path === path ? current : null;
+    keys.set(event, key);
+    if (event.type !== "scroll" || key === null) return;
+    const pct = event.props?.scroll_pct;
+    if (typeof pct !== "number" || !Number.isFinite(pct)) return;
+    const depth = Math.max(0, Math.min(100, Math.round(pct)));
+    const prev = best.get(key);
+    if (!prev || depth > prev.depth) best.set(key, { depth, event });
+  });
+  return events.filter((event) => {
+    const key = keys.get(event);
+    return event.type !== "scroll" || key == null || !best.has(key) || best.get(key)!.event === event;
+  });
 }
 
 /** Event timeline; clicking an item calls onSeek(t_ms). `currentMs` highlights the item being played. */

@@ -25,7 +25,7 @@ function useBreakdown(kind: "device" | "ad", enabled: boolean) {
   return useQuery({ queryKey: ["funnel-bd", kind, p.toString()], queryFn: () => request<Funnel>("/api/funnel", { params: p }), enabled: f.ready && enabled });
 }
 
-function BreakdownTable({ title, rows }: { title: string; rows: { key: string; label: string; steps: FunnelStep[] }[] }) {
+function BreakdownTable({ title, dimensionLabel, rows }: { title: string; dimensionLabel: string; rows: { key: string; label: string; steps: FunnelStep[] }[] }) {
   if (!rows.length) return null;
   const names = rows[0].steps.map((s) => s.name);
   return (
@@ -34,7 +34,7 @@ function BreakdownTable({ title, rows }: { title: string; rows: { key: string; l
       <div className="overflow-auto rounded-xl border bg-card shadow-sm">
         <table className="w-full text-sm">
           <thead><tr className="border-b text-xs text-muted-foreground">
-            <th className="h-10 px-4 text-left font-medium">{title.split(" ")[0]}</th>
+            <th className="h-10 px-4 text-left font-medium">{dimensionLabel}</th>
             {names.map((n) => <th key={n} className="px-4 text-right font-medium">{n}</th>)}
             <th className="px-4 text-right font-medium">Dönüşüm</th>
           </tr></thead>
@@ -102,8 +102,8 @@ export default function FunnelPage() {
               whyFor={(p, s, drop) => <WhyButton question={WHY.drop(p.name, s.name, `%${Math.round(drop * 100)}`)} view={{ step: s.key, from_step: p.key }} />} />
           </section>
           {byDevice.isLoading && <TableSkeleton rows={3} />}
-          <BreakdownTable title="Cihaza göre" rows={byDevice.data?.breakdown ?? []} />
-          {!f.adId && <BreakdownTable title="Reklama göre" rows={byAd.data?.breakdown ?? []} />}
+          <BreakdownTable title="Cihaza göre" dimensionLabel="Cihaz" rows={byDevice.data?.breakdown ?? []} />
+          {!f.adId && <BreakdownTable title="Reklama göre" dimensionLabel="Reklam" rows={byAd.data?.breakdown ?? []} />}
         </>
       )}
     </PageFrame>

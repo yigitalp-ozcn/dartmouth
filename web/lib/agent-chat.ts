@@ -20,12 +20,14 @@ export interface AgentContext {
 
 let uid = 1;
 
-function normalize(raw: unknown): Msg[] {
+export function normalize(raw: unknown): Msg[] {
   const arr: unknown[] = Array.isArray(raw) ? raw : Array.isArray((raw as { messages?: unknown[] })?.messages) ? (raw as { messages: unknown[] }).messages : [];
   return arr.map((m) => {
-    const o = m as Record<string, unknown>;
-    const fs = (o.findings ?? (o.finding ? [o.finding] : [])) as Finding[];
-    return { id: uid++, role: o.role === "user" ? "user" : "assistant", text: String(o.content ?? o.text ?? ""), steps: [], findings: Array.isArray(fs) ? fs : [] } as Msg;
+    const o = (m && typeof m === "object" ? m : {}) as Record<string, unknown>;
+    const content = o.content && typeof o.content === "object" ? o.content as Record<string, unknown> : o;
+    const fs = content.findings ?? (content.finding ? [content.finding] : o.findings ?? (o.finding ? [o.finding] : []));
+    const text = typeof o.content === "string" ? o.content : content.text ?? o.text;
+    return { id: uid++, role: o.role === "user" ? "user" : "assistant", text: typeof text === "string" ? text : "", steps: [], findings: Array.isArray(fs) ? fs.filter((f) => f && typeof f === "object") : [] } as Msg;
   });
 }
 

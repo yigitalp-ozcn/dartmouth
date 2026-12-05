@@ -28,7 +28,8 @@ export function SetupPopover() {
           {list.map((c) => (
             <li key={c.key} className="flex items-center gap-2 rounded-md px-1 py-1 text-sm">
               {c.done ? <CheckCircle2 className="size-4 text-primary" /> : <Circle className="size-4 text-muted-foreground/60" />}
-              <span className={c.done ? "text-muted-foreground line-through" : ""}>{c.label}</span>
+              {c.key === "meta" && !c.done ? <Link href={f.href("/settings", { tab: "meta" })} className="text-primary hover:underline">{c.label}</Link>
+                : <span className={c.done ? "text-muted-foreground line-through" : ""}>{c.label}</span>}
             </li>
           ))}
         </ul>

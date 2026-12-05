@@ -32,14 +32,14 @@ function Branch({ node, seq, depth, open, toggle, onPick, rootLabel, backward }:
   onPick: (seq: (string | null)[], label: string) => void; rootLabel: string;
 }) {
   const key = JSON.stringify(seq);
-  const isOpen = open.has(key) || (depth < 2 && !open.has("!" + key));
+  const isOpen = !open.has(key);
   const kids = node.children;
   const label = depth === 0 ? rootLabel : node.path;
   const trail = [rootLabel, ...seq.map((p) => p ?? "Diğer")].join(" → ");
   return (
     <div className="flex items-start gap-2">
       <div data-testid="path-node" data-path={node.path} data-depth={depth}
-        className={cn("relative w-52 shrink-0 rounded-lg border bg-card p-2.5 shadow-xs transition", node.low_data && "opacity-60",
+        className={cn("relative w-52 shrink-0 rounded-lg border bg-card p-2.5 shadow-xs transition", node.low_data && "opacity-60", kids.length > 0 && !isOpen && "border-dashed bg-muted/50",
           depth === 0 && "border-primary/40 bg-accent/40")}>
         <button type="button" onClick={() => onPick(seq, trail)} className="block w-full text-left" title="Bu yolu izleyen oturumları aç">
           <span className={cn("block truncate text-sm font-medium", node.other ? "italic text-muted-foreground" : depth > 0 && "font-mono text-[13px]")}>{label}</span>
@@ -51,11 +51,15 @@ function Branch({ node, seq, depth, open, toggle, onPick, rootLabel, backward }:
             <RateCell num={node.goal_sessions} den={node.sessions} rate={node.rate} lowData={node.low_data} className="text-xs" />
           </span>
         </button>
+        {kids.length > 0 && !isOpen && (
+          <span data-testid="path-collapsed-badge" className="mt-1.5 inline-block rounded-full border border-dashed px-2 py-0.5 text-[11px] text-muted-foreground">{kids.length} dal kapalı</span>
+        )}
         {kids.length > 0 && (
           <button type="button" aria-label={isOpen ? "Dalları kapat" : "Dalları aç"} aria-expanded={isOpen}
-            onClick={() => toggle(isOpen ? "!" + key : key)}
+            onClick={() => toggle(key)}
             className="absolute -right-3 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-xs hover:text-foreground">
             <ChevronRight className={cn("size-3.5 transition", isOpen && "rotate-180")} />
+            <span className="sr-only">{isOpen ? "Açık" : `${kids.length} dal kapalı`}</span>
           </button>
         )}
       </div>
@@ -90,10 +94,13 @@ export default function PathsPage() {
   const events = useEvents();
   const start = startKind === "session" ? null : sp.get("start") || (startKind === "page" ? pages.data?.[0]?.path : events.data?.find((e) => e.type !== "page_view")?.type) || null;
   const q = usePaths({ start_kind: startKind, start, direction, steps, group });
-  const [open, setOpen] = useState<Set<string>>(new Set());
-  const toggle = (k: string) => setOpen((s) => {
-    const n = new Set(s); const other = k.startsWith("!") ? k.slice(1) : "!" + k;
-    n.delete(other); n.add(k); return n;
+  const treeKey = JSON.stringify([f.site, f.from, f.to, f.adId, f.device, f.goal, startKind, start, direction, steps, group]);
+  const [collapsed, setCollapsed] = useState<{ key: string; nodes: Set<string> }>({ key: treeKey, nodes: new Set() });
+  const open = collapsed.key === treeKey ? collapsed.nodes : new Set<string>();
+  const toggle = (k: string) => setCollapsed((s) => {
+    const n = new Set(s.key === treeKey ? s.nodes : []);
+    if (n.has(k)) n.delete(k); else n.add(k);
+    return { key: treeKey, nodes: n };
   });
   const d = q.data;
   const rootLabel = d ? (startKind === "event" ? eventLabel(d.root.path) : d.root.path) : "";
@@ -144,7 +151,7 @@ export default function PathsPage() {
         {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
         {d && d.root.sessions === 0 && <EmptyState title={PAGES["/paths"].empty.title} body={PAGES["/paths"].empty.body} className="py-12" />}
         {d && d.root.sessions > 0 && (
-          <section className="overflow-x-auto rounded-xl border bg-card/50 p-4 shadow-sm">
+          <section data-testid="path-tree" className="max-w-full overflow-x-auto rounded-xl border bg-card/50 p-4 shadow-sm">
             <Branch node={d.root} seq={[]} depth={0} open={open} toggle={toggle} onPick={pick} rootLabel={rootLabel} backward={direction === "backward"} />
           </section>
         )}

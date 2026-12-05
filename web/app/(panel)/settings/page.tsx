@@ -32,5 +32,5 @@ function Body() {
 }
 
 export default function Page() {
-  return <PageFrame routeKey="/settings"><Suspense><Body /></Suspense></PageFrame>;
+  return <PageFrame routeKey="/settings" showAgentBar={false}><Suspense><Body /></Suspense></PageFrame>;
 }

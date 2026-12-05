@@ -1,3 +1,5 @@
+import { MISSING_DIMENSION, SOURCE_LABELS } from "./copy";
+export { SOURCE_LABELS } from "./copy";
 const nf = (n: number, min = 0, max = 0) => n.toLocaleString("tr-TR", { minimumFractionDigits: min, maximumFractionDigits: max });
 
 export function int(n: number | null | undefined): string {
@@ -63,11 +65,12 @@ export function dimLabel(dim: string | null | undefined, value: string | null | 
   if (dim === "browser" || dim === "os") return browserLabel(value);
   return value;
 }
-/** 1234.5, "TRY" -> "₺1.234,50"; null -> "—" */
+/** 1234.5, "TRY" -> "₺1.234,50"; whole amounts drop decimals (2890 -> "₺2.890"); null -> "—" */
 export function money(n: number | null | undefined, currency?: string | null): string {
   if (n === null || n === undefined) return "—";
   try {
-    return n.toLocaleString("tr-TR", { style: "currency", currency: currency || "TRY", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const d = Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2;
+    return n.toLocaleString("tr-TR", { style: "currency", currency: currency || "TRY", minimumFractionDigits: d, maximumFractionDigits: d });
   } catch {
     return `${nf(n, 2, 2)} ${currency ?? ""}`.trim();
   }
@@ -88,10 +91,7 @@ export function timeInZone(iso: string, tz: string): string {
   }
 }
 /** traffic source labels (the same names as the journey API, metrics.md "Channel journey") */
-export const SOURCE_LABELS: Record<string, string> = {
-  meta: "Meta", google: "Google araması", organic_social: "Organik sosyal", referral: "Yönlendiren site", direct: "Doğrudan", email: "E-posta",
-};
-export const sourceLabel = (s: string | null | undefined) => (s ? SOURCE_LABELS[s] ?? s : "Belirtilmemiş");
+export const sourceLabel = (s: string | null | undefined) => (s ? SOURCE_LABELS[s] ?? s : MISSING_DIMENSION.source);
 /** seconds since an ISO time, Turkish: "12 sn önce", "3 dk önce" */
 export function ago(iso: string, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));

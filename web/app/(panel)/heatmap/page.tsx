@@ -81,7 +81,7 @@ export default function HeatmapPage() {
   );
 
   return (
-    <PageFrame routeKey="/heatmap" adFilter>
+    <PageFrame routeKey="/heatmap" adFilter agentPath={path}>
       {controls}
       {(pagesQ.isLoading || (path && q.isLoading)) && <CardSkeleton className="h-96" />}
       {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
@@ -99,7 +99,7 @@ export default function HeatmapPage() {
               {els.map((e, i) => {
                 const share = total ? (e.clicks + e.rage) / total : 0;
                 return (
-                  <li key={e.selector} onMouseEnter={() => setHl(i)} onMouseLeave={() => setHl(null)}
+                  <li key={e.key ?? JSON.stringify([e.selector, e.text.trim(), e.href ?? ""])} onMouseEnter={() => setHl(i)} onMouseLeave={() => setHl(null)}
                     className="rounded-lg border px-3 py-2 transition-colors hover:bg-accent/50">
                     <div className="flex items-center gap-2">
                       <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">{i + 1}</span>

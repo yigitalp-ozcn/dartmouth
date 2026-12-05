@@ -11,7 +11,7 @@ import { Timeline } from "@/components/sessions/timeline";
 import { useRecording, useSession } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { PAGES, T } from "@/lib/copy";
-import { browserLabel, dateTime, deviceLabel, duration, osLabel } from "@/lib/format";
+import { browserLabel, dateTime, deviceLabel, duration, osLabel, sourceLabel } from "@/lib/format";
 
 export default function SessionPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -39,7 +39,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
       {d && (
         <>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm shadow-sm">
-            <span className="inline-flex items-center gap-1.5"><Megaphone className="size-4 text-muted-foreground" />{[d.source, d.utm_campaign, d.ad_id].filter(Boolean).join(" · ") || "Kaynak belirtilmemiş"}</span>
+            <span className="inline-flex items-center gap-1.5"><Megaphone className="size-4 text-muted-foreground" />{[sourceLabel(d.source), d.utm_campaign, d.ad_id].filter(Boolean).join(" · ")}</span>
             <span className="inline-flex items-center gap-1.5"><DeviceIcon device={d.device} className="text-muted-foreground" />{deviceLabel(d.device)} · {browserLabel(d.browser)} / {osLabel(d.os)}</span>
             <span className="inline-flex items-center gap-1.5 tabular-nums"><Clock className="size-4 text-muted-foreground" />{duration(d.duration_s)}</span>
             <span className="inline-flex items-center gap-1.5"><Target className="size-4 text-muted-foreground" />
@@ -60,7 +60,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
             </section>
             <aside className="rounded-xl border bg-card p-3 shadow-sm">
               <h2 className="mb-2 px-2 text-sm font-semibold">Olay akışı <span className="font-normal text-muted-foreground">· tıkla, kayıt o ana atlasın</span></h2>
-              <Timeline events={d.events} currentMs={playable ? cur : undefined} onSeek={(ms) => player.current?.seek(ms)} />
+              <Timeline events={d.timeline_events ?? d.events} currentMs={playable ? cur : undefined} onSeek={(ms) => player.current?.seek(ms)} />
             </aside>
           </div>
         </>

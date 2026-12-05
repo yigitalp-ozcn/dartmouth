@@ -4,6 +4,7 @@ import { Plus, ShieldCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useUpdateSite } from "@/lib/api";
+import { AUTOMATIC_DOMAIN_LABEL } from "@/lib/copy";
 import { dateTime, int } from "@/lib/format";
 import type { Site } from "@/lib/types";
 
@@ -44,6 +45,7 @@ export function SiteBoundaryCard({ site }: { site: Site }) {
       </div>
       <ul className="flex flex-wrap gap-2">
         <li className="inline-flex h-8 items-center rounded-lg border bg-muted/50 px-2.5 font-mono text-sm">{site.domain}<span className="ml-2 font-sans text-xs text-muted-foreground">ana alan adı</span></li>
+        {(site.automatic_domains ?? []).map((d) => <li key={`automatic:${d}`} data-testid="automatic-domain" className="inline-flex min-h-8 max-w-full flex-wrap items-center rounded-lg border bg-muted/50 px-2.5 font-mono text-sm break-all">{d}<span className="ml-2 font-sans text-xs text-muted-foreground">{AUTOMATIC_DOMAIN_LABEL}</span></li>)}
         {domains.map((d) => (
           <li key={d} className="inline-flex h-8 items-center gap-1 rounded-lg border pl-2.5 pr-1 font-mono text-sm">
             {d}

@@ -12,7 +12,7 @@ import { useAgentStatus, useAgentSuggestions, useAgentThreads, useFindings, useM
 import { useAgentChat } from "@/lib/agent-chat";
 import { screenContext, PAGE_LABELS } from "@/lib/screen-context";
 import { useFilters } from "@/lib/filters";
-import { AGENT, PAGES, T, suggestionsFor } from "@/lib/copy";
+import { AGENT, PAGES, T } from "@/lib/copy";
 import { dateShort, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +21,7 @@ export function AgentView() {
   const router = useRouter();
   const sp = useSearchParams();
   const status = useAgentStatus();
-  const suggestionNames = useAgentSuggestions(status.data?.mode === "llm");
+  const suggestionNames = useAgentSuggestions(status.data?.mode === "llm", "agent");
   const threads = useAgentThreads();
   const pending = useFindings("pending");
   const meta = useMetaCampaigns();
@@ -75,8 +75,7 @@ export function AgentView() {
   }, [sp, openThread]);
   const newChat = chat.reset;
 
-  const names = suggestionNames.data;
-  const sug = suggestionsFor("/agent", { ad: names?.ad?.name, page: names?.page, goal: names?.goal });
+  const sug = suggestionNames.data?.questions ?? [];
   const empty = msgs.length === 0 && !loadingThread;
   const st = status.data;
   const off = st?.mode === "off";
@@ -171,8 +170,8 @@ export function AgentView() {
                 </div>
               ) : notReady ? (
                 <div data-testid="agent-not-ready" className="w-full rounded-xl border border-dashed bg-card px-5 py-4 text-left">
-                  <h2 className="text-base font-semibold">{AGENT.notReadyTitle}</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">{AGENT.notReadyBody}</p>
+                  <h2 className="text-base font-semibold">{(st?.reason_code && AGENT.reasons[st.reason_code]?.title) || AGENT.notReadyTitle}</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">{(st?.reason_code && AGENT.reasons[st.reason_code]?.body) || AGENT.notReadyBody}</p>
                   <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
                     <Link href={f.href("/campaigns")} className="inline-flex items-center gap-1 text-primary hover:underline">{AGENT.notReadyCampaigns}<ArrowRight className="size-4" /></Link>
                     <Link href={f.href("/settings", { tab: "meta" })} className="inline-flex items-center gap-1 text-primary hover:underline">{AGENT.notReadyMeta}<ArrowRight className="size-4" /></Link>

@@ -7,6 +7,7 @@ export interface Site {
   name: string;
   domain: string;
   extra_domains: string[];
+  automatic_domains?: string[];
   timezone: string;
   is_sample: boolean;
   first_event_at: string | null;
@@ -140,6 +141,7 @@ export interface SessionEvent {
 }
 export interface SessionDetail extends SessionRow {
   events: SessionEvent[];
+  timeline_events?: SessionEvent[];
   timeline_text: string;
 }
 export interface Recording {
@@ -206,7 +208,7 @@ export interface HeatmapClicks {
   views?: number;
   low_data?: boolean;
   total?: number;
-  elements?: { selector: string; text: string; clicks: number; rage: number; x: number; y: number }[];
+  elements?: { key?: string; selector: string; text: string; href?: string | null; clicks: number; rage: number; x: number; y: number }[];
 }
 export interface HeatmapScroll {
   bands: { from_pct: number; to_pct: number; reach: number }[];
@@ -240,6 +242,7 @@ export interface AgentSuggestions {
   ad: { id: string; name: string } | null;
   page: string | null;
   goal: string | null;
+  questions: string[];
 }
 export interface SavedReport {
   id: number;
@@ -427,6 +430,7 @@ export interface AgentStatus {
   mode: "llm" | "off";
   ready?: boolean;
   reason?: string | null;
+  reason_code?: "not_connected" | "account_not_selected" | "no_data" | "insufficient_data" | null;
 }
 export type AgentSseEvent =
   | { event: "thread"; data: { thread_id: string | number } }

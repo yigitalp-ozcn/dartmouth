@@ -1,5 +1,13 @@
 // ALL user-facing Turkish strings live here. Rename the product in one place.
 export const BRAND = "Postclick";
+/** note next to the demo store host that the API allows automatically (Ayarlar > İzinli alan adları) */
+export const AUTOMATIC_DOMAIN_LABEL = "demo mağaza — otomatik";
+export const MISSING_DIMENSION = { ad: "Reklamsız / bilinmiyor", campaign: "Kampanyasız / bilinmiyor", source: "Bilinmiyor" } as const;
+export const SOURCE_LABELS: Record<string, string> = {
+  direct: "Doğrudan", meta: "Meta", google: "Google", organic_social: "Sosyal medya", referral: "Yönlendirme", email: "E-posta",
+};
+export const missingDimensionLabel = (dimension: string) => dimension === "source" ? MISSING_DIMENSION.source
+  : dimension === "utm_campaign" || dimension === "campaign" ? MISSING_DIMENSION.campaign : MISSING_DIMENSION.ad;
 
 export const NAV = {
   top: [
@@ -40,22 +48,6 @@ export const PAGES: Record<string, { title: string; description: string; empty: 
   "/agent": { title: "Ajan", description: "Verine soru sor; ajan oturumları ve metrikleri okuyup kanıtla yanıt verir.", empty: { title: "Ajana bir soru sor", body: "Örneğin hangi reklamın para kaybettirdiğini sor; yalnızca okuduğu veriye dayanarak yanıtlar." } },
   "/settings": { title: "Ayarlar", description: "Takip kodu, hedefler, Meta bağlantısı ve gizlilik ayarları.", empty: { title: "Ayar bulunamadı", body: "Önce bir site seç." } },
 };
-
-/** Names from the site's own data (`/api/agent/suggestions`); every field may be missing. */
-export interface SuggestionNames { ad?: string | null; page?: string | null; goal?: string | null }
-/** Two suggestion chips per page for the agent bar, built from the site's own ad, page and goal names.
- *  Without data they name nothing (design.md, "Agent suggestions"). */
-const SUGGESTIONS: Record<string, (n: SuggestionNames) => [string, string]> = {
-  "/": ({ ad }) => ["En çok para kaybettiren reklam hangisi?", ad ? `“${ad}” reklamını incele` : "Hangi kaynaktan gelenler hedefe ulaşıyor?"],
-  "/campaigns": ({ ad }) => ["En çok para kaybettiren reklam hangisi?", ad ? `“${ad}” neden hedef getirmiyor?` : "Hangi kampanya en çok hedef getiriyor?"],
-  "/funnel": ({ ad }) => ["Mobilde en çok nerede kaybediyoruz?", ad ? `“${ad}” reklamından gelenler nerede düşüyor?` : "Ziyaretçiler en çok hangi adımda çıkıyor?"],
-  "/sessions": () => ["Öfkeli tıklama olan oturumlarda ortak ne var?", "Hedefe ulaşmayan oturumlar nerede bitiyor?"],
-  "/compare": ({ ad }) => [ad ? "Hangi reklam mobilde kötü?" : "Hangi kaynak mobilde kötü?", "Masaüstü ile mobil farkı nereden geliyor?"],
-  "/reports": ({ goal }) => [goal ? `Hangi reklam “${goal}” getiriyor?` : "Hangi reklam hedef getiriyor?", "Mobilde hangi reklam kaybettiriyor?"],
-  "/heatmap": ({ page }) => [page ? `${page} sayfasında insanlar nereye tıklıyor?` : "İnsanlar en çok nereye tıklıyor?", "Sayfanın ne kadarı görülüyor?"],
-};
-/** Pages without their own pair (including /agent) fall back to the overview's. */
-export const suggestionsFor = (key: string, names: SuggestionNames = {}): [string, string] => (SUGGESTIONS[key] ?? SUGGESTIONS["/"])(names);
 
 export const T = {
   agentPlaceholder: "Ajana sor…",
@@ -180,7 +172,20 @@ export const META = {
   sampleBody: "Bu, örnek siteye ait sahte bir Meta hesabıdır. Gerçek Meta'ya hiç istek gönderilmez.",
   notConfigured: "Meta bağlantısı sunucuda yapılandırılmamış.",
   connectedToast: "Meta hesabı bağlandı.",
+  // Campaigns page empty states and the connect call-to-action
+  empty: {
+    accountTitle: "Reklam hesabı seçilmedi",
+    accountBody: "Bu siteye ait reklam hesabını Ayarlar > Meta bağlantısı bölümünden seç.",
+    accountCta: "Reklam hesabını seç",
+    noSyncTitle: "Henüz senkronize edilmedi",
+    noSyncBody: "Meta hesabı seçildi ama reklam verisi henüz çekilmedi. Senkronizasyon bitince kampanyalar burada görünür; durumu Ayarlar > Meta bağlantısı bölümünden izleyebilirsin.",
+    noDataTitle: "Seçili dönemde reklam verisi yok",
+    noDataBody: "Bu dönemde harcaması ya da oturumu olan reklam bulunamadı. Tarih aralığını genişlet ya da Meta bağlantısının son senkronizasyon durumunu kontrol et.",
+    fewSessionsTitle: "Yorum için yeterli oturum yok",
+    fewSessionsBody: (n: number) => `Bu dönemde reklamlardan yalnızca ${n} oturum geldi (en az 30 gerekir). Harcama ve oturumlar aşağıda görünür ama kayıp para hesabı için tarih aralığını genişlet ya da daha fazla veri bekle.`,
+  },
   errors: {
+    sample: "Bu örnek sitedir, gerçek hesabını kendi sitende bağla.",
     state: "Bağlantı isteğinin süresi doldu ya da geçersiz. Lütfen tekrar dene.",
     denied: "Meta bağlantısı iptal edildi.",
     no_ads_read: "Meta, reklam verilerini okuma iznini (ads_read) vermedi. Bağlanırken bu izni onaylaman gerekiyor.",
@@ -331,6 +336,25 @@ export const AGENT = {
   model: (name: string) => `Model: ${name}`,
   notReadyTitle: "İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor",
   notReadyBody: "Ajan, kaybedilen parası hesaplanabilen reklamları inceler: seçili dönemde harcaması olan ve en az 30 oturum getiren bir reklam. Meta reklam hesabını bağlayıp hesap seçtiğinde ve takip kodu veri topladığında burada inceleme başlatabilirsin.",
+  // reason_code from /api/agent/status
+  reasons: {
+    not_connected: {
+      title: "Meta hesabı bağlı değil",
+      body: "Reklamları incelemek için Ayarlar > Meta bağlantısı bölümünden hesabını bağla.",
+    },
+    account_not_selected: {
+      title: "Reklam hesabı seçilmedi",
+      body: "Meta bağlantısında bu siteye ait reklam hesabını seç.",
+    },
+    no_data: {
+      title: "Seçili dönemde reklam verisi yok",
+      body: "Tarih aralığını ve Meta bağlantısının senkronizasyon durumunu kontrol et.",
+    },
+    insufficient_data: {
+      title: "Reklamlarda yeterli oturum yok",
+      body: "Reklam verisi var ama hiçbir reklam için kaybedilen para güvenle hesaplanamıyor: en az 30 oturum ve harcama gerekir. Tarih aralığını genişlet ya da daha fazla ziyaretçi bekle.",
+    },
+  } as Record<string, { title: string; body: string }>,
   notReadyCampaigns: "Kampanyalar'a git",
   notReadyMeta: "Meta bağlantısını aç",
   investigateAd: "Bu reklamı incele",

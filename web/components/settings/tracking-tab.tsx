@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { CheckCircle2, Circle, Mail } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { CardSkeleton, ErrorState } from "@/components/states";
@@ -40,7 +41,8 @@ export function TrackingTab() {
           {s.checklist.map((c) => (
             <li key={c.key} className="flex items-center gap-2 py-2">
               {c.done ? <CheckCircle2 className="size-4 text-emerald-600" /> : <Circle className="size-4 text-muted-foreground" />}
-              <span className={c.done ? "" : "text-muted-foreground"}>{c.label}</span>
+              {c.key === "meta" && !c.done ? <Link href={f.href("/settings", { tab: "meta" })} className="text-primary hover:underline">{c.label}</Link>
+                : <span className={c.done ? "" : "text-muted-foreground"}>{c.label}</span>}
             </li>
           ))}
         </ul>

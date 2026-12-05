@@ -29,7 +29,6 @@ export function HeatTable({ data, metric, rowLabel, colLabel, onCell, whyFor }: 
   const max = Math.max(...vals, 1e-9);
   const rt = new Map(data.row_totals.map((t) => [t.key, t as Cell]));
   const ct = new Map(data.col_totals.map((t) => [t.key, t as Cell]));
-  const tot = main(data.total as Cell, metric);
 
   const bg = (v: number) => `color-mix(in oklab, var(--primary) ${Math.round(8 + 62 * Math.min(1, v / max))}%, var(--card))`;
 
@@ -83,7 +82,7 @@ export function HeatTable({ data, metric, rowLabel, colLabel, onCell, whyFor }: 
           <tr>
             <th className="sticky left-0 z-10 border-t bg-card p-3 text-left text-xs font-medium text-muted-foreground">Toplam</th>
             {data.cols.map((c) => <td key={c.key} className="border-t p-1.5"><Total t={ct.get(c.key)} metric={metric} /></td>)}
-            <td className="border-l border-t p-1.5"><div className="p-3 text-center"><span className="block text-lg font-semibold tabular-nums">{tot.big}</span><span className="block text-xs text-muted-foreground tabular-nums">{tot.small}</span></div></td>
+            <td data-testid="compare-grand-total" className="border-l border-t p-1.5"><Total t={data.total as Cell} metric={metric} /></td>
           </tr>
         </tbody>
       </table>

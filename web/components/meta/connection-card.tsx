@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CardSkeleton, ErrorState } from "@/components/states";
-import { metaConnectUrl, useMetaAccounts, useMetaMutations, useMetaStatus } from "@/lib/api";
+import { metaConnectUrl, useMetaAccounts, useMetaMutations, useMetaStatus, useSites } from "@/lib/api";
 import { META } from "@/lib/copy";
 import { dateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -28,14 +28,16 @@ export function MetaConnectionCard({ siteId, ret = "settings" }: { siteId: strin
   const sp = useSearchParams();
   const status = useMetaStatus(siteId);
   const s = status.data;
-  const isSample = s?.source === "sample";
+  const sites = useSites();
+  const isSample = siteId === "demo" || !!sites.data?.find((site) => site.id === siteId)?.is_sample || s?.source === "sample";
   const accounts = useMetaAccounts(siteId, !!s?.connected && !isSample && !s?.account);
   const m = useMetaMutations(siteId);
   const [confirm, setConfirm] = useState(false);
+  const [sampleNotice, setSampleNotice] = useState(false);
   const urlError = sp.get("meta_error");
   const justConnected = sp.get("meta") === "connected";
 
-  if (status.isLoading) return <CardSkeleton className="h-48" />;
+  if (status.isLoading || sites.isLoading) return <CardSkeleton className="h-48" />;
   if (status.isError) return <ErrorState error={status.error} onRetry={() => status.refetch()} />;
   const running = s!.sync_running || m.sync.isPending;
 
@@ -50,13 +52,15 @@ export function MetaConnectionCard({ siteId, ret = "settings" }: { siteId: strin
           <p className="mt-1 text-sm text-muted-foreground">{META.readOnly}</p>
         </div>
         {!s!.connected && (
-          <a href={metaConnectUrl(siteId, ret)} className={buttonVariants()}><Link2 />{META.connect}</a>
+          isSample ? <Button onClick={() => setSampleNotice(true)}><Link2 />{META.connect}</Button>
+            : <a href={metaConnectUrl(siteId, ret)} className={buttonVariants()}><Link2 />{META.connect}</a>
         )}
       </div>
 
       {urlError && <Notice tone="warn">{META.errors[urlError] ?? META.errors.exchange}</Notice>}
       {justConnected && s!.connected && !urlError && <Notice tone="ok">{META.connectedToast}</Notice>}
       {isSample && <Notice tone="info">{META.sampleBody}</Notice>}
+      {sampleNotice && <Notice tone="info">Bu örnek sitedir, gerçek hesabını kendi sitende bağla.</Notice>}
       {s!.token_warning && <Notice tone="warn">{s!.token_warning}</Notice>}
       {s!.last_error && <Notice tone="warn"><b className="font-medium">{META.lastError}:</b> {s!.last_error}</Notice>}
       {m.sync.isError && <Notice tone="warn">{META.syncError} {(m.sync.error as Error).message}</Notice>}
@@ -96,11 +100,11 @@ export function MetaConnectionCard({ siteId, ret = "settings" }: { siteId: strin
       {s!.connected && (
         <div className="flex flex-wrap gap-2">
           {s!.account && (
-            <Button variant="outline" size="sm" disabled={running} onClick={() => m.sync.mutate()}>
+            <Button variant="outline" size="sm" disabled={running} onClick={() => (isSample ? setSampleNotice(true) : m.sync.mutate())}>
               {running ? <Loader2 className="animate-spin" /> : <RefreshCw />}{running ? META.syncing : META.syncNow}
             </Button>
           )}
-          {!isSample && <Button variant="ghost" size="sm" onClick={() => setConfirm(true)}><Unplug />{META.disconnect}</Button>}
+          <Button variant="ghost" size="sm" onClick={() => isSample ? setSampleNotice(true) : setConfirm(true)}><Unplug />{META.disconnect}</Button>
         </div>
       )}
 

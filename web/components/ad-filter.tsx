@@ -2,13 +2,13 @@
 import Link from "next/link";
 import { DataTable, type Column } from "@/components/data-table";
 import type { CampaignDimension, CampaignRow } from "@/lib/types";
-import { int } from "@/lib/format";
+import { int, sourceLabel } from "@/lib/format";
 import { LOW_ROW, RateCell } from "@/components/rate-cell";
 import { Megaphone } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { useCampaigns } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { T } from "@/lib/copy";
+import { T, missingDimensionLabel } from "@/lib/copy";
 
 const ALL = "__all";
 /** Ad filter chip/select bound to ?ad_id. Place at the top of analysis pages. */
@@ -40,7 +40,7 @@ export function CampaignTable({ dimension, rows }: { dimension: CampaignDimensio
     { key: "group", header: dimensionLabels[dimension], sortValue: (r) => r.key, cell: (r) =>
       <Link className="font-medium hover:text-primary hover:underline" href={f.href("/sessions",
         r.key === null ? { [dimension]: null, missing: dimension } : { [dimension]: r.key })}>
-        {r.key ?? "Belirtilmemiş"}
+        {dimension === "source" ? sourceLabel(r.key) : r.key ?? missingDimensionLabel(dimension)}
       </Link> },
     { key: "visitors", header: "Ziyaretçi", numeric: true, sortValue: (r) => r.visitors, cell: (r) => int(r.visitors) },
     { key: "sessions", header: "Oturum", numeric: true, sortValue: (r) => r.sessions, cell: (r) => int(r.sessions) },

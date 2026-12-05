@@ -1,9 +1,9 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { ArrowUp, Eye, EyeOff, HelpCircle, Maximize2, Plus, Sparkles, Square } from "lucide-react";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { ArrowUp, Eye, EyeOff, HelpCircle, Maximize2, Plus, Sparkles, Square, X } from "lucide-react";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Conversation } from "./conversation";
 import { useAgentChat, type AgentContext } from "@/lib/agent-chat";
 import { contextLabel, screenContext } from "@/lib/screen-context";
@@ -11,6 +11,15 @@ import { useAgentStatus, useGoals, useMetaCampaigns } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { AGENT, T } from "@/lib/copy";
 import { cn } from "@/lib/utils";
+
+const desktopQuery = "(min-width: 1024px)";
+const subscribeDesktop = (notify: () => void) => {
+  const media = window.matchMedia(desktopQuery);
+  media.addEventListener("change", notify);
+  return () => media.removeEventListener("change", notify);
+};
+const getDesktop = () => window.matchMedia(desktopQuery).matches;
+const getServerDesktop = () => false;
 
 type View = NonNullable<AgentContext["view"]>;
 
@@ -36,6 +45,15 @@ export function AgentSheetProvider({ children }: { children: React.ReactNode }) 
   const enabled = status.data?.mode === "llm";
   const chat = useAgentChat();
   const [open, setOpen] = useState(false);
+  const desktop = useSyncExternalStore(subscribeDesktop, getDesktop, getServerDesktop);
+  const opener = useRef<HTMLElement | null>(null);
+  const close = useCallback(() => { setOpen(false); opener.current?.focus(); }, []);
+  useEffect(() => {
+    if (!open || !desktop) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") close(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, desktop, close]);
   const [view, setView] = useState<View>({});
   const [withContext, setWithContext] = useState(true);
   const [input, setInput] = useState("");
@@ -63,6 +81,7 @@ export function AgentSheetProvider({ children }: { children: React.ReactNode }) 
     reset();
     setView(nextView);
     setWithContext(true);
+    opener.current = document.activeElement as HTMLElement | null;
     setOpen(true);
     sendWith(question, screenContext(pathname, sp, nextView));
   }, [enabled, reset, sendWith, pathname, sp]);
@@ -71,11 +90,12 @@ export function AgentSheetProvider({ children }: { children: React.ReactNode }) 
     if (!enabled) return;
     reset();
     setView({});
+    opener.current = document.activeElement as HTMLElement | null;
     setOpen(true);
     chatInvestigate(f.site, adId, `${name} incele`, f.from, f.to);
   }, [enabled, reset, chatInvestigate, f.site, f.from, f.to]);
 
-  const api = useMemo<SheetApi>(() => ({ enabled, ask, investigate, open: () => enabled && setOpen(true) }), [enabled, ask, investigate]);
+  const api = useMemo<SheetApi>(() => ({ enabled, ask, investigate, open: () => { if (enabled) { opener.current = document.activeElement as HTMLElement | null; setOpen(true); } } }), [enabled, ask, investigate]);
 
   const submit = () => {
     const t = input.trim();
@@ -84,25 +104,20 @@ export function AgentSheetProvider({ children }: { children: React.ReactNode }) 
     sendWith(t, withContext ? ctx : null);
   };
 
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [chat.msgs]);
+  useEffect(() => { const box = endRef.current?.parentElement; if (box) box.scrollTo({ top: box.scrollHeight }); }, [chat.msgs]);
   const currency = meta.data?.currency ?? null;
   const thread = chat.threadId;
 
-  return (
-    <Ctx.Provider value={api}>
-      {children}
-      {enabled && (
-        <Sheet open={open} onOpenChange={setOpen}>
-          <SheetContent side="right" data-testid="agent-sheet" className="w-full gap-0 sm:max-w-md">
-            <SheetHeader className="border-b pr-12">
-              <SheetTitle className="flex items-center gap-2"><Sparkles className="size-4 text-primary" />{AGENT.sheetTitle}</SheetTitle>
-              <SheetDescription>{AGENT.sheetDescription}</SheetDescription>
+  const panel = (<>
+            <header className="relative border-b p-4 pr-12">
+              <h2 id="agent-panel-title" className="flex items-center gap-2"><Sparkles className="size-4 text-primary" />{AGENT.sheetTitle}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{AGENT.sheetDescription}</p>
               <div className="mt-1.5 flex gap-3 text-xs">
                 <button type="button" onClick={() => { reset(); setView({}); }} className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"><Plus className="size-3.5" />{AGENT.newChat}</button>
                 <Link href={f.href("/agent", thread ? { thread: String(thread) } : undefined)} onClick={() => setOpen(false)} className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"><Maximize2 className="size-3.5" />{AGENT.fullScreen}</Link>
               </div>
-            </SheetHeader>
-            <div className="flex-1 space-y-4 overflow-y-auto p-4">
+            <button type="button" aria-label="Ajanı kapat" onClick={close} className="absolute right-3 top-3 rounded-md p-1.5 hover:bg-muted"><X className="size-4" /></button></header>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
               {chat.msgs.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{AGENT.sheetEmpty}</p>}
               <Conversation msgs={chat.msgs} currency={currency} compact />
               <div ref={endRef} />
@@ -124,9 +139,18 @@ export function AgentSheetProvider({ children }: { children: React.ReactNode }) 
                 <span className="truncate">{withContext ? AGENT.sees(label) : AGENT.noContext}</span>
               </button>
             </div>
-          </SheetContent>
+  </>);
+  return (
+    <Ctx.Provider value={api}>
+      <div className={enabled && open && desktop ? "lg:pr-[28rem]" : undefined}>{children}</div>
+      {enabled && (desktop ? open && (
+        <aside aria-labelledby="agent-panel-title" data-testid="agent-sheet" data-mode="docked"
+          className="fixed inset-y-0 right-0 z-40 flex w-[28rem] flex-col border-l bg-popover text-popover-foreground shadow-lg">{panel}</aside>
+      ) : (
+        <Sheet open={open} onOpenChange={setOpen}>
+          <SheetContent side="right" showCloseButton={false} aria-labelledby="agent-panel-title" data-testid="agent-sheet" data-mode="modal" className="w-full gap-0 sm:max-w-md">{panel}</SheetContent>
         </Sheet>
-      )}
+      ))}
     </Ctx.Provider>
   );
 }

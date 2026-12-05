@@ -41,7 +41,7 @@ export function SummaryCard() {
         ? <p data-testid="summary-empty" className="text-sm text-muted-foreground">{d.empty}</p>
         : <ul className="space-y-2">{d.sentences.map((s) => <Sentence key={s.kind} s={s} href={s.link ? link(s.link) : null} />)}</ul>}
       {actions.length > 0 && (
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
           {actions.map((a) => {
             const body = (
               <>
@@ -53,7 +53,7 @@ export function SummaryCard() {
                 <ArrowRight className="size-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-primary" />
               </>
             );
-            const cls = "group flex items-center gap-3 rounded-lg border bg-background p-3 text-left transition hover:border-primary/40 hover:shadow-sm";
+            const cls = "group flex min-w-0 items-center gap-3 rounded-lg border bg-background p-3 text-left transition hover:border-primary/40 hover:shadow-sm";
             return a.kind === "investigate" && a.ad_id
               ? <button key={a.kind} type="button" data-testid={`summary-action-${a.kind}`} className={cls} onClick={() => sheet.investigate(a.ad_id!, a.detail.match(/'(.+)'/)?.[1] ?? a.ad_id!)}>{body}</button>
               : a.link ? <Link key={a.kind} href={link(a.link)} data-testid={`summary-action-${a.kind}`} className={cls}>{body}</Link> : null;
