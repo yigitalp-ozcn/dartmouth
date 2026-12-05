@@ -4,12 +4,13 @@ contracts/api.md, "Site boundary").
   python -m app.maintenance.cleanup            dry run: print what would change, change nothing
   python -m app.maintenance.cleanup --apply    apply it (one transaction; recording files removed after commit)
 
-Steps:
-  1. is_bot  for sessions whose stored browser is a tool or crawler (the user agent itself is not stored)
-  2. is_test for sessions whose id or visitor id marks a diagnostic / e2e run
-  3. delete sessions whose landing URL host is not allowed for their site (seeded sessions are kept)
-  4. has_full_snapshot from the stored recording chunks (rrweb event type 2)
-  5. first_event_at = NULL for sites left without a countable session
+Steps (seeded sessions are never touched):
+  1. delete sessions whose stored browser is a tool or crawler (the user agent itself is not stored), and sessions
+     whose id or visitor id marks a diagnostic / e2e run; their recording folders go too
+  2. a session whose landing host is not allowed for its site moves, with its events, recording and visitor, to the
+     one other site that allows that host (e.g. a /store visit -> demo); with no such site it is deleted
+  3. has_full_snapshot from the stored recording chunks (rrweb event type 2)
+  4. first_event_at = NULL for sites left without a countable session
 """
 import gzip
 import json
@@ -51,27 +52,46 @@ def _playable(session_id: str) -> bool:
     return False
 
 
+def _target(sites: dict, row: dict, host: str | None) -> str | None:
+    """The one other site that allows this host, or None (no site, or ambiguous)."""
+    hits = [sid for sid, s in sites.items() if sid != row["site_id"] and host_allowed(s, host)]
+    return hits[0] if len(hits) == 1 else None
+
+
 def plan() -> dict:
     sites = {r["id"]: r for r in fetchall("SELECT id, name, domain, extra_domains FROM sites")}
-    rows = fetchall("SELECT id, site_id, visitor_id, browser, landing_url, is_bot, is_test, is_synthetic, "
-                    "has_recording, has_full_snapshot FROM sessions")
-    bots, tests, foreign, snap_on, snap_off = [], [], [], [], []
+    rows = fetchall("SELECT id, site_id, visitor_id, browser, landing_url, is_synthetic, has_recording, "
+                    "has_full_snapshot, started_at, ended_at FROM sessions")
+    delete, move, snap_on, snap_off = [], [], [], []
     for r in rows:
-        site = sites.get(r["site_id"])
-        if not r["is_synthetic"] and site and r["landing_url"] and not host_allowed(site, norm_host(r["landing_url"])):
-            foreign.append(r)
+        if r["is_synthetic"]:
             continue
-        if not r["is_bot"] and _is_tool(r["browser"]):
-            bots.append(r)
-        if not r["is_test"] and (TEST_ID.search(r["id"]) or TEST_ID.search(r["visitor_id"] or "")):
-            tests.append(r)
+        site = sites.get(r["site_id"])
+        host = norm_host(r["landing_url"])
+        if _is_tool(r["browser"]):
+            delete.append({**r, "reason": f"tool browser {r['browser']!r}"})
+            continue
+        if TEST_ID.search(r["id"]) or TEST_ID.search(r["visitor_id"] or ""):
+            delete.append({**r, "reason": "diagnostic / e2e id"})
+            continue
+        if site and r["landing_url"] and not host_allowed(site, host):
+            target = _target(sites, r, host)
+            if target:
+                move.append({**r, "target": target})
+            else:
+                delete.append({**r, "reason": f"host {host!r} not allowed by any site"})
+                continue
         if r["has_recording"]:
             ok = _playable(r["id"])
             if ok and not r["has_full_snapshot"]:
                 snap_on.append(r)
             elif not ok and r["has_full_snapshot"]:
                 snap_off.append(r)
-    return {"sites": sites, "bots": bots, "tests": tests, "foreign": foreign, "snap_on": snap_on, "snap_off": snap_off}
+    return {"sites": sites, "delete": delete, "move": move, "snap_on": snap_on, "snap_off": snap_off}
+
+
+def _dur(r) -> int:
+    return int((r["ended_at"] - r["started_at"]).total_seconds()) if r.get("ended_at") and r.get("started_at") else 0
 
 
 def _ids(rs):
@@ -82,24 +102,25 @@ def apply(p: dict) -> list[str]:
     """Apply a plan; returns the site ids whose first_event_at was reset."""
     reset: list[str] = []
     with conn() as c, c.transaction():
-        if p["bots"]:
-            c.execute("UPDATE sessions SET is_bot=true WHERE id = ANY(%s)", (_ids(p["bots"]),))
-        if p["tests"]:
-            c.execute("UPDATE sessions SET is_test=true WHERE id = ANY(%s)", (_ids(p["tests"]),))
+        for r in p["move"]:  # session, its events and (if it has no other session left behind) its visitor
+            c.execute("UPDATE sessions SET site_id=%(t)s WHERE id=%(i)s", {"t": r["target"], "i": r["id"]})
+            c.execute("UPDATE events SET site_id=%(t)s WHERE session_id=%(i)s", {"t": r["target"], "i": r["id"]})
+            c.execute("UPDATE visitors v SET site_id=%(t)s WHERE v.id=%(v)s AND NOT EXISTS "
+                      "(SELECT 1 FROM sessions s WHERE s.visitor_id=v.id AND s.site_id<>%(t)s)",
+                      {"t": r["target"], "v": r["visitor_id"]})
         if p["snap_on"]:
             c.execute("UPDATE sessions SET has_full_snapshot=true WHERE id = ANY(%s)", (_ids(p["snap_on"]),))
         if p["snap_off"]:
             c.execute("UPDATE sessions SET has_full_snapshot=false WHERE id = ANY(%s)", (_ids(p["snap_off"]),))
-        if p["foreign"]:
-            gone = _ids(p["foreign"])
-            vids = list({r["visitor_id"] for r in p["foreign"]})
-            c.execute("DELETE FROM sessions WHERE id = ANY(%s)", (gone,))  # events, chunks cascade
+        if p["delete"]:
+            vids = list({r["visitor_id"] for r in p["delete"]})
+            c.execute("DELETE FROM sessions WHERE id = ANY(%s)", (_ids(p["delete"]),))  # events, chunks cascade
             c.execute("DELETE FROM visitors v WHERE v.id = ANY(%s) AND NOT EXISTS "
                       "(SELECT 1 FROM sessions s WHERE s.visitor_id=v.id)", (vids,))
         reset = [r["id"] for r in c.execute(
             f"UPDATE sites t SET first_event_at=NULL WHERE first_event_at IS NOT NULL AND NOT EXISTS "
             f"(SELECT 1 FROM sessions s WHERE s.site_id=t.id AND {countable('s')}) RETURNING id").fetchall()]
-    for sid in _ids(p["foreign"]):
+    for sid in _ids(p["delete"]):
         shutil.rmtree(DATA_DIR / "recordings" / sid, ignore_errors=True)
     return reset
 
@@ -112,19 +133,17 @@ def report(p: dict) -> str:
             out.append(f"  … {len(rs) - 20} more")
         return out
 
+    def meta(r):
+        when = r["started_at"].strftime("%Y-%m-%d %H:%M UTC") if r.get("started_at") else "?"
+        return f"{when}, {_dur(r)}s, recording={'yes' if r['has_recording'] else 'no'}"
+
     lines = []
-    lines += line("1. is_bot (tool browser)", p["bots"], lambda r: f"browser={r['browser']!r}")
-    lines += line("2. is_test (diag/e2e id)", p["tests"], lambda r: f"visitor={r['visitor_id']!r}")
-    lines += line("3. delete (host not allowed)", p["foreign"],
-                  lambda r: f"host={norm_host(r['landing_url'])!r} allowed={sorted(_allowed(p, r))}")
-    lines += line("4a. has_full_snapshot -> true", p["snap_on"], lambda r: "")
-    lines += line("4b. has_full_snapshot -> false (recording not playable)", p["snap_off"], lambda r: "")
+    lines += line("1. delete", p["delete"], lambda r: f"({r['reason']}; {meta(r)})")
+    lines += line("2. move to the site that allows the host", p["move"],
+                  lambda r: f"-> {r['target']} (host={norm_host(r['landing_url'])!r}; {meta(r)})")
+    lines += line("3a. has_full_snapshot -> true", p["snap_on"], lambda r: "")
+    lines += line("3b. has_full_snapshot -> false (recording not playable)", p["snap_off"], lambda r: "")
     return "\n".join(lines)
-
-
-def _allowed(p, r):
-    s = p["sites"][r["site_id"]]
-    return {norm_host(d) for d in [s["domain"], *(s["extra_domains"] or [])]}
 
 
 def main(argv: list[str]) -> None:

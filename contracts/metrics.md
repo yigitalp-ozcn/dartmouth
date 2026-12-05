@@ -70,7 +70,7 @@ Meta data is read-only and comes from the selected ad account of the site.
 
 A zero denominator returns null, never zero or infinity. Campaign and ad set rows sum their ads' spend and sessions; their rates are computed from those sums, not averaged.
 
-**Dates.** Meta reports days in the ad account's timezone (`timezone_name`); session days are UTC. A selected day therefore means the account-local day for spend and the UTC day for sessions. The panel shows this as a note next to the cost columns.
+**Dates.** Meta reports days in the ad account's timezone (`timezone_name`); session days use the site's timezone (`sites.timezone`). A selected day therefore means the account-local day for spend and the site-local day for sessions. The panel shows this as a note next to the cost columns.
 
 **Matching.**
 - A session whose `ad_id` equals a synced `meta_ads.id` of the same site is matched to that ad. Missing `adset_id` and `campaign_id` on the session are taken from the ad.

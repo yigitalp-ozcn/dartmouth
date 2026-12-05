@@ -117,12 +117,17 @@ def test_heatmap_pages_carry_device_clicks():
 def test_cleanup_plan_and_apply():
     t = datetime(DAY.year, DAY.month, DAY.day, 12, tzinfo=UTC)
     d = DATA_DIR / "recordings"
+    ids = ("dq-curl", "dq-diag-e2e-1", "dq-move", "dq-gone", "dq-chunk")
     with conn() as c:
+        c.execute("DELETE FROM sites WHERE id='dqother'")
+        c.execute("INSERT INTO sites (id,name,domain) VALUES ('dqother','Other','other.example')")
         _sess(c, "dq-curl", t, browser="curl")
         _sess(c, "dq-diag-e2e-1", t)
-        _sess(c, "dq-foreign", t, landing="https://lina.example/store/", rec=True, full=True)
+        _sess(c, "dq-move", t, landing="https://shop.other.example/store/", rec=True, full=True)
+        c.execute("INSERT INTO visitors (id,site_id,first_seen) VALUES ('vdq-move',%s,%s)", (SITE, t))
+        _sess(c, "dq-gone", t, landing="https://nowhere.example/", rec=True, full=True)
         _sess(c, "dq-chunk", t, rec=True, full=True)
-    (d / "dq-foreign").mkdir(parents=True, exist_ok=True)
+    (d / "dq-gone").mkdir(parents=True, exist_ok=True)
     chunk = d / "dq-chunk" / "00000.json.gz"
     chunk.parent.mkdir(parents=True, exist_ok=True)
     with gzip.open(chunk, "wt", encoding="utf-8") as fh:
@@ -133,18 +138,22 @@ def test_cleanup_plan_and_apply():
     try:
         p = cleanup.plan()
         mine = {k: {r["id"] for r in v if r["site_id"] == SITE} for k, v in p.items() if k != "sites"}
-        assert mine["bots"] == {"dq-curl"}
-        assert mine["tests"] == {"dq-diag-e2e-1"}
-        assert mine["foreign"] == {"dq-foreign"}
+        assert {"dq-curl", "dq-bot", "dq-diag-e2e-1", "dq-gone"} <= mine["delete"]
+        assert "dq-move" not in mine["delete"] and mine["move"] == {"dq-move"}
+        assert next(r for r in p["move"] if r["id"] == "dq-move")["target"] == "dqother"
         assert "dq-chunk" in mine["snap_off"] and "dq-ok2" not in mine["snap_off"]
+        assert "dq-move" in cleanup.report(p)
         cleanup.apply({k: ([r for r in v if r["site_id"] == SITE] if k != "sites" else v) for k, v in p.items()})
-        s = {r: fetchone("SELECT is_bot, is_test, has_full_snapshot FROM sessions WHERE id=%s", (r,))
-             for r in ("dq-curl", "dq-diag-e2e-1", "dq-foreign", "dq-chunk")}
-        assert s["dq-curl"]["is_bot"] and s["dq-diag-e2e-1"]["is_test"] and s["dq-foreign"] is None
-        assert not s["dq-chunk"]["has_full_snapshot"]
-        assert not (d / "dq-foreign").exists()
+        gone = {r: fetchone("SELECT 1 FROM sessions WHERE id=%s", (r,)) for r in ("dq-curl", "dq-diag-e2e-1", "dq-gone")}
+        assert all(v is None for v in gone.values())
+        assert not (d / "dq-gone").exists()
+        assert fetchone("SELECT site_id FROM sessions WHERE id='dq-move'")["site_id"] == "dqother"
+        assert fetchone("SELECT count(*) AS n FROM events WHERE session_id='dq-move' AND site_id='dqother'")["n"] == 1
+        assert fetchone("SELECT site_id FROM visitors WHERE id='vdq-move'")["site_id"] == "dqother"
+        assert not fetchone("SELECT has_full_snapshot FROM sessions WHERE id='dq-chunk'")["has_full_snapshot"]
     finally:
         with conn() as c:
-            c.execute("DELETE FROM sessions WHERE id IN ('dq-curl','dq-diag-e2e-1','dq-foreign','dq-chunk')")
+            c.execute("DELETE FROM sessions WHERE id = ANY(%s)", (list(ids),))
+            c.execute("DELETE FROM sites WHERE id='dqother'")
         shutil.rmtree(d / "dq-chunk", ignore_errors=True)
-        shutil.rmtree(d / "dq-foreign", ignore_errors=True)
+        shutil.rmtree(d / "dq-gone", ignore_errors=True)

@@ -130,7 +130,7 @@ export default function SessionsPage() {
         )}
         <span className="ml-auto text-sm text-muted-foreground tabular-nums">
           {d ? `${int(d.total)} oturum` : ""}
-          {d && d.recording_rate !== null && <span title={T.recordingRateHint}> · {T.recordingRate} {pct(d.recording_rate)}</span>}
+          {d && !recMissing && d.recording_rate !== null && <span title={T.recordingRateHint}> · {T.recordingRate} {pct(d.recording_rate)}</span>}
         </span>
       </div>
 
