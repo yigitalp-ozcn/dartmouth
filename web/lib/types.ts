@@ -12,7 +12,18 @@ export interface Site {
   first_event_at: string | null;
   rejected_count: number;
   rejected_last_at: string | null;
+  consent_mode: ConsentMode;
+  consent_mode_changed_at: string | null;
+  retention_days: number;
+  recording_retention_days: number;
 }
+
+/** contracts/metrics.md, "Consent mode" / "Retention" / "Visitor data request" */
+export type ConsentMode = "persistent" | "ask_first" | "daily";
+export interface PrivacyInfo { consent_mode: ConsentMode; consent_mode_changed_at: string | null }
+export interface RetentionPreview { sessions: number; events: number; recordings: number; visitors: number }
+export interface DeletedCounts { sessions: number; events: number; recordings: number }
+export interface PrivacyLogRow extends DeletedCounts { at: string; action: "visitor_delete" | "retention" }
 
 export interface SetupChecklistItem {
   key: "snippet" | "goal" | "meta" | "url_params";
@@ -59,6 +70,7 @@ export interface CampaignRow {
 
 export interface Overview {
   period: { from: string; to: string; days: number; partial_today: boolean; as_of: string };
+  privacy: PrivacyInfo;
   goal: { id: number; name: string } | null;
   goals: GoalCard[];
   cards: {
@@ -108,7 +120,7 @@ export interface SessionRow {
   has_rage_click: boolean;
   has_error: boolean;
   has_recording: boolean;
-  recording: "ok" | "missing";
+  recording: "ok" | "missing" | "expired";
 }
 export interface SessionsResponse {
   total: number;
@@ -378,6 +390,8 @@ export interface FindingEvidence {
   session_id: string;
   t_ms: number;
   note: string;
+  /** the session no longer exists (retention or a visitor deletion) */
+  deleted?: boolean;
 }
 export interface Finding {
   id: number;

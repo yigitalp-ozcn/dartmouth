@@ -1,5 +1,6 @@
 "use client";
 import { CampaignTable } from "@/components/ad-filter";
+import { consentMark, visitorsLabel } from "@/lib/consent";
 import { PageFrame } from "@/components/page-frame";
 import { LiveIndicator } from "@/components/overview/live-indicator";
 import { KpiCard } from "@/components/kpi-card";
@@ -23,6 +24,7 @@ export default function OverviewPage() {
   // total sessions always (traffic is visible even with zero goals), goal sessions on top; the previous period
   // comes aligned in the same response (metrics.md, "Today and the previous period")
   const chart = overview ? toChart(overview.series, !!overview.goal) : [];
+  const consentDay = overview ? consentMark(overview.privacy?.consent_mode_changed_at, overview.timezone, overview.series.map((p) => p.date)) : null;
   const c = overview?.cards;
   const empty = PAGES["/"].empty;
 
@@ -37,7 +39,7 @@ export default function OverviewPage() {
           <SummaryCard />
           {c && (
             <section aria-label={T.trafficCards} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard label={T.visitors} value={int(c.visitors.value)} delta={c.visitors.delta_pct} prev={int(c.visitors.prev)}
+              <KpiCard label={visitorsLabel(overview.privacy?.consent_mode, T.visitors)} value={int(c.visitors.value)} delta={c.visitors.delta_pct} prev={int(c.visitors.prev)}
                 action={<WhyButton question={WHY.count("Ziyaretçi sayısı", c.visitors.delta_pct)} view={{ card: "visitors" }} />} />
               <KpiCard label={T.sessions} value={int(c.sessions.value)} delta={c.sessions.delta_pct} prev={int(c.sessions.prev)}
                 action={<WhyButton question={WHY.count("Oturum sayısı", c.sessions.delta_pct)} view={{ card: "sessions" }} />} />
@@ -60,7 +62,7 @@ export default function OverviewPage() {
           <LostMoneyCard />
           <section className="rounded-xl border bg-card p-4 shadow-sm">
             <h2 className="mb-3 text-sm font-semibold">{T.chartTitle2}</h2>
-            <OverviewChart data={chart} goalLabel={overview.goal?.name ?? null} asOf={overview.period.as_of} timezone={overview.timezone} />
+            <OverviewChart data={chart} goalLabel={overview.goal?.name ?? null} asOf={overview.period.as_of} timezone={overview.timezone} consentDay={consentDay} />
           </section>
           <section className="space-y-3">
             <h2 className="text-base font-semibold">Kaynaklar</h2>

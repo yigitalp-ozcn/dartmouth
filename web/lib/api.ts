@@ -6,7 +6,7 @@ import type {
   Summary, Attribution, ReportQuery, ReportResult, Live, Journeys, JourneyLevel, Paths, PathStartKind,
   CampaignDimension, CampaignRow, Compare, CompareMetric, EventCatalogItem, Funnel, Goal, GoalInput,
   HeatmapClicks, HeatmapPage, HeatmapScroll, Overview, QueryResult, QuerySpec, Recording, SavedReport,
-  SessionDetail, SessionsResponse, SetupInfo, Site,
+  SessionDetail, SessionsResponse, SetupInfo, Site, ConsentMode, RetentionPreview, DeletedCounts, PrivacyLogRow,
   AgentStatus, AgentSuggestions, AgentThread, Finding,
   AuthStatus, LinkCheck, MetaActionType, MetaAdAccount, MetaCampaigns, MetaMeasurement, MetaStatus,
 } from "./types";
@@ -59,8 +59,32 @@ export async function markSetup(site: string, key: "url_params" | "meta_skipped"
 export function useUpdateSite() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...b }: { id: string; extra_domains?: string[]; timezone?: string }) =>
-      request<Site>(`/api/sites/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
+    mutationFn: ({ id, ...b }: {
+      id: string; extra_domains?: string[]; timezone?: string; consent_mode?: ConsentMode;
+      retention_days?: number; recording_retention_days?: number; confirm_delete?: boolean;
+    }) => request<Site & { deleted?: DeletedCounts & { visitors: number } }>(`/api/sites/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+// ---- Privacy (api.md, "Privacy")
+export function useRetentionPreview(site: string, retention_days: number, recording_retention_days: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ["retention-preview", site, retention_days, recording_retention_days],
+    queryFn: () => request<RetentionPreview>("/api/privacy/retention/preview",
+      { params: { site, retention_days: String(retention_days), recording_retention_days: String(recording_retention_days) } }),
+    enabled: !!site && enabled,
+  });
+}
+export function usePrivacyLog(site: string) {
+  return useQuery({ queryKey: ["privacy-log", site], queryFn: () => request<PrivacyLogRow[]>("/api/privacy/log", { params: { site } }), enabled: !!site });
+}
+export const exportVisitor = (site: string, id: string) =>
+  request<unknown>(`/api/privacy/visitor/${encodeURIComponent(id)}`, { params: { site } });
+export function useDeleteVisitor() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ site, id }: { site: string; id: string }) =>
+      request<DeletedCounts>(`/api/privacy/visitor/${encodeURIComponent(id)}`, { method: "DELETE", params: { site } }),
     onSuccess: () => qc.invalidateQueries(),
   });
 }

@@ -1,5 +1,6 @@
 "use client";
-import { Area, ComposedChart, CartesianGrid, Line, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from "recharts";
+import { Area, ComposedChart, CartesianGrid, Line, ReferenceLine, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from "recharts";
+import { CONSENT_CHANGE_NOTE, markLabelPosition } from "@/lib/consent";
 import { dateShort, int, timeInZone } from "@/lib/format";
 import { T } from "@/lib/copy";
 import type { SeriesPoint } from "@/lib/types";
@@ -29,7 +30,7 @@ export function toChart(series: SeriesPoint[], withGoal: boolean): ChartPoint[] 
   });
 }
 
-export function OverviewChart({ data, goalLabel, asOf, timezone }: { data: ChartPoint[]; goalLabel: string | null; asOf: string; timezone: string }) {
+export function OverviewChart({ data, goalLabel, asOf, timezone, consentDay = null }: { data: ChartPoint[]; goalLabel: string | null; asOf: string; timezone: string; consentDay?: string | null }) {
   return (
     <div data-testid="overview-chart">
       <div className="mb-2 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
@@ -70,10 +71,21 @@ export function OverviewChart({ data, goalLabel, asOf, timezone }: { data: Chart
             <Area dataKey="value" type="monotone" stroke="var(--primary)" strokeWidth={2} fill="url(#pc-fill)" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
             <Line dataKey="valueTail" type="monotone" stroke="var(--primary)" strokeWidth={2} strokeDasharray="2 4" dot={{ r: 3, fill: "var(--card)", strokeWidth: 2 }} activeDot={{ r: 4 }} isAnimationActive={false} />
             {goalLabel && <Line dataKey="goal" type="monotone" stroke={GOAL_COLOR} strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />}
+            {consentDay && <ReferenceLine x={consentDay} stroke="#a855f7" strokeWidth={1.5} strokeDasharray="3 3" ifOverflow="extendDomain"
+              label={{ value: "Onay modu", position: markLabelPosition(consentDay, data.map((p) => p.date)), fontSize: 11, fill: "#a855f7" }} />}
             {goalLabel && <Line dataKey="goalTail" type="monotone" stroke={GOAL_COLOR} strokeWidth={2.5} strokeDasharray="2 4" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
+      {consentDay && <ConsentChangeNote day={consentDay} />}
     </div>
+  );
+}
+
+export function ConsentChangeNote({ day }: { day: string }) {
+  return (
+    <p data-testid="consent-change-note" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+      <span className="h-3 w-0 border-l-2 border-dashed" style={{ borderColor: "#a855f7" }} />{dateShort(day)}: {CONSENT_CHANGE_NOTE}
+    </p>
   );
 }

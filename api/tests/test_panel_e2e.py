@@ -1044,3 +1044,128 @@ def test_phase4_live_journeys_paths():
         shop_browser.close()
         browser.close()
     assert not [e for e in errors if "/collect" not in e], errors
+
+
+def test_phase5_privacy():
+    """Faz 5: Ayarlar > Gizlilik (mode table, retention, visitor data, protections and storage keys); the retention
+    preview when shortening, on a temporary test site holding old sessions (the demo covers only 28 days, less than the
+    shortest period; the site is removed afterwards; nothing is saved); a visitor made by a real store visit is downloaded and
+    deleted through the dialog; switching to `daily` relabels the visitor card, marks the change day on the chart and
+    warns on Yolculuk. The mode is restored afterwards."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample screens")
+    from datetime import datetime, timedelta, timezone
+    from app.db import conn, fetchone
+    api = os.getenv("E2E_API_URL", "http://127.0.0.1:8411")
+    OUT.mkdir(parents=True, exist_ok=True)
+    RET = "e2eret"          # temporary test site (removed in finally); never the demo site
+    now = datetime.now(timezone.utc)
+    with conn() as c, c.transaction():
+        c.execute("DELETE FROM sites WHERE id=%s", (RET,))
+        c.execute("INSERT INTO sites (id,name,domain,timezone) VALUES (%s,'E2E saklama','e2e-ret.example','Europe/Istanbul')", (RET,))
+        for i in range(60):
+            age = 100 + i if i < 40 else (40 + i if i < 50 else i - 50)    # 40 older than 90 days, 10 at 90-99, 10 recent
+            t0 = now - timedelta(days=age)
+            sid, vid = f"e2eret-s{i}", f"e2eret-v{i}"
+            c.execute("INSERT INTO visitors (id,site_id,first_seen) VALUES (%s,%s,%s)", (vid, RET, t0))
+            c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,source,device,page_count,event_count,"
+                      "has_recording,has_full_snapshot) VALUES (%s,%s,%s,%s,%s,'direct','mobile',1,2,true,true)",
+                      (sid, RET, vid, t0, t0 + timedelta(minutes=1)))
+            for k in range(2):
+                c.execute("INSERT INTO events (site_id,session_id,visitor_id,ts,type,path) VALUES (%s,%s,%s,%s,%s,'/')",
+                          (RET, sid, vid, t0 + timedelta(seconds=k), "page_view" if k == 0 else "click"))
+            c.execute("INSERT INTO recording_chunks (session_id,seq,first_ts,path) VALUES (%s,0,%s,'none')", (sid, t0))
+    with sync_playwright() as p:
+        browser, page, errors = _phase2_page(p)
+        try:
+            open_panel(page, "/settings?site=demo")
+            page.get_by_role("tab", name="Gizlilik").click()
+            expect(page.get_by_test_id("consent-card")).to_be_visible()
+            expect(page.get_by_role("table", name="Modların veriye etkisi")).to_contain_text("Günlük tekil ziyaretçi")
+            keys = page.get_by_role("table", name="Tarayıcıda saklanan anahtarlar")
+            for k in ("pc_v", "pc_vd", "pc_consent", "pc_sid", "pc_test"):
+                expect(keys).to_contain_text(k)
+            expect(page.get_by_test_id("rules-card")).to_contain_text("fbclid")
+            page.screenshot(path=str(OUT / "phase5-privacy.png"), full_page=True)
+
+            # ---- retention preview (shorter period) on the test site; Kaydet only with the box ticked; not saved
+            open_panel(page, f"/settings?site={RET}")
+            page.get_by_role("tab", name="Gizlilik").click()
+            page.get_by_label("Oturum saklama süresi").select_option("90")
+            page.get_by_label("Kayıt saklama süresi").select_option("30")
+            prev = page.get_by_test_id("retention-preview")
+            expect(prev).to_contain_text("Bu değişiklik", timeout=10000)
+            expect(prev).to_contain_text("geri alınamaz")
+            want = page.request.get(f"{URL}/api/privacy/retention/preview?site={RET}&retention_days=90&recording_retention_days=30").json()
+            assert want == {"sessions": 40, "events": 80, "recordings": 50, "visitors": 40}
+            expect(prev).to_contain_text("40 oturumu, 80 olayı ve 50 kaydı silecek")
+            save = page.get_by_test_id("retention-card").get_by_role("button", name="Kaydet")
+            expect(save).to_be_disabled()
+            prev.get_by_label("Anladım, bu veriler silinsin").check()
+            expect(save).to_be_enabled()
+            page.get_by_test_id("retention-card").screenshot(path=str(OUT / "phase5-retention-preview.png"))
+            page.get_by_label("Oturum saklama süresi").select_option("365")
+            page.get_by_label("Kayıt saklama süresi").select_option("90")
+            expect(prev).to_have_count(0)
+            assert fetchone("SELECT count(*) AS n FROM sessions WHERE site_id=%s", (RET,))["n"] == 60     # nothing deleted
+            open_panel(page, "/settings?site=demo")
+            page.get_by_role("tab", name="Gizlilik").click()
+
+            # ---- a real store visit, then its visitor downloaded and deleted
+            shop_browser = p.chromium.launch(args=[f"--user-agent={IPHONE_UA}"])
+            shop = shop_browser.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 844}).new_page()
+            shop.goto(f"{api}/store/?utm_source=facebook&ad_id={STORE_AD}")
+            shop.wait_for_function("window.postclick && window.postclick.visitorId()")
+            vid = shop.evaluate("window.postclick.visitorId()")
+            shop.goto(f"{api}/store/products/kaban/")
+            shop.wait_for_timeout(1200)
+            shop_browser.close()
+            for _ in range(30):
+                if page.request.get(f"{URL}/api/privacy/visitor/{vid}?site=demo").ok:
+                    break
+                page.wait_for_timeout(500)
+            exported = page.request.get(f"{URL}/api/privacy/visitor/{vid}?site=demo").json()
+            n_sessions = len(exported["sessions"])
+            assert n_sessions >= 1 and exported["sessions"][0]["ad_id"] == STORE_AD
+
+            card = page.get_by_test_id("visitor-card")
+            card.get_by_label("Ziyaretçi kimliği").fill(vid)
+            with page.expect_download() as dl:
+                card.get_by_role("button", name="İndir").click()
+            data = json.loads(Path(dl.value.path()).read_text(encoding="utf-8"))
+            assert data["visitor"]["id"] == vid and len(data["sessions"]) == n_sessions
+            card.get_by_role("button", name="Sil").click()
+            dialog = page.get_by_role("dialog")
+            expect(dialog).to_contain_text("Geri alınamaz")
+            expect(dialog).to_contain_text(vid)
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(OUT / "phase5-delete-confirm.png"))
+            dialog.get_by_role("button", name="Kalıcı olarak sil").click()
+            expect(page.get_by_test_id("visitor-msg")).to_contain_text(f"{n_sessions} oturum")
+            expect(page.get_by_test_id("visitor-msg")).to_contain_text("silindi")
+            expect(page.get_by_test_id("privacy-log")).to_contain_text("Ziyaretçi silme")
+            card.screenshot(path=str(OUT / "phase5-delete-done.png"))
+            assert page.request.get(f"{URL}/api/privacy/visitor/{vid}?site=demo").status == 404
+            errors[:] = [e for e in errors if f"/api/privacy/visitor/{vid}" not in e]   # the 404 checks above
+
+            # ---- daily mode: label, change line, Yolculuk warning
+            page.get_by_role("radio", name=re.compile("Günlük kimlik")).click()
+            page.get_by_test_id("consent-card").get_by_role("button", name="Kaydet").click()
+            expect(page.get_by_role("dialog")).to_contain_text("karşılaştırılamaz")
+            page.get_by_role("button", name="Modu değiştir").click()
+            expect(page.get_by_role("dialog")).to_have_count(0)
+            open_panel(page, "/?site=demo")
+            expect(page.get_by_text("Günlük tekil ziyaretçi")).to_be_visible(timeout=10000)
+            expect(page.get_by_test_id("consent-change-note")).to_contain_text("Onay modu bu tarihte değişti")
+            page.wait_for_timeout(500)
+            page.screenshot(path=str(OUT / "phase5-daily-overview.png"), full_page=True)
+            open_panel(page, "/journeys?site=demo")
+            expect(page.get_by_test_id("cross-day-warning")).to_contain_text("günler arasında birleştirilemez")
+            expect(page.get_by_test_id("journey-note")).to_have_count(0)
+            page.screenshot(path=str(OUT / "phase5-daily-journeys.png"), clip={"x": 0, "y": 0, "width": 1440, "height": 520})
+        finally:
+            page.request.patch(f"{URL}/api/sites/demo", data={"consent_mode": "persistent"})
+            fetchone("UPDATE sites SET consent_mode_changed_at=NULL WHERE id='demo' RETURNING id")
+            fetchone("DELETE FROM sites WHERE id=%s RETURNING id", (RET,))
+            browser.close()
+    assert not [e for e in errors if "/collect" not in e], errors

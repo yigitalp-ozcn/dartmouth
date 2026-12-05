@@ -1,5 +1,8 @@
 "use client";
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis, Legend } from "recharts";
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis, Legend } from "recharts";
+import { useFilters } from "@/lib/filters";
+import { consentMark, markLabelPosition } from "@/lib/consent";
+import { ConsentChangeNote } from "@/components/overview-chart";
 import { dateShort, int, pct } from "@/lib/format";
 import type { ReportMeasure, ReportResult } from "@/lib/types";
 import type { ChartKind } from "./spec";
@@ -42,6 +45,8 @@ export function ReportChart({ res, measure, kind, label }: { res: ReportResult; 
   const s = shape(res, measure);
   const isTime = s.kind === "time";
   const multi = s.series.length > 1 || s.series[0] !== "value";
+  const site = useFilters().siteObj;
+  const mark = isTime && site ? consentMark(site.consent_mode_changed_at, site.timezone, s.rows.map((r) => String(r.name))) : null;
   const common = { data: s.rows as Record<string, unknown>[], margin: { top: 6, right: 8, left: -8, bottom: 0 } };
   const axes = (
     <>
@@ -53,9 +58,11 @@ export function ReportChart({ res, measure, kind, label }: { res: ReportResult; 
       <RTooltip cursor={{ fill: "var(--muted)", opacity: 0.5 }} formatter={(v) => fmtMeasure(measure, Number(v))} labelFormatter={(l) => (isTime ? dateShort(String(l)) : String(l))}
         contentStyle={{ borderRadius: 8, fontSize: 12, border: "1px solid var(--border)", background: "var(--popover)", color: "var(--popover-foreground)" }} />
       {multi && <Legend wrapperStyle={{ fontSize: 11 }} />}
+      {mark && <ReferenceLine x={mark} stroke="#a855f7" strokeWidth={1.5} strokeDasharray="3 3" label={{ value: "Onay modu", position: markLabelPosition(mark, s.rows.map((r) => String(r.name))), fontSize: 11, fill: "#a855f7" }} />}
     </>
   );
   return (
+    <div>
     <div className="h-72">
       <ResponsiveContainer width="100%" height="100%">
         {kind === "line" ? (
@@ -68,6 +75,8 @@ export function ReportChart({ res, measure, kind, label }: { res: ReportResult; 
           </BarChart>
         )}
       </ResponsiveContainer>
+    </div>
+    {mark && <ConsentChangeNote day={mark} />}
     </div>
   );
 }

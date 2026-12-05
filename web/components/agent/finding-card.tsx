@@ -22,6 +22,7 @@ export function FindingCard({ finding, currency, className }: { finding: Finding
   const busy = approve.isPending || reject.isPending;
   const status = approve.isSuccess ? "approved" : reject.isSuccess ? "rejected" : finding.status;
   const lost = finding.lost_per_day;
+  const firstLive = finding.evidence.find((e) => !e.deleted);
   return (
     <div className={cn("overflow-hidden rounded-xl border bg-card shadow-sm", className)}>
       <div className="flex items-start justify-between gap-4 p-5">
@@ -56,12 +57,18 @@ export function FindingCard({ finding, currency, className }: { finding: Finding
           <ul className="space-y-1">
             {finding.evidence.map((e, i) => (
               <li key={i}>
-                <Link href={f.href(`/sessions/${e.session_id}`, { t: String(e.t_ms) }, { keepAd: false })}
+                {e.deleted ? (
+                  <span data-testid="evidence-deleted" className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground">
+                    <PlayCircle className="size-4 shrink-0 opacity-40" />
+                    <span className="min-w-0 flex-1 truncate line-through decoration-muted-foreground/50">{e.note}</span>
+                    <span className="shrink-0 rounded bg-muted px-1.5 text-xs">{T.evidenceDeleted}</span>
+                  </span>
+                ) : <Link href={f.href(`/sessions/${e.session_id}`, { t: String(e.t_ms) }, { keepAd: false })}
                   className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition hover:bg-accent">
                   <PlayCircle className="size-4 shrink-0 text-primary" />
                   <span className="min-w-0 flex-1 truncate">{e.note}</span>
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground group-hover:text-foreground">{clock(e.t_ms)}</span>
-                </Link>
+                </Link>}
               </li>
             ))}
           </ul>
@@ -74,8 +81,8 @@ export function FindingCard({ finding, currency, className }: { finding: Finding
         </div>
       )}
       <div className="flex items-center justify-between gap-2 border-t px-5 py-3">
-        {finding.evidence[0] ? (
-          <Link href={f.href(`/sessions/${finding.evidence[0].session_id}`, { t: String(finding.evidence[0].t_ms) }, { keepAd: false })} className={buttonVariants({ size: "sm", variant: "outline" })}><PlayCircle />{T.watchEvidence}</Link>
+        {firstLive ? (
+          <Link href={f.href(`/sessions/${firstLive.session_id}`, { t: String(firstLive.t_ms) }, { keepAd: false })} className={buttonVariants({ size: "sm", variant: "outline" })}><PlayCircle />{T.watchEvidence}</Link>
         ) : <span />}
         {status === "pending" ? (
           <div className="flex items-center gap-1.5">

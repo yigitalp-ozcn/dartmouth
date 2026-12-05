@@ -53,8 +53,9 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
               {rec.isLoading && <CardSkeleton className="h-96" />}
               {rec.data && playable && <RecordingPlayer ref={player} events={rec.data.events} startedAt={startedAt} initialMs={initialMs} onTime={setCur} />}
               {!rec.isLoading && !playable && (
-                <EmptyState icon={<VideoOff className="size-5" />} title={T.recordingMissing}
-                  body={T.recordingBroken} className="py-20" />
+                d.recording === "expired"
+                  ? <EmptyState icon={<VideoOff className="size-5" />} title={T.recordingExpired} body={T.recordingExpiredHint} className="py-20" />
+                  : <EmptyState icon={<VideoOff className="size-5" />} title={T.recordingMissing} body={T.recordingBroken} className="py-20" />
               )}
             </section>
             <aside className="rounded-xl border bg-card p-3 shadow-sm">

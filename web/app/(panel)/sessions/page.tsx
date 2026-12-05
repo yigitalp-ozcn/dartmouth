@@ -86,7 +86,7 @@ export default function SessionsPage() {
     { key: "badges", header: "Durum", cell: (r) => <SessionBadges rage={r.has_rage_click} error={r.has_error} goal={r.goal_reached} /> },
     { key: "rec", header: "", className: "w-10", cell: (r) => r.recording === "ok"
       ? <PlayCircle className="size-5 text-primary" aria-label="Kayıt var" />
-      : <span title={T.recordingMissingHint} className="inline-flex"><VideoOff className="size-4 text-muted-foreground/70" aria-label={T.recordingMissing} /></span> },
+      : <span title={r.recording === "expired" ? T.recordingExpiredHint : T.recordingMissingHint} className="inline-flex"><VideoOff className="size-4 text-muted-foreground/70" aria-label={T.recordingMissing} /></span> },
   ];
 
   const hasFilters = !!(journey || pathSpec || recMissing || firstTouch || source || campaign || browser || missing || f.adId || f.device || goal || rage || err || reached || notReached);

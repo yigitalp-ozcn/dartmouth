@@ -1,7 +1,8 @@
 "use client";
 import { useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Info } from "lucide-react";
+import { Info, TriangleAlert } from "lucide-react";
+import { crossDayWarning } from "@/lib/consent";
 import { Layer, Rectangle, ResponsiveContainer, Sankey, Tooltip as RTooltip } from "recharts";
 import { PageFrame } from "@/components/page-frame";
 import { CardSkeleton, EmptyState, ErrorState } from "@/components/states";
@@ -75,6 +76,7 @@ export default function JourneysPage() {
   const level = (LEVELS.find((l) => l.v === sp.get("level"))?.v ?? "source") as JourneyLevel;
   const q = useJourneys(level);
   const d = q.data;
+  const warn = crossDayWarning(f.siteObj?.consent_mode);
   const open = (n: JourneyNode) => router.push(f.href("/sessions", { journey: n.id, level, node_label: `${COLUMNS[n.column]}: ${n.label}` }, { keepAd: false }));
 
   return (
@@ -90,9 +92,14 @@ export default function JourneysPage() {
           {d?.goal && <span className="text-sm text-muted-foreground">Hedef: <span className="font-medium text-foreground">{d.goal.name}</span></span>}
           {d && <span className="ml-auto text-sm tabular-nums text-muted-foreground">{int(d.total_visitors)} ziyaretçi · {int(d.converted)} dönüştü</span>}
         </div>
-        <p data-testid="journey-note" className="flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-sm text-muted-foreground">
+        {f.siteObj?.consent_mode !== "daily" && <p data-testid="journey-note" className="flex items-start gap-2 rounded-lg border bg-card px-3 py-2 text-sm text-muted-foreground">
           <Info className="mt-0.5 size-4 shrink-0" />Aynı kişinin farklı günlerdeki ziyaretleri birleştirilir. Ziyaretçi kimliği tarayıcıda saklanır; farklı cihazlar ayrı kişi sayılır.
-        </p>
+        </p>}
+        {warn && (
+          <p data-testid="cross-day-warning" className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0" />{warn} (Ayarlar &gt; Gizlilik &gt; Onay modu)
+          </p>
+        )}
         {q.isLoading && <CardSkeleton className="h-96" />}
         {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
         {d && d.total_visitors === 0 && <EmptyState title={PAGES["/journeys"].empty.title} body={PAGES["/journeys"].empty.body} className="py-12" />}
