@@ -1,0 +1,30 @@
+"use client";
+import { useState } from "react";
+import { Menu } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { SidebarNav } from "./sidebar";
+import { SiteSelector } from "./site-selector";
+import { CommandPalette } from "./command-palette";
+import { DateRangePicker } from "./date-range";
+import { SetupPopover } from "./setup-popover";
+import { ThemeToggle } from "./theme-toggle";
+
+export function Topbar() {
+  const [open, setOpen] = useState(false);
+  return (
+    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur lg:px-6">
+      <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Menü" onClick={() => setOpen(true)}><Menu className="size-4" /></Button>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="left" className="w-64 p-0"><SheetTitle className="sr-only">Menü</SheetTitle><SidebarNav onNavigate={() => setOpen(false)} /></SheetContent>
+      </Sheet>
+      <SiteSelector />
+      <div className="ml-auto flex items-center gap-2">
+        <div className="hidden md:block"><CommandPalette /></div>
+        <DateRangePicker />
+        <div className="hidden sm:block"><SetupPopover /></div>
+        <ThemeToggle />
+      </div>
+    </header>
+  );
+}
