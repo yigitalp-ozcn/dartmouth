@@ -4,6 +4,7 @@ export const BRAND = "Postclick";
 export const NAV = {
   top: [
     { href: "/", label: "Genel bakış", icon: "LayoutDashboard" },
+    { href: "/agent", label: "Ajan", icon: "Sparkles" },
   ],
   analysis: {
     title: "Analiz",
@@ -32,10 +33,33 @@ export const PAGES: Record<string, { title: string; description: string; empty: 
   "/sessions/[id]": { title: "Oturum", description: "Ziyaretçinin bu oturumdaki yolculuğu.", empty: { title: "Oturum bulunamadı", body: "Bu kimlikle bir oturum yok." } },
   "/heatmap": { title: "Isı haritası", description: "Sayfada insanlar nereye tıklıyor, ne kadarını görüyor?", empty: { title: "Isı haritası için tıklama yok", body: "Seçili sayfa ve aralıkta kayıtlı tıklama yok." } },
   "/events": { title: "Olaylar ve hedefler", description: "Toplanan olaylar ve hangilerinin hedef sayıldığı.", empty: { title: "Henüz olay yok", body: "Takip kodu kurulunca gelen olaylar burada listelenir.", cta: "Takip kodunu kur" } },
+  "/agent": { title: "Ajan", description: "Verine soru sor; ajan oturumları ve metrikleri okuyup kanıtla yanıt verir.", empty: { title: "Ajana bir soru sor", body: "Örneğin hangi reklamın para kaybettirdiğini sor; yalnızca okuduğu veriye dayanarak yanıtlar." } },
   "/settings": { title: "Ayarlar", description: "Takip kodu, hedefler, Meta bağlantısı ve gizlilik ayarları.", empty: { title: "Ayar bulunamadı", body: "Önce bir site seç." } },
 };
 
+/** Two suggestion chips per page for the agent bar. */
+export const SUGGESTIONS: Record<string, [string, string]> = {
+  "/": ["En çok para kaybettiren reklam hangisi?", "Kış kabanı reklamını incele"],
+  "/campaigns": ["En çok para kaybettiren reklam hangisi?", "Triko reklamı neden satmıyor?"],
+  "/funnel": ["Mobilde en çok nerede kaybediyoruz?", "Kış kabanı reklamı neden satmıyor?"],
+  "/sessions": ["Öfkeli tıklama olan oturumlarda ortak ne var?", "Bu reklamdan gelenler nerede çıkıyor?"],
+  "/compare": ["Hangi reklam mobilde kötü?", "Masaüstü ile mobil farkı nereden geliyor?"],
+  "/reports": ["Hangi reklam form getiriyor?", "Mobilde hangi reklam kaybettiriyor?"],
+  "/heatmap": ["Kaban sayfasında insanlar nereye tıklıyor?", "Sayfanın ne kadarı görülüyor?"],
+  "/agent": ["En çok para kaybettiren reklam hangisi?", "Kış kabanı reklamını incele"],
+};
+/** Pages without their own pair fall back to the overview's. */
+export const suggestionsFor = (key: string): [string, string] => SUGGESTIONS[key] ?? SUGGESTIONS["/"];
+
 export const T = {
+  agentPlaceholder: "Ajana sor…",
+  agentSubmit: "Sor",
+  watchEvidence: "İlk kanıtı izle",
+  recommended: "Önerilen düzeltme",
+  approve: "Onayla",
+  reject: "Reddet",
+  approved: "Onaylandı",
+  rejected: "Reddedildi",
   sampleBand: "Örnek veri görüyorsunuz — takip kodunu kurunca kendi verin görünür.",
   sampleCta: "Takip kodunu kur",
   search: "Ara…",
@@ -257,6 +281,41 @@ export const INSIGHTS = {
   goalsEmpty: "Henüz hedef yok.",
   goalsMore: "Hedef eklemek ya da düzenlemek için Olaylar ve hedefler sayfasına git",
   goalsSuggestEmpty: "Henüz senkronize olay türü yok; elle yazabilirsin.",
+};
+
+export const AGENT = {
+  basicMode: "Basit mod",
+  basicModeHint: "Model anahtarı (LLM_API_KEY) tanımlı değil. Ajan kural tabanlı çalışıyor: hipotezleri oturum verisinden kendisi çıkarır, sınar ve şablon metinle yazar. Sayılar yine yalnızca sorgu katmanından gelir.",
+  model: (name: string) => `Model: ${name}`,
+  notReadyTitle: "İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor",
+  notReadyBody: "Ajan, kaybedilen parası hesaplanabilen reklamları inceler: seçili dönemde harcaması olan ve en az 30 oturum getiren bir reklam. Meta reklam hesabını bağlayıp hesap seçtiğinde ve takip kodu veri topladığında burada inceleme başlatabilirsin.",
+  notReadyCampaigns: "Kampanyalar'a git",
+  notReadyMeta: "Meta bağlantısını aç",
+  investigateAd: "Bu reklamı incele",
+  newChat: "Yeni sohbet",
+  threads: "Sohbetler",
+  noThreads: "Henüz sohbet yok.",
+  pending: "Onay bekleyen öneriler",
+  noPending: "Bekleyen öneri yok.",
+  perDay: (v: string) => `günde yaklaşık ${v}`,
+  lessThan: (v: string) => `günde ${v}'den az`,
+  footer: "Ajan yalnızca okuduğu veriye dayanır; sayıları sorgu katmanından alır.",
+  unreachable: "Ajana ulaşılamadı. Biraz sonra tekrar dene.",
+  threadError: "Sohbet yüklenemedi.",
+  sendHint: "Enter ile gönder · Shift+Enter yeni satır",
+  stop: "Durdur",
+  thisAd: "Bu reklam",
+  comparison: "Karşılaştırma",
+  sessions: (n: string) => `${n} oturum`,
+  evidence: (n: number) => `Kanıt oturumları (${n})`,
+  selectedAd: "Seçili reklam",
+  fromPage: (p: string) => `${p} sayfasından`,
+};
+
+export const NOT_FOUND = {
+  title: "Sayfa bulunamadı",
+  body: "Aradığın sayfa taşınmış ya da hiç var olmamış olabilir.",
+  back: "Genel bakış'a dön",
 };
 
 export const AUTH = {

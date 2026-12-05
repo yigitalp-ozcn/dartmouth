@@ -7,6 +7,7 @@ import type {
   CampaignDimension, CampaignRow, Compare, CompareMetric, EventCatalogItem, Funnel, Goal, GoalInput,
   HeatmapClicks, HeatmapPage, HeatmapScroll, Overview, QueryResult, QuerySpec, Recording, SavedReport,
   SessionDetail, SessionsResponse, SetupInfo, Site,
+  AgentStatus, AgentThread, Finding,
   AuthStatus, LinkCheck, MetaActionType, MetaAdAccount, MetaCampaigns, MetaMeasurement, MetaStatus,
 } from "./types";
 
@@ -199,4 +200,30 @@ export function metaConnectUrl(site: string, ret: "settings" | "setup" = "settin
 // ---- Panel access
 export function useAuthStatus() {
   return useQuery({ queryKey: ["auth-status"], queryFn: () => request<AuthStatus>("/api/auth/status"), staleTime: 300_000 });
+}
+
+// ---------- investigation agent ----------
+export function useAgentStatus() {
+  const f = useFilters();
+  return useQuery({
+    queryKey: ["agent-status", f.site, f.from, f.to],
+    queryFn: () => request<AgentStatus>("/api/agent/status", { params: { site: f.site, from: f.from, to: f.to } }),
+    enabled: f.ready, retry: false, staleTime: 60_000,
+  });
+}
+export function useFindings(status: string = "pending") {
+  const f = useFilters();
+  return useQuery({ queryKey: ["findings", f.site, status, f.adId], queryFn: () => request<Finding[]>("/api/findings", { params: { site: f.site, status, ad_id: f.adId } }), enabled: f.ready });
+}
+export function useFindingAction() {
+  const qc = useQueryClient();
+  const inv = () => { qc.invalidateQueries({ queryKey: ["findings"] }); };
+  return {
+    approve: useMutation({ mutationFn: (id: number) => request<Finding>(`/api/findings/${id}/approve`, { method: "POST" }), onSuccess: inv }),
+    reject: useMutation({ mutationFn: (id: number) => request<Finding>(`/api/findings/${id}/reject`, { method: "POST" }), onSuccess: inv }),
+  };
+}
+export function useAgentThreads() {
+  const f = useFilters();
+  return useQuery({ queryKey: ["threads", f.site], queryFn: () => request<AgentThread[]>("/api/agent/threads", { params: { site: f.site } }), enabled: f.ready });
 }

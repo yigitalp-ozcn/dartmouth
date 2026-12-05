@@ -26,3 +26,10 @@ META_GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", "v23.0")
 META_ACCESS_TOKEN = os.getenv("META_ACCESS_TOKEN", "")  # development fallback: skips OAuth
 TOKEN_ENCRYPTION_KEY = os.getenv("TOKEN_ENCRYPTION_KEY", "")
 META_SYNC_INTERVAL_MIN = int(os.getenv("META_SYNC_INTERVAL_MIN", "60") or 0)  # 0 = no automatic sync
+
+# Investigation agent model (OpenAI-compatible; default OpenRouter). Empty LLM_API_KEY = "Basit mod":
+# the agent runs rule-based (contracts/agent.md) and the panel shows a badge.
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
+LLM_API_KEY = os.getenv("LLM_API_KEY", "")
+LLM_MODEL = os.getenv("LLM_MODEL", "meta/muse-glimmer-30b")
+LLM_VISION_MODEL = os.getenv("LLM_VISION_MODEL") or LLM_MODEL

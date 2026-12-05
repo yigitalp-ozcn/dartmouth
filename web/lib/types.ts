@@ -308,3 +308,51 @@ export interface AuthStatus {
   required: boolean;
   authenticated: boolean;
 }
+
+// ---------- investigation agent (contracts/agent.md) ----------
+export interface FindingEvidence {
+  session_id: string;
+  t_ms: number;
+  note: string;
+}
+export interface Finding {
+  id: number;
+  ad_id: string | null;
+  ad_name: string | null;
+  created_at: string;
+  title: string;
+  detail: string;
+  step_key: string | null;
+  device: Device | null;
+  rule: Record<string, unknown>;
+  rate_ad: number;
+  n_ad: number;
+  rate_cmp: number;
+  n_cmp: number;
+  p_value: number;
+  /** Share of the ad's lost_per_day from compute_losses (same number family as Kampanyalar). */
+  lost_per_day: number;
+  evidence: FindingEvidence[];
+  action: string;
+  status: "pending" | "approved" | "rejected" | string;
+  origin: string;
+}
+export interface AgentThread {
+  id: string | number;
+  title: string;
+  created_at: string;
+}
+/** mode "basic" = no LLM_API_KEY (rule-based). ready = at least one ad with loss_status "ok". */
+export interface AgentStatus {
+  llm: boolean;
+  model: string;
+  mode: "llm" | "basic";
+  ready?: boolean;
+  reason?: string | null;
+}
+export type AgentSseEvent =
+  | { event: "thread"; data: { thread_id: string | number } }
+  | { event: "step"; data: { tool: string; label: string; mode?: string } }
+  | { event: "text"; data: { delta: string } }
+  | { event: "finding"; data: Finding }
+  | { event: "done"; data: Record<string, unknown> };

@@ -79,7 +79,7 @@ A zero denominator returns null, never zero or infinity. Campaign and ad set row
 
 ## Lost money
 
-Answers: “if this ad had converted as well as the other ads, how much of its spend would not have been wasted?” Computed in one place, `app.query.insights.compute_losses`; the campaign tree, the overview card and any later agent read the same result.
+Answers: “if this ad had converted as well as the other ads, how much of its spend would not have been wasted?” Computed in one place, `app.query.insights.compute_losses`; the campaign tree, the overview card and the investigation agent read the same result.
 
 | Field | Definition |
 | --- | --- |
@@ -137,3 +137,15 @@ Page goals and other events get no default. A user can clear or change the mappi
 Because `consistent` is checked first, a row is `over` only from about 1.33 × ours upwards (13 vs 10 is consistent, 14 vs 10 is over); every row that is not consistent is either `over` or `under`.
 
 Our number counts **sessions** that reached the goal; Meta's counts **events** (including view-through conversions and other attribution windows). They are not the same thing; the panel shows this note next to the table. Rows: ads of the account with spend, a matched session or a non-zero `meta_count` in the period; the ad and campaign filters narrow them. While a session-only filter is active the audit is unavailable (`available=false`, numbers and statuses null), because Meta's counts cannot be split by device, browser or source.
+
+## Cohort test (agent, `app.query.cohort.compare_cohorts`)
+Two-proportion z-test (p from `math.erfc`, no scipy). Pass iff `p < 0.05` AND `n_ad ≥ 30` AND `n_cmp ≥ 30` AND the effect direction matches the hypothesis. Comparison group = sessions of **other ads** with the same device filter, same period.
+
+## Rules (measurable hypothesis, JSON in `findings.rule`)
+```json
+{ "cohort": {"ad_id": "120210000000000001", "device": "mobile"},
+  "condition": {"after_event": "size_chart_open"},
+  "outcome":   {"not_event": "purchase"} }
+```
+Supported: `condition.after_event` (optional), `condition.has_event`, `condition.has_rage_click`, `condition.has_error`, `condition.page_prefix`; `outcome.event` / `outcome.not_event` / `outcome.exit_within_s`. rate = sessions matching outcome among sessions matching cohort+condition.
+Finding `lost_per_day` = the ad's `lost_per_day` (Lost money, above) × share of the ad's non-goal sessions that match the rule, capped at the ad's `lost_per_day`. Agent texts show money in the ad account's currency, whole units (`günde yaklaşık ₺284`).

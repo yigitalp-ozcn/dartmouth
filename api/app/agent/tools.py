@@ -1,0 +1,519 @@
+"""Agent tools: Python functions over the single query layer (app.query) + OpenAI tool schemas.
+Outputs are compact (rounded, truncated). Numbers shown to users come only from here, never from the model."""
+import json
+import re
+from datetime import date
+
+from .. import query as q
+from ..db import fetchall
+from ..query.core import where
+from ..query.insights import MIN_SESSIONS
+
+MAX_ROWS = 8
+NO_DATA = "İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor."
+STATUS_TEXT = {  # same meaning as INSIGHTS.status in web/lib/copy.ts
+    "no_spend": "bu dönemde harcaması yok",
+    "no_baseline": "karşılaştırılacak diğer reklamlarda yeterli veri yok",
+    "low_data": f"henüz yeterli oturum yok (en az {MIN_SESSIONS} gerekir)",
+}
+CURRENCY_SIGN = {"TRY": "₺", "USD": "$", "EUR": "€", "GBP": "£"}
+
+
+def money(x, currency: str | None) -> str:
+    """₺6.548 style (no decimals, dot thousands). Numbers stay numbers_ok-compatible."""
+    v = f"{round(x or 0):,}".replace(",", ".")
+    sign = CURRENCY_SIGN.get(currency or "")
+    return f"{sign}{v}" if sign else (f"{v} {currency}" if currency else v)
+
+
+# ---------------------------------------------------------------- the agent's only ad data source
+def ad_table(base: q.Filters) -> tuple[list[dict], float]:
+    """Ad rows for the agent, built from the Meta tree (meta_* tables). Loss fields come from compute_losses via
+    q.meta_campaigns, so the agent always says exactly what Kampanyalar shows. Sorted by lost_money desc.
+    worst_step = the funnel step where the ad trails the OTHER ads most (leave-one-out, as before)."""
+    f = base.resolved().with_(ad_id=None)
+    tree = q.meta_campaigns(f)
+    cur = tree.get("currency")
+    flat = [(c, a) for c in tree["campaigns"] for s in c["adsets"] for a in s["ads"]]
+    steps = q.get_steps(f.site)
+    fn = q.funnel(f, "ad") if steps else {"breakdown": []}
+    cnt = {b["key"]: [s["count"] for s in b["steps"]] for b in fn["breakdown"] if b["key"]}
+    tot = [sum(v[i] for v in cnt.values()) for i in range(len(steps))]
+    p: dict = {}
+    mob = {r["ad_id"]: r for r in fetchall(
+        f"SELECT s.ad_id, count(*) n, count(*) FILTER (WHERE s.device='mobile') m FROM sessions s "
+        f"WHERE {where(f, p)} AND s.ad_id IS NOT NULL GROUP BY 1", p)}
+
+    def rate(c, i):
+        return c[i] / c[i - 1] if c[i - 1] else 0.0
+
+    rows = []
+    for c, a in flat:
+        n, g = a["sessions"], a["goal_sessions"]
+        worst = None
+        mine = cnt.get(a["id"])
+        if mine and mine[0]:
+            other = [t - m for t, m in zip(tot, mine)]
+            ref = other if other[0] >= MIN_SESSIONS else tot
+            best = None
+            for i in range(1, len(steps)):
+                gap = rate(mine, i) - rate(ref, i)
+                if gap < 0 and (best is None or gap < best[0]):
+                    best = (gap, i)
+            if best:
+                i = best[1]
+                worst = {"key": steps[i]["key"], "name": steps[i]["name"], "rate": round(rate(mine, i), 4),
+                         "benchmark_rate": round(rate(ref, i), 4)}
+        m = mob.get(a["id"])
+        rows.append({"ad_id": a["id"], "name": a["name"] or a["id"], "campaign_name": c.get("name"),
+                     "spend": a["spend"] or 0.0, "sessions": n, "goal_sessions": g, "cvr": round(g / n, 4) if n else 0.0,
+                     "lost_money": a["lost_money"], "lost_per_day": a["lost_per_day"],
+                     "loss_status": a["loss_status"], "low_data": n < MIN_SESSIONS, "worst_step": worst,
+                     "mobile_share": round(m["m"] / m["n"], 4) if m and m["n"] else 0.0, "currency": cur})
+    rows.sort(key=lambda r: (r["lost_money"] is None, -(r["lost_money"] or 0), -r["spend"]))
+    ts = sum(r["sessions"] for r in rows)
+    bench = sum(r["goal_sessions"] for r in rows) / ts if ts else 0.0
+    if base.ad_id:
+        rows = [r for r in rows if r["ad_id"] == base.ad_id]
+    return rows, round(bench, 4)
+
+
+def ad_names(site: str) -> dict[str, str]:
+    return {r["id"]: r["name"] for r in fetchall("SELECT id, name FROM meta_ads WHERE site_id=%s", (site,))}
+
+# ---------------------------------------------------------------- vocabulary
+EVENT_NOUN = {  # noun phrase for "rate of ..."
+    "add_to_cart": "sepete ekleme", "begin_checkout": "ödemeye geçme", "purchase": "satın alma",
+    "add_payment_info": "ödeme bilgisi girme", "view_item": "ürün görüntüleme", "size_chart_open": "beden tablosu açma",
+    "form_submit": "form gönderme", "form_start": "forma başlama",
+}
+COND_PARTICIPLE = {
+    "size_chart_open": "beden tablosunu açan", "begin_checkout": "ödemeye geçen", "add_to_cart": "sepete ekleyen",
+    "view_item": "ürünü görüntüleyen", "form_start": "forma başlayan", "add_payment_info": "ödeme bilgisi giren",
+    "rage_click": "aynı yere art arda tıklayan", "js_error": "JavaScript hatası alan",
+}
+DEVICE_ADV = {"mobile": "mobilde", "desktop": "masaüstünde", "tablet": "tablette"}
+GRAMMAR_COND = ("after_event", "has_event", "has_rage_click", "has_error", "page_prefix")
+
+
+# ---------------------------------------------------------------- helpers
+def base_filters(site: str, date_from=None, date_to=None, **kw) -> q.Filters:
+    def d(x):
+        return date.fromisoformat(x) if isinstance(x, str) and x else x
+    return q.Filters(site=site, date_from=d(date_from), date_to=d(date_to), **kw).resolved()
+
+
+def event_types(site: str, date_from=None, date_to=None) -> set[str]:
+    return {e["type"] for e in q.events_catalogue(base_filters(site, date_from, date_to))}
+
+
+def pct(x) -> int:
+    return round(float(x) * 100)
+
+
+def validate_rule(rule: dict, types: set[str]) -> dict:
+    """Normalise + validate a rule against the metrics.md grammar and existing event types. Raises ValueError."""
+    if not isinstance(rule, dict):
+        raise ValueError("rule must be an object")
+    cohort = {k: v for k, v in (rule.get("cohort") or {}).items() if k in q.cohort.COHORT_KEYS and v}
+    cond_in = rule.get("condition") or {}
+    cond = {}
+    for k, v in cond_in.items():
+        if k not in GRAMMAR_COND:
+            raise ValueError(f"unknown condition key {k}")
+        if k in ("has_rage_click", "has_error"):
+            if v:
+                cond[k] = True
+        elif k == "page_prefix":
+            if not isinstance(v, str) or not v.startswith("/"):
+                raise ValueError("page_prefix must start with /")
+            cond[k] = v
+        else:
+            if v not in types:
+                raise ValueError(f"unknown event type {v}")
+            cond[k] = v
+    oc_in = rule.get("outcome") or {}
+    if len(oc_in) != 1:
+        raise ValueError("outcome needs exactly one of event | not_event | exit_within_s")
+    (ok, ov), = oc_in.items()
+    if ok in ("event", "not_event"):
+        if ov not in types:
+            raise ValueError(f"unknown event type {ov}")
+        oc = {ok: ov}
+    elif ok == "exit_within_s":
+        oc = {ok: max(1, min(int(ov), 600))}
+    else:
+        raise ValueError(f"unknown outcome {ok}")
+    return {"cohort": cohort, "condition": cond, "outcome": oc}
+
+
+def rule_key(rule: dict) -> str:
+    return json.dumps({k: rule.get(k) or {} for k in ("cohort", "condition", "outcome")}, sort_keys=True)
+
+
+def group_b(rule: dict, base: q.Filters) -> q.Filters:
+    c = rule.get("cohort", {})
+    kw = {}
+    if c.get("device"):
+        kw["device"] = c["device"]
+    if c.get("ad_id"):
+        kw["exclude_ad_id"] = c["ad_id"]
+    elif c.get("browser"):
+        kw["exclude_browser"] = c["browser"]
+    return base.with_(**kw)
+
+
+def rule_b_for(rule: dict) -> dict | None:
+    pp = rule.get("condition", {}).get("page_prefix")
+    if not pp:
+        return None
+    m = re.match(r"(/[^/]*/)", pp)  # compare against the whole section (e.g. /products/)
+    return dict(rule, condition=dict(rule["condition"], page_prefix=m.group(1) if m else pp))
+
+
+def step_key_for(site: str, rule: dict, fallback: str | None = None) -> str | None:
+    ev = rule.get("outcome", {}).get("event") or rule.get("outcome", {}).get("not_event")
+    for st in q.get_steps(site):
+        if st.get("match") == ev:
+            return st["key"]
+    return fallback
+
+
+# ---------------------------------------------------------------- number guard
+_NUM = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+def allowed_numbers(values) -> set[float]:
+    out = set()
+    for v in values:
+        if v is None:
+            continue
+        v = float(v)
+        out.update({round(v, 6), round(v, 1), round(v, 2), float(round(v))})
+    return out
+
+
+def numbers_ok(text: str, allowed: set[float]) -> bool:
+    """True iff every digit sequence in `text` is one of the verified numbers (any format: %6, 6,1, 1.234, $15)."""
+    for tok in _NUM.findall(text or ""):
+        cands = {tok.replace(",", ".")}
+        if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", tok):
+            cands.add(re.sub(r"[.,]", "", tok))
+        if not any(round(float(c), 6) in allowed for c in cands if re.fullmatch(r"\d+(?:\.\d+)?", c)):
+            return False
+    return True
+
+
+# ---------------------------------------------------------------- templates
+def _cond_phrase(rule: dict) -> str:
+    c = rule.get("condition", {})
+    if c.get("after_event") or c.get("has_event"):
+        e = c.get("after_event") or c.get("has_event")
+        return COND_PARTICIPLE.get(e, f"'{e}' olayı olan")
+    if c.get("has_rage_click"):
+        return COND_PARTICIPLE["rage_click"]
+    if c.get("has_error"):
+        return COND_PARTICIPLE["js_error"]
+    if c.get("page_prefix"):
+        return f"{c['page_prefix']} sayfasını açan"
+    return ""
+
+
+def template_text(rule: dict, f: dict) -> dict:
+    """Deterministic Turkish title/detail/action from verified numbers only (always passes numbers_ok)."""
+    dev = DEVICE_ADV.get(rule.get("cohort", {}).get("device"), "")
+    cond = _cond_phrase(rule)
+    oc = rule["outcome"]
+    ra, rc = pct(f["rate_ad"]), pct(f["rate_cmp"])
+    who = " ".join(x for x in (dev, cond, "ziyaretçilerde") if x)
+    who = who[0].upper() + who[1:]
+    if "exit_within_s" in oc:
+        s = oc["exit_within_s"]
+        title = f"{who} {s} saniye içinde ayrılma oranı yüksek (%{ra})"
+        what = f"{s} saniye içinde ayrılma oranı"
+    else:
+        noun = EVENT_NOUN.get(oc.get("event") or oc.get("not_event"), f"'{oc.get('event') or oc.get('not_event')}'")
+        title = f"{who} {noun} oranı yalnızca %{ra}" if "not_event" in oc else f"{who} {noun} oranı %{ra}"
+        what = f"{noun} oranı"
+    parts = []
+    ce = rule.get("condition", {}).get("after_event") or rule.get("condition", {}).get("has_event")
+    if f.get("cond_share") is not None and ce:
+        parts.append(f"Bu reklamdan {dev + ' ' if dev else ''}gelenlerde {EVENT_NOUN.get(ce, ce)} oranı %{pct(f['cond_share'])}.")
+    parts.append(f"Bu reklamda {who[0].lower() + who[1:]} {what} %{ra}; diğer reklamlarda aynı grupta %{rc}.")
+    parts.append(f"Karşılaştırma {f['n_ad']} ve {f['n_cmp']} oturum üzerinden yapıldı (p={f['p_value_str']}).")
+    c = rule.get("condition", {})
+    if "exit_within_s" in oc or c.get("page_prefix"):
+        action = "Reklamdaki vaat (fiyat, indirim, görsel) ile sayfa içeriğini eşitle."
+    elif c.get("has_rage_click"):
+        action = "Öfke tıklaması alan öğeyi bul ve çalışır hâle getir."
+    elif c.get("has_error"):
+        action = "Bu adımdaki JavaScript hatasını düzelt."
+    elif c.get("after_event") == "size_chart_open":
+        action = "Beden tablosunu mobilde alt sayfa olarak aç; 'Sepete ekle' butonu sabit kalsın."
+    else:
+        action = "Bu adımdaki engeli kaldır ve değişikliği A/B test ile doğrula."
+    return {"title": title, "detail": " ".join(parts), "action": action}
+
+
+def fmt_p(p: float) -> str:
+    return "<0,001" if p < 0.001 else f"{p:.3f}".replace(".", ",")
+
+
+# ---------------------------------------------------------------- verification (compare_cohorts + money + evidence)
+def verify_rule(site: str, rule: dict, date_from=None, date_to=None, full: bool = True,
+                step_fallback: str | None = None) -> dict:
+    """Run the cohort test for a validated rule. full=True also computes lost_per_day, evidence, cond_share."""
+    base = base_filters(site, date_from, date_to)
+    a = q.filters_from_rule(rule, base)
+    b = group_b(rule, base)
+    t = q.compare_cohorts(rule, a, b, rule_b=rule_b_for(rule))
+    neg = "not_event" in rule["outcome"]
+    out = {"rule": rule, "passed": bool(t["passed"]), "direction_ok": t["direction_ok"], "p_value": t["p_value"],
+           "n_ad": t["a"]["n"], "n_cmp": t["b"]["n"],
+           "rate_ad": t["a"]["positive_rate"] if neg else t["a"]["rate"],
+           "rate_cmp": t["b"]["positive_rate"] if neg else t["b"]["rate"],
+           "step_key": step_key_for(site, rule, step_fallback), "device": rule["cohort"].get("device")}
+    ad_id = rule["cohort"].get("ad_id")
+    if full and t["passed"]:
+        ce = rule["condition"].get("after_event") or rule["condition"].get("has_event")
+        out["cond_share"] = (q.cohort_rate({"outcome": {"event": ce}}, a)["rate"] if ce else None)
+        out["lost_share"] = q.lost_share(rule, base.with_(ad_id=ad_id) if ad_id else base)
+        row = None
+        if ad_id:
+            rows, _ = ad_table(base)
+            row = next((r for r in rows if r["ad_id"] == ad_id), None)
+        lpd = (row or {}).get("lost_per_day") or 0.0  # compute_losses (same number as Kampanyalar)
+        out["ad_lost_per_day"] = lpd
+        out["lost_per_day"] = round(min(lpd, lpd * out["lost_share"]), 2)
+        out["ad_name"] = (row or {}).get("name")
+        out["currency"] = (row or {}).get("currency")
+        out["evidence"] = q.evidence(rule, a, 6)
+        out["days"] = base.days
+    return out
+
+
+def facts_of(v: dict) -> dict:
+    """Display facts + allowed numbers for the writer."""
+    rule = v["rule"]
+    f = {"rate_ad": v["rate_ad"], "rate_cmp": v["rate_cmp"], "n_ad": v["n_ad"], "n_cmp": v["n_cmp"],
+         "p_value": v["p_value"], "p_value_str": fmt_p(v["p_value"]), "cond_share": v.get("cond_share"),
+         "lost_per_day": v.get("lost_per_day")}
+    vals = [pct(v["rate_ad"]), pct(v["rate_cmp"]), v["rate_ad"] * 100, v["rate_cmp"] * 100, v["n_ad"], v["n_cmp"],
+            v["p_value"], round(v["p_value"], 3), 0.001, v.get("lost_per_day"), v.get("ad_lost_per_day")]
+    if v.get("cond_share") is not None:
+        vals += [pct(v["cond_share"]), v["cond_share"] * 100]
+    if "exit_within_s" in rule["outcome"]:
+        vals.append(rule["outcome"]["exit_within_s"])
+    text_src = " ".join(str(x) for x in [v.get("ad_name"), *rule["condition"].values(), *rule["outcome"].values()])
+    vals += [float(n.replace(",", ".")) for n in _NUM.findall(text_src) if re.fullmatch(r"\d+(?:[.,]\d+)?", n)]
+    f["allowed"] = allowed_numbers(vals)
+    return f
+
+
+def insert_finding(site: str, ad_id: str | None, v: dict, text: dict) -> dict:
+    from ..db import conn
+    rule = v["rule"]
+    with conn() as c:
+        fid = c.execute(
+            "INSERT INTO findings (site_id,ad_id,title,detail,step_key,device,rule,rate_ad,n_ad,rate_cmp,n_cmp,p_value,"
+            "lost_per_day,evidence,action,status,origin) VALUES (%(site)s,%(ad)s,%(t)s,%(d)s,%(sk)s,%(dev)s,"
+            "%(rule)s::jsonb,%(ra)s,%(na)s,%(rc)s,%(nc)s,%(p)s,%(lpd)s,%(ev)s::jsonb,%(act)s,'pending','agent') "
+            "RETURNING id",
+            {"site": site, "ad": ad_id, "t": text["title"], "d": text["detail"], "sk": v.get("step_key"),
+             "dev": v.get("device"), "rule": json.dumps(rule), "ra": v["rate_ad"], "na": v["n_ad"],
+             "rc": v["rate_cmp"], "nc": v["n_cmp"], "p": v["p_value"], "lpd": v.get("lost_per_day") or 0,
+             "ev": json.dumps(v.get("evidence") or []), "act": text["action"]}).fetchone()["id"]
+    return get_finding(fid)
+
+
+def get_finding(fid: int) -> dict | None:
+    return q.get_finding(fid)
+
+
+def find_equivalent(site: str, rule: dict, statuses=("pending", "approved")) -> dict | None:
+    k = rule_key(rule)
+    for fd in q.findings(site, ad_id=rule.get("cohort", {}).get("ad_id")):
+        if fd["status"] in statuses and rule_key(fd["rule"]) == k:
+            return fd
+    return None
+
+
+def draft_action(site: str, ad_id: str | None, rule: dict, title: str | None = None, detail: str | None = None,
+                 action: str | None = None, date_from=None, date_to=None, verified: dict | None = None) -> dict:
+    """Persist a pending finding for a rule. The rule is (re)verified here; model-written text is kept only if every
+    number in it is a verified number, otherwise the deterministic template is used."""
+    types = event_types(site, date_from, date_to)
+    rule = validate_rule(dict(rule, cohort=dict(rule.get("cohort") or {}, **({"ad_id": ad_id} if ad_id else {}))), types)
+    ex = find_equivalent(site, rule)
+    if ex:
+        return {**ex, "existing": True}
+    v = verified or verify_rule(site, rule, date_from, date_to)
+    if not v["passed"]:
+        return {"error": "hypothesis failed the cohort test; no finding created",
+                "verification": {k: v[k] for k in ("p_value", "n_ad", "n_cmp", "rate_ad", "rate_cmp", "direction_ok")}}
+    f = facts_of(v)
+    tpl = template_text(rule, f)
+    text = {}
+    for k, val in (("title", title), ("detail", detail), ("action", action)):
+        text[k] = val.strip() if val and numbers_ok(val, f["allowed"]) else tpl[k]
+    return insert_finding(site, ad_id, v, text)
+
+
+# ---------------------------------------------------------------- read tools
+def get_ad_metrics(site: str, ad_id: str | None = None, date_from=None, date_to=None, limit: int = MAX_ROWS) -> dict:
+    base = base_filters(site, date_from, date_to)
+    rows, bench = ad_table(base.with_(ad_id=ad_id) if ad_id else base)
+    out = []
+    for r in rows[:limit]:
+        out.append({"ad_id": r["ad_id"], "name": r["name"], "spend": round(r["spend"]), "sessions": r["sessions"],
+                    "goal_sessions": r["goal_sessions"], "cvr_pct": round(r["cvr"] * 100, 1),
+                    "lost_money": None if r["lost_money"] is None else round(r["lost_money"]),
+                    "lost_per_day": r["lost_per_day"], "low_data": r["low_data"], "loss_status": r["loss_status"],
+                    "mobile_share_pct": round(r["mobile_share"] * 100),
+                    "worst_step": r["worst_step"] and {"key": r["worst_step"]["key"], "name": r["worst_step"]["name"],
+                                                       "rate_pct": round(r["worst_step"]["rate"] * 100, 1),
+                                                       "benchmark_pct": round(r["worst_step"]["benchmark_rate"] * 100, 1)}})
+    return {"period": {"from": str(base.date_from), "to": str(base.date_to), "days": base.days},
+            "currency": rows[0]["currency"] if rows else None,
+            "benchmark_cvr_pct": round(bench * 100, 1), "ads": out}
+
+
+def get_funnel(site: str, ad_id: str | None = None, breakdown: str | None = None, date_from=None, date_to=None) -> dict:
+    base = base_filters(site, date_from, date_to, ad_id=ad_id)
+    fn = q.funnel(base, breakdown if breakdown in ("device", "ad") else None)
+    comp = lambda steps: [{"step": s["key"], "count": s["count"], "rate_prev_pct": round(s["rate_prev"] * 100, 1)} for s in steps]  # noqa: E731
+    return {"steps": comp(fn["steps"]), "breakdown": [{"key": b["key"], "label": b["label"], "steps": comp(b["steps"])}
+                                                       for b in fn["breakdown"][:6]]}
+
+
+def list_sessions(site: str, ad_id: str | None = None, reached: str | None = None, not_reached: str | None = None,
+                  device: str | None = None, goal_reached: bool | None = None, limit: int = 10,
+                  date_from=None, date_to=None, prefer_recording: bool = False) -> dict:
+    base = base_filters(site, date_from, date_to, ad_id=ad_id, device=device)
+    lim = max(1, min(int(limit), 40))
+    res = q.sessions(base, goal_reached=goal_reached, reached=reached, not_reached=not_reached,
+                     limit=lim * 3 if prefer_recording else lim)
+    rows = res["rows"]
+    if prefer_recording:
+        rows = sorted(rows, key=lambda r: not r["has_recording"])[:lim]
+    names = ad_names(site)
+    return {"total": res["total"], "sessions": [
+        {"id": r["id"], "device": r["device"], "duration_s": r["duration_s"], "furthest_step": r["furthest_step"],
+         "goal": r["goal_reached"], "rage": r["has_rage_click"], "error": r["has_error"], "recording": r["has_recording"],
+         "ad": names.get(r["ad_id"], r["ad_id"])} for r in rows]}
+
+
+def get_session_timeline(site: str | None, session_id: str, max_lines: int = 18) -> dict:
+    d = q.session_detail(session_id)
+    if not d:
+        return {"error": "session not found"}
+    lines = d["timeline_text"].splitlines()
+    if len(lines) > max_lines:
+        lines = lines[:max_lines - 1] + [f"... (+{len(lines) - max_lines + 1} satır)"]
+    types = [e["type"] for e in d["events"]]
+    ad = ad_names(site).get(d["ad_id"], d["ad_id"]) if site else d["ad_id"]
+    return {"session_id": session_id, "device": d["device"], "ad": ad, "duration_s": d["duration_s"],
+            "furthest_step": d["furthest_step"], "goal_reached": d["goal_reached"], "timeline": "\n".join(lines),
+            "signals": {"rage_click": d["has_rage_click"], "js_error": d["has_error"],
+                        "size_chart_open": "size_chart_open" in types, "exit_after_s": d["duration_s"],
+                        "has_recording": d["has_recording"]},
+            "_types": sorted(set(types)),
+            "_pages": sorted({e["path"] for e in d["events"] if e["type"] == "page_view" and e["path"]})}
+
+
+def get_snapshot(site: str, session_id: str, t_ms: int = 0) -> dict:
+    return {"available": False, "note": "Ekran görüntüsü bu sürümde yok; zaman çizelgesini kullan."}
+
+
+def compare_cohorts(site: str, rule: dict, date_from=None, date_to=None) -> dict:
+    try:
+        rule = validate_rule(rule, event_types(site, date_from, date_to))
+    except ValueError as e:
+        return {"error": f"invalid rule: {e}"}
+    v = verify_rule(site, rule, date_from, date_to, full=False)
+    return {"rule": rule, "passed": v["passed"], "rate_ad_pct": round(v["rate_ad"] * 100, 1), "n_ad": v["n_ad"],
+            "rate_cmp_pct": round(v["rate_cmp"] * 100, 1), "n_cmp": v["n_cmp"], "p_value": round(v["p_value"], 4),
+            "direction_ok": v["direction_ok"]}
+
+
+def run_query(site: str, spec: dict, date_from=None, date_to=None) -> dict:
+    base = base_filters(site, date_from, date_to)
+    try:
+        r = q.run_query(base, event=spec.get("event"), measure=spec.get("measure", "count"),
+                        breakdown=spec.get("breakdown"), granularity=spec.get("granularity", "total"),
+                        filters=spec.get("filters"))
+    except ValueError as e:
+        return {"error": str(e)}
+    return {"total": r["total"], "rows": r["rows"][:30]}
+
+
+# ---------------------------------------------------------------- LLM-facing registry
+def _fn(name, desc, props, req=()):
+    return {"type": "function", "function": {"name": name, "description": desc,
+                                              "parameters": {"type": "object", "properties": props, "required": list(req)}}}
+
+
+_RULE = {"type": "object", "description": "metrics.md rule: {cohort:{ad_id,device}, condition:{after_event|has_event|"
+         "has_rage_click|has_error|page_prefix}, outcome:{event|not_event|exit_within_s}}"}
+TOOL_SCHEMAS = [
+    _fn("get_ad_metrics", "Reklam metrikleri: harcama, oturum, dönüşüm, kaybedilen para, en zayıf adım.",
+        {"ad_id": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"}}),
+    _fn("get_funnel", "Huni adımları; breakdown=device ile cihaz kırılımı.",
+        {"ad_id": {"type": "string"}, "breakdown": {"type": "string", "enum": ["device", "ad"]}}),
+    _fn("list_sessions", "Oturum listesi (filtreli).",
+        {"ad_id": {"type": "string"}, "reached": {"type": "string"}, "not_reached": {"type": "string"},
+         "device": {"type": "string"}, "goal_reached": {"type": "boolean"}, "limit": {"type": "integer"}}),
+    _fn("get_session_timeline", "Bir oturumun Türkçe zaman çizelgesi ve sinyalleri.",
+        {"session_id": {"type": "string"}}, ["session_id"]),
+    _fn("get_snapshot", "(P2) Oturumun belirli anının ekran görüntüsü.",
+        {"session_id": {"type": "string"}, "t_ms": {"type": "integer"}}, ["session_id"]),
+    _fn("compare_cohorts", "Bir kuralı istatistiksel olarak sına (reklam kohortu vs diğer reklamlar).",
+        {"rule": _RULE}, ["rule"]),
+    _fn("query", "Serbest olay sorgusu.",
+        {"spec": {"type": "object", "description": "{event, measure: count|visitors|sessions, breakdown: ad|device|path|source|browser|os, granularity: total|day}"}},
+        ["spec"]),
+    _fn("draft_action", "Doğrulanmış bir hipotezden bekleyen bulgu oluşturur (kod yeniden doğrular).",
+        {"ad_id": {"type": "string"}, "rule": _RULE, "title": {"type": "string"}, "detail": {"type": "string"},
+         "action": {"type": "string"}}, ["ad_id", "rule"]),
+    _fn("investigate", "Bir reklam için tam inceleme: neden satmıyor? Örnekler okunur, hipotez sınanır, bulgu üretilir.",
+        {"ad_id": {"type": "string"}}),
+]
+
+TOOL_LABELS = {
+    "get_ad_metrics": "Reklam metrikleri okunuyor", "get_funnel": "Huni adımları okunuyor",
+    "list_sessions": "Oturumlar listeleniyor", "get_session_timeline": "Oturum zaman çizelgesi okunuyor",
+    "get_snapshot": "Ekran görüntüsü alınıyor", "compare_cohorts": "Hipotez sınanıyor",
+    "query": "Olay sorgusu çalıştırılıyor", "draft_action": "Bulgu taslağı hazırlanıyor",
+    "investigate": "İnceleme başlatılıyor",
+}
+
+
+def call_tool(site: str, name: str, args: dict, date_from=None, date_to=None) -> dict:
+    """Dispatch an LLM tool call; never raises (errors are returned as {"error"} so the model can recover)."""
+    a = args or {}
+    df, dt = a.get("from") or date_from, a.get("to") or date_to
+    try:
+        if name == "get_ad_metrics":
+            return get_ad_metrics(site, a.get("ad_id"), df, dt)
+        if name == "get_funnel":
+            return get_funnel(site, a.get("ad_id"), a.get("breakdown"), df, dt)
+        if name == "list_sessions":
+            return list_sessions(site, a.get("ad_id"), a.get("reached"), a.get("not_reached"), a.get("device"),
+                                 a.get("goal_reached"), a.get("limit", 10), df, dt)
+        if name == "get_session_timeline":
+            r = get_session_timeline(site, str(a.get("session_id")))
+            r.pop("_types", None)
+            r.pop("_pages", None)
+            return r
+        if name == "get_snapshot":
+            return get_snapshot(site, str(a.get("session_id")), int(a.get("t_ms") or 0))
+        if name == "compare_cohorts":
+            return compare_cohorts(site, a.get("rule") or {}, df, dt)
+        if name == "query":
+            return run_query(site, a.get("spec") or {}, df, dt)
+        if name == "draft_action":
+            return draft_action(site, a.get("ad_id"), a.get("rule") or {}, a.get("title"), a.get("detail"),
+                                a.get("action"), df, dt)
+        return {"error": f"unknown tool {name}"}
+    except Exception as e:  # noqa: BLE001
+        return {"error": f"{type(e).__name__}: {e}"}

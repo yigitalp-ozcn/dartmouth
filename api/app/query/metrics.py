@@ -2,10 +2,44 @@
 from datetime import timedelta
 
 from ..db import fetchall, fetchone
-from .core import (DEVICE_LABELS, Filters, delta, get_goals, get_steps, goal_sql,
+from .core import (DEVICE_LABELS, Filters, delta, get_goals, get_steps, goal_sql, iso, num,
                    primary_goal, ratio, step_selects, where)
 
 LOW_DATA = 30
+
+
+# ---------------- findings (agent output; read) ----------------
+_FINDING_SELECT = ("SELECT f.*, m.name AS ad_name FROM findings f "
+                   "LEFT JOIN meta_ads m ON m.site_id=f.site_id AND m.id=f.ad_id ")
+
+
+def _finding(r: dict) -> dict:
+    return {"id": r["id"], "ad_id": r["ad_id"], "ad_name": r.get("ad_name"), "created_at": iso(r["created_at"]),
+            "title": r["title"], "detail": r["detail"], "step_key": r["step_key"], "device": r["device"],
+            "rule": r["rule"], "rate_ad": r["rate_ad"], "n_ad": r["n_ad"], "rate_cmp": r["rate_cmp"],
+            "n_cmp": r["n_cmp"], "p_value": r["p_value"], "lost_per_day": num(r["lost_per_day"]),
+            "evidence": r["evidence"], "action": r["action"], "status": r["status"], "origin": r["origin"]}
+
+
+def findings(site: str, status: str | None = None, ad_id: str | None = None, limit: int | None = None) -> list[dict]:
+    p = {"s": site, "st": status, "ad": ad_id, "lim": limit}
+    rows = fetchall(
+        _FINDING_SELECT + "WHERE f.site_id=%(s)s AND (%(st)s::text IS NULL OR f.status=%(st)s) "
+        "AND (%(ad)s::text IS NULL OR f.ad_id=%(ad)s) "
+        "ORDER BY (f.status='pending') DESC, f.lost_per_day DESC, f.id LIMIT %(lim)s", p)
+    return [_finding(r) for r in rows]
+
+
+def get_finding(fid: int) -> dict | None:
+    r = fetchone(_FINDING_SELECT + "WHERE f.id=%(i)s", {"i": fid})
+    return _finding(r) if r else None
+
+
+def set_finding_status(fid: int, status: str) -> dict | None:
+    if status not in ("approved", "rejected", "pending"):
+        raise ValueError("bad status")
+    r = fetchone("UPDATE findings SET status=%(st)s WHERE id=%(i)s RETURNING id", {"st": status, "i": fid})
+    return get_finding(fid) if r else None
 
 
 def campaigns(f: Filters, group_by: str = "utm_campaign") -> dict:

@@ -51,6 +51,18 @@ Session analytics accept a required `site`, optional inclusive `from` and `to` d
 - `GET /api/saved_reports?site=…` lists reports. `POST /api/saved_reports` accepts `site`, `name` and query `spec`. `DELETE /api/saved_reports/{id}` removes one.
 - `GET /api/heatmap/pages` lists paths and page-view counts. `GET /api/heatmap/clicks` accepts a path and device and returns points, maximum density, dimensions and a snapshot URL. `GET /api/heatmap/scroll` returns scroll-depth bands and snapshot metadata. `GET /api/heatmap/snapshot` serves the page image.
 
+## Investigation agent
+
+See `agent.md`. Streams are `text/event-stream` with events `thread`, `step` (`tool`, `label`, optional `mode`), `text` (`delta`), `finding` (finding object) and `done`.
+
+- `GET /api/agent/status?site=…&from&to` returns `{"llm": false, "model": "meta/muse-glimmer-30b", "mode": "basic", "ready": true, "reason": null}`. `mode` is `basic` without `LLM_API_KEY`. With `site`, `ready` says whether any ad has `loss_status = "ok"`; otherwise `reason` carries the Turkish sentence the agent says. Unknown site 404.
+- `POST /api/agent/chat` accepts `site`, `thread_id` (nullable), `message` and `context` (`page`, `from`, `to`, `ad_id`) and streams the answer.
+- `POST /api/agent/investigate?site=…&ad_id&from&to` streams one investigation.
+- `GET /api/agent/threads?site=…` lists threads (`id`, `title`, `created_at`); `GET /api/agent/threads/{id}` returns its messages (a finding message carries the finding).
+- `GET /api/findings?site=…&status&ad_id` lists findings, pending first then by `lost_per_day`. `POST /api/findings/{id}/approve` and `/reject` set the status and return the finding; unknown id 404. A finding has `id`, `ad_id`, `ad_name` (from `meta_ads`), `created_at`, `title`, `detail`, `step_key`, `device`, `rule`, `rate_ad`, `n_ad`, `rate_cmp`, `n_cmp`, `p_value`, `lost_per_day`, `evidence` (`session_id`, `t_ms`, `note`), `action`, `status` and `origin`.
+
+Model settings (`.env`): `LLM_API_KEY` (empty = Basit mod), `LLM_BASE_URL`, `LLM_MODEL`, `LLM_VISION_MODEL`.
+
 ## Meta connection (read-only)
 
 The connection uses Facebook Login for Business with the `ads_read` permission only; nothing is ever written to Meta. Settings come from `.env`: `META_APP_ID`, `META_APP_SECRET`, `META_CONFIG_ID`, `META_REDIRECT_URI` (`{PUBLIC_API_URL}/api/meta/callback`), `META_GRAPH_VERSION`, `TOKEN_ENCRYPTION_KEY` (Fernet) and the optional development token `META_ACCESS_TOKEN`. The access token is stored encrypted and never appears in a response or a log line; Graph calls send it in the `Authorization` header, not the URL (the only exceptions are the two calls where Meta requires the token as a parameter: `fb_exchange_token` and `debug_token`'s `input_token`; request URLs are never logged), and every Graph request carries `appsecret_proof` (hex HMAC-SHA256 of the token keyed with `META_APP_SECRET`); without `META_APP_SECRET` no request is sent. Sample sites never call Meta.

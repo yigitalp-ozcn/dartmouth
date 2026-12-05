@@ -30,6 +30,10 @@ services:
       META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
       META_ACCESS_TOKEN: ${META_ACCESS_TOKEN:-}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-https://openrouter.ai/api/v1}
+      LLM_MODEL: ${LLM_MODEL:-meta/muse-glimmer-30b}
+      LLM_VISION_MODEL: ${LLM_VISION_MODEL:-}
       META_SYNC_INTERVAL_MIN: ${META_SYNC_INTERVAL_MIN:-60}
     volumes:
       - appdata:/data          # rrweb recordings + heatmap snapshots
