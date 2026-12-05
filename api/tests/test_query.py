@@ -85,7 +85,7 @@ def test_cvr_and_benchmark():
 
 def test_lost_money_formula():
     by, bench = rows()
-    expected = 100 * max(0, 1 - 0.1 / (16 / 90))
+    expected = 100 * max(0, 1 - 0.1 / (12 / 50))  # leave-one-out: other ads 12/50
     assert by["q1"]["lost_money"] == pytest.approx(expected, abs=0.01)
     assert by["q1"]["lost_per_day"] == pytest.approx(expected, abs=0.01)  # 1 day
     assert by["q2"]["lost_money"] == 0.0  # above average

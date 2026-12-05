@@ -21,7 +21,7 @@ Every screen and every agent tool reads these from the query layer. Never recomp
 | cost_per_session | spend / sessions |
 | cost_per_goal (CPA) | spend / goal_sessions (null if 0) |
 | landing_loss_rate | max(0, (link_clicks − sessions) / link_clicks) — Meta clicks that never opened a session |
-| benchmark_cvr | cvr over **all ad sessions of the site** in the period (all ads pooled) |
+| benchmark_cvr | per ad: cvr of the site's **other** ad sessions in the period (leave-one-out; falls back to all ads if others < 30 sessions). Response field `benchmark_cvr` = all ads pooled. |
 | **lost_money** | `spend × max(0, 1 − cvr / benchmark_cvr)` — post-click money lost vs. the site's own ad average. 0 for ads at/above average. If `sessions < 30` → `null` and `low_data=true`. |
 | lost_per_day | lost_money / days |
 | worst_step | funnel step with the largest negative gap `(step_rate_ad − step_rate_benchmark)` where step_rate = reached(step)/reached(previous step) |

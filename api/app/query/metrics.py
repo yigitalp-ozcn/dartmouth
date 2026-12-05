@@ -39,7 +39,8 @@ def set_finding_status(fid: int, status: str) -> dict | None:
 
 # ---------------- ads ----------------
 def ad_rows(f: Filters, with_benchmark: bool = False):
-    """AdRow list sorted by lost_money desc. Benchmark = pooled cvr of all ad sessions (all ads)."""
+    """AdRow list sorted by lost_money desc. Per-ad benchmark = pooled cvr of the OTHER ads (leave-one-out),
+    so a dominant ad cannot drag its own benchmark down. Response benchmark_cvr = pooled cvr of all ads."""
     f = f.resolved()
     goal = primary_goal(f.site, f.goal_id)
     steps = get_steps(f.site)
@@ -89,19 +90,24 @@ def ad_rows(f: Filters, with_benchmark: bool = False):
         g = s["goal_n"] if s else 0
         cvr = ratio(g, n)
         low = n < LOW_DATA
-        lost = None if low else spend * max(0.0, 1 - (cvr / bench if bench else 1))
+        o_n, o_g = tot_n - n, tot_g - g
+        ad_bench = ratio(o_g, o_n) if o_n >= LOW_DATA else bench
+        lost = None if low else spend * max(0.0, 1 - (cvr / ad_bench if ad_bench else 1))
         worst = None
         if s and n:
             cnt = {st["idx"]: s[f"r{st['idx']}"] for st in steps}
+            other = {k: tot_steps[k] - cnt[k] for k in cnt}
+            ad_bench_rates = ({st["idx"]: step_rate(other, st["idx"]) for st in steps}
+                              if other[steps[0]["idx"]] >= LOW_DATA else bench_rates)
             best = None
             for st in steps[1:]:
-                gap = step_rate(cnt, st["idx"]) - bench_rates[st["idx"]]
+                gap = step_rate(cnt, st["idx"]) - ad_bench_rates[st["idx"]]
                 if gap < 0 and (best is None or gap < best[0]):
                     best = (gap, st)
             if best:
                 st = best[1]
                 worst = {"key": st["key"], "name": st["name"], "rate": round(step_rate(cnt, st["idx"]), 4),
-                         "benchmark_rate": round(bench_rates[st["idx"]], 4)}
+                         "benchmark_rate": round(ad_bench_rates[st["idx"]], 4)}
         rows.append({
             "ad_id": a["id"], "name": a["name"], "campaign_name": a["campaign_name"], "status": a["status"],
             "image_url": a["image_url"], "spend": round(spend, 2), "impressions": imps, "link_clicks": clicks,
