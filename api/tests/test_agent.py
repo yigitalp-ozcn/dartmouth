@@ -134,12 +134,13 @@ def test_invented_number_corrected_or_replaced(script):
 
 
 def test_failed_hypothesis_and_invented_event_write_nothing(script):
+    before = [f["id"] for f in q.findings(SITE, ad_id=AD1)]
     bad_event = {"cohort": {"ad_id": AD1}, "condition": {"after_event": "magic_click"}, "outcome": {"not_event": "purchase"}}
     fake = script([call("compare_cohorts", {"rule": FAIL_RULE}, 1), call("draft_action", {"ad_id": AD1, "rule": FAIL_RULE}, 2),
                    call("draft_action", {"ad_id": AD1, "rule": bad_event}, 3),
                    AIMessage(content="Yeterli kanıt bulamadım. Önerim: dönemi genişletmek.")])
     ev = run(chat_mod.chat_stream(SITE, None, "Kış kabanını incele", {}))
-    assert not of(ev, "finding") and not q.findings(SITE, ad_id=AD1)
+    assert not of(ev, "finding") and [f["id"] for f in q.findings(SITE, ad_id=AD1)] == before
     assert text(ev).startswith("Yeterli kanıt bulamadım")
     assert fake is not None
 
@@ -207,7 +208,8 @@ def test_no_data(monkeypatch):
     monkeypatch.setattr(config, "LLM_API_KEY", "test-key")
     with TestClient(app) as c:
         st = c.get("/api/agent/status", params={"site": EMPTY}).json()
-        assert st == {"llm": True, "model": config.LLM_MODEL, "mode": "llm", "ready": False, "reason": T.NO_DATA}
+        assert st == {"llm": True, "model": config.LLM_MODEL, "mode": "llm", "ready": False,
+                      "reason": "Meta hesabı bağlı değil.", "reason_code": "not_connected"}
         assert c.get("/api/findings", params={"site": EMPTY}).json() == []
 
 
@@ -273,6 +275,7 @@ def test_schema_drops_old_ad_tables_keeps_findings():
             c.execute("CREATE TABLE ads (id text PRIMARY KEY, site_id text, name text)")
             c.execute("CREATE TABLE ad_insights (ad_id text REFERENCES ads(id), date date)")
             c.execute("INSERT INTO ads VALUES ('xad', %s, 'Eski')", (SITE,))
+            c.execute("INSERT INTO ads SELECT DISTINCT ad_id,site_id,'Existing' FROM findings WHERE ad_id IS NOT NULL ON CONFLICT DO NOTHING")
             c.execute("ALTER TABLE findings ADD CONSTRAINT findings_ad_id_fkey FOREIGN KEY (ad_id) REFERENCES ads(id)")
             fid = c.execute("INSERT INTO findings (site_id,ad_id,title,detail,rule,rate_ad,n_ad,rate_cmp,n_cmp,p_value,"
                             "lost_per_day,evidence,action) VALUES (%s,'xad','t','d','{}',0,0,0,0,1,0,'[]','a') "
@@ -293,3 +296,73 @@ def test_real_model_investigation():
     tools = [s["tool"] for s in of(ev, "step")]
     assert "get_ad_metrics" in tools and "compare_cohorts" in tools
     assert text(ev) and ev[-1]["event"] == "done"
+
+
+def test_readiness_separates_no_data_from_insufficient_data(monkeypatch):
+    """no_data: connected + account selected but never synced / no ad has spend or sessions.
+    insufficient_data: data exists but no ad reaches the 30-session rule."""
+    from app.agent import routes
+
+    def status(last_sync):
+        return {"connected": True, "account": {"id": "a"}, "last_sync_at": last_sync}
+
+    def ready(last_sync, rows):
+        monkeypatch.setattr(routes.meta_store, "status", lambda site: status(last_sync))
+        monkeypatch.setattr(routes.T, "ad_table", lambda f: (rows, 0.0))
+        return routes._readiness("any-site")
+
+    few = [{"spend": 12.0, "sessions": 5, "loss_status": "low_data"}]
+    never = ready(None, [])
+    assert never["reason_code"] == "no_data" and "senkronize" in never["reason"] and never["ready"] is False
+    assert ready("2026-12-01T00:00:00+00:00", [])["reason_code"] == "no_data"
+    assert ready("2026-12-01T00:00:00+00:00", [{"spend": 0, "sessions": 0, "loss_status": "no_spend"}])["reason_code"] == "no_data"
+    low = ready("2026-12-01T00:00:00+00:00", few)
+    assert low["reason_code"] == "insufficient_data" and low["reason"] == T.NO_DATA
+    assert ready("2026-12-01T00:00:00+00:00", [{"spend": 9, "sessions": 40, "loss_status": "ok"}])["ready"] is True
+
+
+def test_suggestions_question_sets_by_screen(monkeypatch):
+    """Overview/campaigns get the ad and loss questions only when ready; compare keeps its own set."""
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.agent import routes
+    client = TestClient(app)
+
+    def questions(page, ready):
+        monkeypatch.setattr(routes, "_readiness", lambda *a, **k: {"ready": ready, "reason_code": None, "reason": None})
+        r = client.get("/api/agent/suggestions", params={"site": SITE, "page": page})
+        assert r.status_code == 200
+        return r.json()["questions"]
+
+    ad_loss = ["En çok para kaybettiren reklam hangisi?", "Hangi kampanya en çok hedef getiriyor?"]
+    for page in ("overview", "campaigns"):
+        assert questions(page, True) == ad_loss
+        assert questions(page, False) != ad_loss
+        assert not any("reklam" in s for s in questions(page, False))
+    # compare is never replaced by the ad questions, ready or not
+    assert questions("compare", True) == questions("compare", False) == [
+        "Hangi kaynak mobilde kötü?", "Masaüstü ile mobil farkı nereden geliyor?"]
+
+
+def test_thread_endpoint_returns_object_messages_with_text_and_findings():
+    """GET /api/agent/threads/{id}: every message content is an object; text and finding_id/finding survive."""
+    import uuid
+    from fastapi.testclient import TestClient
+    from app.main import app
+    tid = "thr-" + uuid.uuid4().hex[:8]
+    with conn() as c:
+        c.execute("INSERT INTO agent_threads (id,site_id,title) VALUES (%s,%s,'Şekil')", (tid, SITE))
+        fid = c.execute("INSERT INTO findings (site_id,origin,title,detail,rule,rate_ad,n_ad,rate_cmp,n_cmp,p_value,lost_per_day,"
+                        "evidence,action,status) VALUES (%s,'agent','T','D','{}'::jsonb,.01,100,.05,100,.01,1,'[]'::jsonb,'A','pending') "
+                        "RETURNING id", (SITE,)).fetchone()
+    fid = fid["id"]
+    chat_mod.add_message(tid, "user", {"text": "Soru?", "context": {"page": "overview"}})
+    chat_mod.add_message(tid, "assistant", {"text": "Yanıt"})
+    chat_mod.add_message(tid, "assistant", {"finding_id": fid})
+    body = TestClient(app).get(f"/api/agent/threads/{tid}").json()
+    msgs = body["messages"]
+    assert [m["role"] for m in msgs] == ["user", "assistant", "assistant"]
+    assert all(isinstance(m["content"], dict) for m in msgs)
+    assert msgs[0]["content"]["text"] == "Soru?" and msgs[1]["content"]["text"] == "Yanıt"
+    assert msgs[2]["content"]["finding_id"] == fid and msgs[2]["content"]["finding"]["id"] == fid
+    assert body["site"] == SITE and body["title"] == "Şekil"

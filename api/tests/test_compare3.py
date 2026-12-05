@@ -155,3 +155,28 @@ def test_agent_compare_tool_equals_query_and_keeps_site():
     assert (a_buy["numerator"], a_buy["denominator"], a_buy["flag"]) == (4, 200, "below")
     assert "Reklam A / Satın alma" in out["below"]
     assert "error" in json.loads(tools["compare"].invoke({"cols": "device"}))
+
+
+def test_grand_total_low_data_boundary_0_29_30():
+    """total.low_data flips exactly at LOW_DATA_MIN (30) sessions; an empty selection is low data."""
+    day = date(2026, 11, 11)
+    f = q.Filters(site=SITE, date_from=day, date_to=day)
+    # 0 sessions that day
+    t0 = q.compare(f, "device", "source", "conversion")["total"]
+    assert t0["sessions"] == 0 and t0["low_data"] is True
+    for n, low_expected in ((29, True), (30, False)):
+        with conn() as c:
+            c.execute("DELETE FROM sessions WHERE site_id=%s AND id LIKE 'bd%%'", (SITE,))
+            for i in range(n):
+                t = datetime(2026, 11, 11, 9, 0, tzinfo=timezone.utc) + timedelta(seconds=i)
+                c.execute("INSERT INTO visitors (id,site_id,first_seen) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING", (f"bdv{i}", SITE, t))
+                c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,device,source,landing_path,page_count) "
+                          "VALUES (%s,%s,%s,%s,%s,'mobile','direct','/',1)", (f"bd{i}", SITE, f"bdv{i}", t, t))
+                c.execute("INSERT INTO events (site_id,session_id,visitor_id,ts,type,path) VALUES (%s,%s,%s,%s,'page_view','/')",
+                          (SITE, f"bd{i}", f"bdv{i}", t))
+        for metric in ("conversion", "visitors"):
+            tot = q.compare(f, "device", "source", metric)["total"]
+            assert tot["sessions"] == n and tot["low_data"] is low_expected, (n, metric, tot)
+    with conn() as c:
+        c.execute("DELETE FROM sessions WHERE site_id=%s AND id LIKE 'bd%%'", (SITE,))
+        c.execute("DELETE FROM visitors WHERE site_id=%s AND id LIKE 'bdv%%'", (SITE,))

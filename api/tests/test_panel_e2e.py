@@ -537,9 +537,10 @@ def test_meta_screens():
         open_panel(page, "/settings?site=demo&tab=meta")
         page.get_by_text("Lina Studio Reklam Hesabı").wait_for()
         expect(page.get_by_text("Örnek hesap", exact=True)).to_be_visible()
-        assert page.get_by_role("button", name="Bağlantıyı kes").count() == 0
+        # sample accounts show the button; it only explains (see test_live_review_account_empty_total_badge...)
+        assert page.get_by_role("button", name="Bağlantıyı kes").count() == 1
         page.get_by_role("button", name="Şimdi senkronize et").click()
-        page.get_by_text("Örnek veride senkronizasyon yapılmaz", exact=False).wait_for()
+        page.get_by_text("Bu örnek sitedir, gerçek hesabını kendi sitende bağla", exact=False).wait_for()  # explained locally, no Meta/API call
         page.get_by_text("3 tamam · 1 kısmi · 0 eksik").wait_for()
         page.get_by_role("button", name="Kopyala").first.click()
         assert "ad_id={{ad.id}}" in page.evaluate("navigator.clipboard.readText()")
@@ -746,6 +747,7 @@ def test_phase1_data_trust():
 
 
 def _phase2_page(p):
+    OUT.mkdir(parents=True, exist_ok=True)
     browser = p.chromium.launch()
     page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
     errors = []
@@ -1038,7 +1040,7 @@ def test_phase4_live_journeys_paths():
         expect(root).to_contain_text("Satın alma")
         expect(page.locator('[data-testid="path-node"][data-path="/checkout"][data-depth="1"]')).to_be_visible()
         cart = page.locator('[data-testid="path-node"][data-path="/cart"][data-depth="2"]')
-        cart.get_by_role("button", name="Dalları aç").click()
+        expect(cart.get_by_role("button", name="Dalları kapat")).to_have_attribute("aria-expanded", "true")
         expect(page.locator('[data-testid="path-node"][data-depth="3"]').first).to_be_visible()
         page.screenshot(path=str(OUT / "phase4-paths-backward.png"), full_page=True)
         shop_browser.close()
@@ -1169,3 +1171,234 @@ def test_phase5_privacy():
             fetchone("DELETE FROM sites WHERE id=%s RETURNING id", (RET,))
             browser.close()
     assert not [e for e in errors if "/collect" not in e], errors
+
+
+def test_live_review_history_and_findings_compatibility():
+    """Read-only regression: persisted nested content, legacy text and finding-only messages survive reopening."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("requires the isolated sample fixture")
+    with sync_playwright() as p:
+        browser, page, errors = _phase2_page(p)
+        page.route("**/api/agent/status*", lambda route: route.fulfill(json={
+            "llm": True, "mode": "llm", "model": "test", "ready": False,
+            "reason_code": "insufficient_data", "reason": "Az veri"}))
+        page.route("**/api/agent/threads?*", lambda route: route.fulfill(json=[{
+            "id": "review-history", "title": "Geçmiş biçim testi", "created_at": "2026-01-01T00:00:00Z"}]))
+        finding = {"id": 991, "ad_id": None, "ad_name": "Test reklamı", "title": "Kaydedilmiş bulgu",
+                   "detail": "Geçmişteki kanıt korunur", "device": None, "rate_ad": .01, "n_ad": 100,
+                   "rate_cmp": .05, "n_cmp": 100, "p_value": .01, "lost_per_day": 10,
+                   "evidence": [], "action": "Ödeme adımını incele", "status": "approved"}
+        page.route("**/api/agent/threads/review-history", lambda route: route.fulfill(json={"messages": [
+            {"role": "user", "content": {"text": "Kayıtlı soru", "context": {"page": "overview"}}},
+            {"role": "assistant", "content": {"text": "Kayıtlı yanıt"}},
+            {"role": "assistant", "content": {"finding_id": 991, "finding": finding}},
+            {"role": "assistant", "content": "Eski metin biçimi"},
+            {"role": "assistant", "text": "Üst düzey eski metin"},
+            {"role": "assistant", "content": {"unexpected": {"value": 1}}},
+        ]}))
+        open_panel(page, "/agent?site=demo")
+        page.get_by_role("button", name="Geçmiş biçim testi", exact=True).click()
+        for text in ["Kayıtlı soru", "Kayıtlı yanıt", "Kaydedilmiş bulgu", "Eski metin biçimi", "Üst düzey eski metin"]:
+            expect(page.get_by_text(text, exact=True)).to_be_visible()
+        expect(page.get_by_text("[object Object]", exact=True)).to_have_count(0)
+        # Reopening uses the same adapter, rather than relying on the streamed message state.
+        page.get_by_role("button", name="Yeni sohbet", exact=True).click()
+        page.get_by_role("button", name="Geçmiş biçim testi", exact=True).click()
+        expect(page.get_by_role("heading", name="Kaydedilmiş bulgu")).to_be_visible()
+        page.screenshot(path=str(OUT / "review-chat-history.png"), full_page=True)
+        browser.close()
+    assert not errors, errors
+
+
+def test_live_review_paths_render_api_depth_and_reset_collapse():
+    """Every returned path node is initially rendered; changing the tree restores the full selected depth."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("requires the isolated sample fixture")
+    def node_count(node):
+        return 1 + sum(node_count(child) for child in node["children"])
+    with sync_playwright() as p:
+        browser, page, errors = _phase2_page(p)
+        open_panel(page, "/paths?site=demo&steps=4")
+        tree = page.request.get(URL + "/api/paths", params={"site": "demo", "steps": 4}).json()
+        expect(page.get_by_test_id("path-node")).to_have_count(node_count(tree["root"]))
+        root = page.locator('[data-testid="path-node"][data-depth="0"]')
+        root.get_by_role("button", name="Dalları kapat").click()
+        expect(page.get_by_test_id("path-node")).to_have_count(1)
+        expect(root.get_by_test_id("path-collapsed-badge")).to_have_text(f"{len(tree['root']['children'])} dal kapalı")
+        expect(root.get_by_role("button", name="Dalları aç")).to_have_attribute("aria-expanded", "false")
+        page.get_by_label("Adım", exact=True).select_option("5")
+        tree = page.request.get(URL + "/api/paths", params={"site": "demo", "steps": 5}).json()
+        expect(page.get_by_test_id("path-node")).to_have_count(node_count(tree["root"]))
+        # The wide tree scrolls inside its section, never widening the document.
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.screenshot(path=str(OUT / "review-paths-all-levels.png"), full_page=True)
+        browser.close()
+    assert not errors, errors
+
+
+def test_live_review_docked_agent_mobile_and_context():
+    """The desktop helper never blocks the page; small screens retain the modal, without document overflow."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("requires the isolated sample fixture")
+    OUT.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser, page, errors = _phase2_page(p)
+        page.route("**/api/agent/status*", lambda route: route.fulfill(json={
+            "llm": True, "mode": "llm", "model": "test", "ready": True, "reason_code": None}))
+        page.route("**/api/agent/chat", lambda route: route.fulfill(content_type="text/event-stream", body=
+            'event: text\ndata: {"delta":"Yerel arayüz test yanıtı"}\n\nevent: done\ndata: {}\n\n'))
+        seen_suggestions = []
+        page.on("request", lambda request: seen_suggestions.append(request.url) if "/api/agent/suggestions?" in request.url else None)
+        open_panel(page, "/?site=demo")
+        bar = page.get_by_test_id("agent-bar")
+        bar.get_by_role("textbox").fill("Bu ekranı açık tut")
+        bar.get_by_role("textbox").press("Enter")
+        sheet = page.get_by_test_id("agent-sheet")
+        expect(sheet).to_have_attribute("data-mode", "docked")
+        expect(sheet.get_by_test_id("agent-answer")).to_contain_text("Yerel arayüz test yanıtı")
+        expect(page.locator('[data-slot="sheet-overlay"]')).to_have_count(0)
+        # This ordinary page control remains actionable while the helper is open.
+        bar.get_by_role("textbox").click()
+        before = page.evaluate("scrollY")
+        page.mouse.move(600, 600)
+        page.mouse.wheel(0, 500)
+        page.wait_for_timeout(150)
+        assert page.evaluate("scrollY") > before
+        page.screenshot(path=str(OUT / "review-agent-docked.png"), full_page=True)
+        page.keyboard.press("Escape")
+        expect(sheet).to_have_count(0)
+        for width in (1023, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            open_panel(page, "/?site=demo")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            live = page.get_by_test_id("live-indicator")
+            box = live.bounding_box()
+            assert box and box["x"] >= 0 and box["x"] + box["width"] <= width
+            bar.get_by_role("textbox").fill("Mobil panel")
+            bar.get_by_role("textbox").press("Enter")
+            expect(sheet).to_have_attribute("data-mode", "modal")
+            expect(page.locator('[data-slot="sheet-overlay"]')).to_have_count(1)
+            page.keyboard.press("Escape")
+            expect(sheet).to_have_count(0)
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        open_panel(page, "/settings?site=demo")
+        expect(bar).to_have_count(0)
+        # Each heatmap choice is sent in the suggestions request, and is part of its cache key.
+        open_panel(page, "/heatmap?site=demo")
+        first = page.get_by_role("combobox", name="Sayfa", exact=True)
+        first.click()
+        options = page.get_by_role("option")
+        if options.count() > 1:
+            chosen = options.nth(1).inner_text().split()[0]
+            options.nth(1).click()
+            page.wait_for_timeout(500)
+            from urllib.parse import parse_qs, urlparse
+            assert any(parse_qs(urlparse(url).query).get("path") == [chosen] and
+                       parse_qs(urlparse(url).query).get("page") == ["heatmap"] for url in seen_suggestions)
+        else:
+            page.keyboard.press("Escape")
+        browser.close()
+    assert not errors, errors
+
+
+def test_live_review_account_empty_total_badge_and_heatmap_groups():
+    """Read-only response fixtures cover configuration errors and composite heatmap identities."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("requires the isolated sample fixture")
+    with sync_playwright() as p:
+        browser, page, errors = _phase2_page(p)
+        status = page.request.get(URL + "/api/meta/status", params={"site": "demo"}).json()
+        status.update(connected=True, source="oauth", account=None)
+        page.route("**/api/meta/status*", lambda route: route.fulfill(json=status))
+        open_panel(page, "/campaigns?site=demo")
+        expect(page.get_by_role("heading", name="Reklam hesabı seçilmedi")).to_be_visible()
+        expect(page.get_by_role("link", name="Reklam hesabını seç")).to_have_attribute("href", re.compile(r"/settings\?.*tab=meta"))
+        page.unroute("**/api/meta/status*")
+        compare = page.request.get(URL + "/api/compare", params={"site": "demo"}).json()
+        compare["total"].update(sessions=1, denominator=1, goal_sessions=0, numerator=0, rate=0, low_data=True)
+        page.route("**/api/compare?*", lambda route: route.fulfill(json=compare))
+        open_panel(page, "/compare?site=demo")
+        expect(page.get_by_test_id("compare-grand-total").get_by_text("Az veri", exact=True)).to_be_visible()
+        pages = page.request.get(URL + "/api/heatmap/pages", params={"site": "demo"}).json()
+        assert pages, "sample fixture must contain heatmap pages"
+        heat = page.request.get(URL + "/api/heatmap/clicks", params={"site": "demo", "path": pages[0]["path"], "device": "desktop"}).json()
+        heat.update(total=2, elements=[
+            {"key": "kaban", "selector": "a.product-card", "text": "Kış Kabanı ₺2.890", "href": "/products/kaban", "clicks": 1, "rage": 0, "x": 100, "y": 200},
+            {"key": "triko", "selector": "a.product-card", "text": "Triko Kazak ₺1.490", "href": "/products/triko", "clicks": 1, "rage": 0, "x": 300, "y": 200},
+        ])
+        page.route("**/api/heatmap/clicks?*", lambda route: route.fulfill(json=heat))
+        open_panel(page, "/heatmap?site=demo&device=desktop")
+        listing = page.get_by_role("heading", name="En çok tıklanan öğeler").locator("..")
+        expect(listing.locator("ol > li")).to_have_count(2)
+        expect(listing.get_by_text("“Kış Kabanı ₺2.890”", exact=True)).to_be_visible()
+        expect(listing.get_by_text("“Triko Kazak ₺1.490”", exact=True)).to_be_visible()
+        page.screenshot(path=str(OUT / "review-heatmap-distinct-groups.png"), full_page=True)
+        open_panel(page, "/settings?site=demo&tab=meta")
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
+        page.get_by_role("button", name="Bağlantıyı kes", exact=True).click()
+        expect(page.get_by_text("Bu örnek sitedir, gerçek hesabını kendi sitende bağla.", exact=True)).to_be_visible()
+        assert not any("/api/meta/disconnect" in url or "/api/meta/connect?" in url for url in requests)
+        browser.close()
+    assert not errors, errors
+
+
+def test_live_review_compare_grand_total_low_data_boundary():
+    """The grand total shows 'Az veri' for 0 and 29 sessions and not for 30 (LOW_DATA_MIN)."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("requires the isolated sample fixture")
+    with sync_playwright() as p:
+        browser, page, errors = _phase2_page(p)
+        base = page.request.get(URL + "/api/compare", params={"site": "demo"}).json()
+        state = {}
+        page.route("**/api/compare?*", lambda route: route.fulfill(json={**base, "total": state["total"]}))
+        for n, shown in ((0, True), (29, True), (30, False)):
+            state["total"] = {**base["total"], "sessions": n, "denominator": n, "goal_sessions": 0, "numerator": 0,
+                              "rate": 0, "value": 0, "visitors": n, "events": 0, "low_data": n < 30}
+            open_panel(page, "/compare?site=demo")
+            if n == 0:  # no sessions at all: the page shows its empty state, not a table (the API says low_data=true)
+                expect(page.get_by_text("Karşılaştırılacak veri yok", exact=True)).to_be_visible()
+                expect(page.get_by_test_id("compare-grand-total")).to_have_count(0)
+                continue
+            badge = page.get_by_test_id("compare-grand-total").get_by_text("Az veri", exact=True)
+            expect(badge).to_have_count(1 if shown else 0)
+        browser.close()
+    assert not errors, errors
+
+
+def test_live_review_375_no_overflow_and_1024_docked_content_clickable():
+    """375 px has no horizontal overflow; exactly 1024 px docks the agent panel and the page behind it stays usable."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("requires the isolated sample fixture")
+    with sync_playwright() as p:
+        browser, page, errors = _phase2_page(p)
+        page.route("**/api/agent/status*", lambda route: route.fulfill(json={
+            "llm": True, "mode": "llm", "model": "test", "ready": True, "reason_code": None}))
+        page.route("**/api/agent/chat", lambda route: route.fulfill(content_type="text/event-stream", body=
+            'event: text\ndata: {"delta":"Yerel arayüz test yanıtı"}\n\nevent: done\ndata: {}\n\n'))
+        for width in (375, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            for path in ("/", "/campaigns", "/compare"):
+                open_panel(page, path + "?site=demo")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, path)
+        page.set_viewport_size({"width": 1024, "height": 800})
+        open_panel(page, "/?site=demo")
+        bar = page.get_by_test_id("agent-bar")
+        bar.get_by_role("textbox").fill("Bu ekranı açık tut")
+        bar.get_by_role("textbox").press("Enter")
+        sheet = page.get_by_test_id("agent-sheet")
+        expect(sheet).to_have_attribute("data-mode", "docked")
+        expect(page.locator('[data-slot="sheet-overlay"]')).to_have_count(0)
+        expect(sheet.get_by_test_id("agent-answer")).to_contain_text("Yerel arayüz test yanıtı")
+        # A real page link (not the agent input) receives the click while the panel is open.
+        link = page.locator('main a[href*="/campaigns"], nav a[href*="/campaigns"], aside:not([data-testid="agent-sheet"]) a[href*="/campaigns"]').first
+        expect(link).to_be_visible()
+        box = link.bounding_box()
+        assert box
+        hit = page.evaluate("([x, y]) => !document.querySelector('[data-testid=\"agent-sheet\"]').contains(document.elementFromPoint(x, y))",
+                            [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2])
+        assert hit
+        link.click()
+        page.wait_for_url(re.compile(r"/campaigns"))
+        browser.close()
+    assert not errors, errors

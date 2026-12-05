@@ -122,6 +122,70 @@ def test_bad_track_payload_does_not_wedge(captured):
     assert "later_evt" in names
 
 
+def test_scroll_thresholds_hide_show_revisit_and_sanitized_href(captured):
+    page, reqs = captured
+    page.set_viewport_size({"width": 1000, "height": 800})
+    fixture_url = URL + "/scroll-fixture"
+    page.route(fixture_url, lambda route: route.fulfill(content_type="text/html", body="""
+      <!doctype html><html><head><style>html,body{margin:0;padding:0}body{height:4000px}</style>
+      <script defer src='/t.js' data-site='demo'></script></head><body>
+      <a id='card' href='/store/products/kaban/?email=private@example.com&utm_source=meta#private'
+         onclick='event.preventDefault()'>Kaban</a></body></html>"""))
+    page.goto(fixture_url)
+    page.wait_for_function("window.postclick && window.postclick.visitorId()")
+    for y in (200, 1200, 400, 2200, 3200):
+        page.evaluate("y => window.scrollTo(0,y)", y)
+        page.wait_for_timeout(150)
+    page.evaluate("""() => {
+      document.getElementById('card').click();
+      Object.defineProperty(document, 'visibilityState', {configurable:true,get:()=>window.__visibility || 'visible'});
+      for(var i=0;i<2;i++){
+        window.__visibility='hidden';document.dispatchEvent(new Event('visibilitychange'));
+        window.__visibility='visible';document.dispatchEvent(new Event('visibilitychange'));
+      }
+    }""")
+    flush_now(page)
+    assert wait_for(page, lambda: any(e["type"] == "scroll" and e.get("scroll_pct") == 100
+                                     for body in collects(reqs) for e in body["events"]))
+    first = [e for body in collects(reqs) for e in body["events"]]
+    depths = [e["scroll_pct"] for e in first if e["type"] == "scroll"]
+    assert depths == [25, 50, 75, 100]
+    pv = next(e for e in first if e["type"] == "page_view")
+    assert all(e["props"]["page_view_id"] == pv["props"]["page_view_id"] for e in first)
+    click = next(e for e in first if e["type"] == "click")
+    assert "email" not in click["props"]["href"] and "#" not in click["props"]["href"]
+    assert "utm_source=meta" in click["props"]["href"]
+    page.goto(fixture_url)
+    page.wait_for_function("window.postclick && window.postclick.visitorId()")
+    page.evaluate("window.scrollTo(0,200)")
+    page.wait_for_timeout(150)
+    flush_now(page)
+    assert wait_for(page, lambda: len([e for body in collects(reqs) for e in body["events"] if e["type"] == "page_view"]) == 2)
+    pageviews = [e for body in collects(reqs) for e in body["events"] if e["type"] == "page_view"]
+    assert pageviews[0]["props"]["page_view_id"] != pageviews[1]["props"]["page_view_id"]
+
+
+def test_demo_store_legacy_cart_uses_try_catalogue(captured):
+    page, reqs = captured
+    page.goto(URL + "/store/")
+    page.evaluate("localStorage.setItem('ls_cart', JSON.stringify([{id:'kaban',price:89.9,size:'M',qty:2}]))")
+    page.goto(URL + "/store/cart/")
+    assert "₺5.780" in page.locator("#cart-total").inner_text()
+    page.goto(URL + "/store/checkout/")
+    page.wait_for_function("window.postclick && window.postclick.visitorId()")
+    flush_now(page)
+    assert wait_for(page, lambda: any(e["type"] == "begin_checkout" for body in collects(reqs) for e in body["events"]))
+    checkout = next(e for body in collects(reqs) for e in body["events"] if e["type"] == "begin_checkout")
+    assert checkout["props"]["value"] == 5780 and checkout["props"]["currency"] == "TRY"
+    page.evaluate("localStorage.setItem('ls_order_v2', JSON.stringify({value:5780,currency:'TRY'}))")
+    page.goto(URL + "/store/thanks/")
+    page.wait_for_function("window.postclick && window.postclick.visitorId()")
+    flush_now(page)
+    assert wait_for(page, lambda: any(e["type"] == "purchase" for body in collects(reqs) for e in body["events"]))
+    purchase = next(e for body in collects(reqs) for e in body["events"] if e["type"] == "purchase")
+    assert purchase["props"]["value"] == 5780 and purchase["props"]["currency"] == "TRY"
+
+
 # ---------------- consent modes (contracts/metrics.md, "Consent mode") ----------------
 def _mode_page(p, mode, seed_storage=None):
     """A store tab whose /t-config answers `mode` (None: the request fails) and whose /collect bodies are captured."""

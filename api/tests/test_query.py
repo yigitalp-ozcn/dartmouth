@@ -199,6 +199,41 @@ def test_click_heatmap_ignores_rage_clicks():
             c.execute("DELETE FROM sessions WHERE id='qhm'")
 
 
+def test_heatmap_groups_text_href_and_scroll_per_visit():
+    from psycopg.types.json import Jsonb
+    from app.query.heatmap import heatmap_scroll
+    sid = "qhm-instances"
+    now = datetime.now(UTC) - timedelta(minutes=5)
+    with conn() as c:
+        c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,device,page_count) "
+                  "VALUES (%s,%s,'qv',%s,%s,'desktop',2)", (sid, SITE, now, now))
+        rows = [("page_view", None, None, {}, None),
+                ("click", "Kaban", 100, {"href": "/kaban"}, None),
+                ("click", " Triko  Kazak ", 300, {"href": "/triko"}, None),
+                ("click", "Kaban", 110, {"href": "/kaban-2"}, None),
+                ("rage_click", "Kaban", 100, {"href": "/kaban"}, None),
+                ("scroll", None, None, {}, 100),
+                ("page_view", None, None, {}, None),
+                ("scroll", None, None, {}, 25)]
+        for index, (kind, text, x, props, depth) in enumerate(rows):
+            c.execute("INSERT INTO events (site_id,session_id,visitor_id,ts,type,path,selector,text,x,y,page_w,device,scroll_pct,props) "
+                      "VALUES (%s,%s,'qv',%s,%s,'/hm-visit','a.card',%s,%s,100,1440,'desktop',%s,%s)",
+                      (SITE, sid, now + timedelta(seconds=index), kind, text, x, depth, Jsonb(props)))
+    try:
+        result = q.heatmap_clicks(F.with_(date_from=None), "/hm-visit", "desktop", 1440, 1200)
+        assert result["total"] == 3 and len(result["elements"]) == 3
+        assert len({row["key"] for row in result["elements"]}) == 3
+        assert {row["text"] for row in result["elements"]} == {"Kaban", "Triko Kazak"}
+        assert all(row["clicks"] == 1 for row in result["elements"])
+        assert sum(row["rage"] for row in result["elements"]) == 1
+        scroll = heatmap_scroll(F.with_(date_from=None), "/hm-visit", "desktop")
+        assert scroll["views"] == 2
+        assert next(b for b in scroll["bands"] if b["from_pct"] == 50)["reach"] == 0.5
+    finally:
+        with conn() as c:
+            c.execute("DELETE FROM sessions WHERE id=%s", (sid,))
+
+
 def test_query_api_validation_and_limits():
     from fastapi.testclient import TestClient
     from app.main import app
@@ -226,3 +261,41 @@ def test_goal_scoping_by_site():
         assert q.update_goal(g["id"], site=SITE, name="Tmp2")["name"] == "Tmp2"
     finally:
         q.delete_goal(g["id"], SITE)
+
+
+def test_heatmap_scroll_counts_view_outside_date_and_device_window():
+    """The page-view boundary is computed over the session's whole event stream: the page_view lies before the
+    selected period (and its event row carries another device label) while the scroll is inside; the view must still
+    get its depth, not 0."""
+    from psycopg.types.json import Jsonb
+    from app.query.heatmap import heatmap_scroll
+    sid = "qhm-window"
+    today = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0)
+    with conn() as c:
+        c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,device,page_count) "
+                  "VALUES (%s,%s,'qv',%s,%s,'desktop',1)", (sid, SITE, today, today))
+        for ts, kind, depth, dev in ((today - timedelta(days=2), "page_view", None, "mobile"),
+                                     (today, "scroll", 80, "desktop")):
+            c.execute("INSERT INTO events (site_id,session_id,visitor_id,ts,type,path,device,scroll_pct,props) "
+                      "VALUES (%s,%s,'qv',%s,%s,'/hm-window',%s,%s,%s)", (SITE, sid, ts, kind, dev, depth, Jsonb({})))
+    try:
+        r = heatmap_scroll(F, "/hm-window", "desktop")
+        assert r["views"] == 1
+        assert next(b for b in r["bands"] if b["from_pct"] == 70)["reach"] == 1.0
+        assert next(b for b in r["bands"] if b["from_pct"] == 90)["reach"] == 0.0
+    finally:
+        with conn() as c:
+            c.execute("DELETE FROM sessions WHERE id=%s", (sid,))
+
+
+def test_automatic_domains_follow_public_api_url(monkeypatch):
+    from app.query.admin import automatic_domains
+    monkeypatch.setenv("PUBLIC_API_URL", "https://demo.postclick.example")
+    monkeypatch.setenv("STORE_URL", "http://store.internal:8080")
+    assert automatic_domains("demo") == ["demo.postclick.example"]
+    assert automatic_domains(SITE) == []
+    monkeypatch.setenv("PUBLIC_API_URL", "")
+    assert automatic_domains("demo") == []
+    monkeypatch.delenv("PUBLIC_API_URL")
+    assert automatic_domains("demo") == []
+    assert automatic_domains(SITE) == []

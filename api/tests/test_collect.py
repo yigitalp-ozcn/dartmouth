@@ -321,3 +321,55 @@ def test_site_patch_and_setup(client):
     done = {c["key"]: c["done"] for c in client.get(f"/api/sites/{SITE}/setup").json()["checklist"]}
     assert done["meta"] and done["url_params"]
     client.patch(f"/api/sites/{SITE}", json={"extra_domains": ["shop"], "timezone": "Europe/Istanbul"})
+
+
+def test_scroll_dedupe_counts_only_accepted_and_keeps_revisits(client):
+    from datetime import datetime, timedelta, timezone
+    from app.query.sessions import session_detail
+    from app.query.report import run_report
+    from app.query.core import Filters
+    base = datetime.now(timezone.utc) - timedelta(minutes=5)
+    def ev(index, kind, depth=None, page=None):
+        return {"type": kind, "ts": (base + timedelta(seconds=index)).isoformat(), "path": "/scroll-case",
+                "scroll_pct": depth, "props": {"page_view_id": page} if page else {}}
+    body = _body(events=[ev(0, "page_view", page="pv-one"), ev(1, "scroll", 25, "pv-one"),
+                         ev(2, "scroll", 50, "pv-one"), ev(3, "scroll", 50, "pv-one"),
+                         ev(4, "scroll", 25, "pv-one")])
+    assert client.post("/collect", json=body).status_code == 204
+    body["events"] = [ev(5, "scroll", 50, "pv-one"), ev(6, "scroll", 100, "pv-one"),
+                      ev(7, "page_view", page="pv-two"), ev(8, "scroll", 25, "pv-two")]
+    assert client.post("/collect", json=body).status_code == 204
+    stored = fetchall("SELECT type,scroll_pct FROM events WHERE session_id=%s ORDER BY ts,id", (body["session_id"],))
+    assert [row["scroll_pct"] for row in stored if row["type"] == "scroll"] == [25, 50, 100, 25]
+    assert fetchone("SELECT event_count FROM sessions WHERE id=%s", (body["session_id"],))["event_count"] == 6
+    detail = session_detail(body["session_id"])
+    assert len(detail["events"]) == 6
+    assert [row["props"]["scroll_pct"] for row in detail["timeline_events"] if row["type"] == "scroll"] == [100, 25]
+    assert detail["timeline_text"].count("kaydırıldı") == 2
+    report = run_report(Filters(site=SITE), {"version": 2, "measures": ["events", "events_per_session"],
+                                         "filters": [{"field": "path", "op": "eq", "value": "/scroll-case"}]})
+    assert report["totals"]["events"] == 6
+    assert report["totals"]["events_per_session"] == 6
+
+
+def test_concurrent_scroll_batches_share_locked_high_water_mark(client):
+    from concurrent.futures import ThreadPoolExecutor
+    body = _body(events=[{"type": "page_view", "path": "/", "props": {"page_view_id": "parallel"}}])
+    assert client.post("/collect", json=body).status_code == 204
+    body["events"] = [{"type": "scroll", "path": "/", "scroll_pct": 100, "props": {"page_view_id": "parallel"}}]
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        statuses = list(executor.map(lambda _: client.post("/collect", json=body).status_code, range(2)))
+    assert statuses == [204, 204]
+    assert fetchone("SELECT event_count FROM sessions WHERE id=%s", (body["session_id"],))["event_count"] == 2
+
+
+def test_click_href_sanitized_at_ingestion(client):
+    body = _body(events=[{"type": "page_view", "path": "/"},
+                         {"type": "click", "path": "/", "props": {
+                             "href": "/product?email=private@example.com&utm_source=meta#private",
+                             "page_view_id": "valid-view"}},
+                         {"type": "click", "path": "/", "props": {"href": "javascript:alert(1)"}}])
+    assert client.post("/collect", json=body).status_code == 204
+    rows = fetchall("SELECT props FROM events WHERE session_id=%s AND type='click' ORDER BY id", (body["session_id"],))
+    assert rows[0]["props"] == {"href": "https://t.example/product?utm_source=meta", "page_view_id": "valid-view"}
+    assert rows[1]["props"]["href"] == ""

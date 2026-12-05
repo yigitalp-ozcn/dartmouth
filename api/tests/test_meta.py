@@ -400,9 +400,34 @@ def test_sample_site_never_calls_meta(client, fake):
     with conn() as c:
         c.execute("INSERT INTO meta_connections (site_id,source) VALUES (%s,'sample')", (SITE,))
     r = client.post("/api/meta/sync", json={"site": SITE})
-    assert r.status_code == 200 and r.json() == {"skipped": "sample"}
-    assert client.get(f"/api/meta/connect?site={SITE}", follow_redirects=False).headers["location"].endswith("meta=sample")
+    assert r.status_code == 409 and "örnek site" in r.json()["detail"]
+    assert client.get(f"/api/meta/connect?site={SITE}", follow_redirects=False).status_code == 409
+    assert client.delete(f"/api/meta/connection?site={SITE}").status_code == 409
     assert fake.requests == []
+
+
+@pytest.mark.parametrize("flag,site", [(True, SITE), (False, "demo")])
+def test_sample_policy_survives_oauth_source_drift(client, fake, flag, site):
+    with conn() as c:
+        if site == "demo":
+            original = c.execute("SELECT is_sample FROM sites WHERE id='demo'").fetchone()["is_sample"]
+        else:
+            original = False
+        c.execute("UPDATE sites SET is_sample=%s WHERE id=%s", (flag, site))
+    try:
+        # Even before a sample connection exists, connect cannot access Graph or create OAuth state.
+        assert client.get(f"/api/meta/connect?site={site}", follow_redirects=False).status_code == 409
+        assert client.post("/api/meta/ad-accounts/select", json={"site": site, "account_id": "123"}).status_code == 409
+        assert client.post("/api/meta/sync", json={"site": site}).status_code == 409
+        assert client.delete(f"/api/meta/connection?site={site}").status_code == 409
+        from app.meta import oauth
+        state = oauth.new_state(site, "settings")
+        loc = client.get(f"/api/meta/callback?site={site}&code=good&state={state}", follow_redirects=False).headers["location"]
+        assert "meta_error=sample" in loc
+        assert fake.requests == []
+    finally:
+        with conn() as c:
+            c.execute("UPDATE sites SET is_sample=%s WHERE id=%s", (original, site))
 
 
 # ---------------- link check ----------------
