@@ -1,6 +1,6 @@
 "use client";
-import { PlaceholderPage } from "@/components/page-frame";
+import { AgentView } from "@/components/agent/agent-view";
 
 export default function Page() {
-  return <PlaceholderPage routeKey="/agent" adFilter={false} />;
+  return <AgentView />;
 }
