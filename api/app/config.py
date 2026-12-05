@@ -1,0 +1,23 @@
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv()
+
+ROOT = Path(__file__).resolve().parents[2]  # repo root (dartmouth/)
+DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres@127.0.0.1:65200/postclick")
+DATA_DIR = Path(os.getenv("DATA_DIR", str(ROOT / "data")))
+PUBLIC_API_URL = os.getenv("PUBLIC_API_URL", "http://localhost:8000")
+WEB_ORIGINS = os.getenv("WEB_ORIGINS", "http://localhost:3000").split(",")
+DEMO_STORE_DIR = Path(os.getenv("DEMO_STORE_DIR", str(ROOT / "demo-store")))
+TRACKER_JS = Path(os.getenv("TRACKER_JS", str(ROOT / "tracker" / "dist" / "t.js")))
+
+# LLM (OpenAI-compatible). Default: Meta Muse Glimmer; override via env.
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "")
+LLM_API_KEY = os.getenv("LLM_API_KEY", "")
+LLM_MODEL = os.getenv("LLM_MODEL", "muse-glimmer")
+LLM_VISION_MODEL = os.getenv("LLM_VISION_MODEL", LLM_MODEL)
+
+META_GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", "v21.0")
+
+DATA_DIR.mkdir(parents=True, exist_ok=True)

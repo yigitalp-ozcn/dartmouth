@@ -1,0 +1,46 @@
+# Coolify: deploy as "Docker Compose" resource. Set env in Coolify UI:
+# POSTGRES_PASSWORD, PUBLIC_API_URL (https://api.your-domain), WEB_ORIGINS (https://app.your-domain),
+# LLM_BASE_URL / LLM_API_KEY / LLM_MODEL. Assign domains: api -> port 8000, web -> port 3000.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: postclick
+      POSTGRES_USER: postclick
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postclick}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postclick -d postclick"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: { context: ., dockerfile: api/Dockerfile }
+    environment:
+      DATABASE_URL: postgresql://postclick:${POSTGRES_PASSWORD:-postclick}@db:5432/postclick
+      DATA_DIR: /data
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+      WEB_ORIGINS: ${WEB_ORIGINS:-http://localhost:3000}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-muse-glimmer}
+    volumes:
+      - appdata:/data          # rrweb recordings + heatmap snapshots
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["8000:8000"]
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+    environment:
+      NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8000}
+    depends_on: [api]
+    ports: ["3000:3000"]
+
+volumes:
+  pgdata:
+  appdata:
