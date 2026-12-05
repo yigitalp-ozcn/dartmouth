@@ -15,8 +15,9 @@ A **free LangChain agent**: the model decides which tools to call, in what order
 ## Tools (`tools.make_tools`; site and period are bound by code, never chosen by the model)
 | tool | returns |
 |---|---|
+| `get_overview(ad_id?, device?, source?)` | the overview cards from `app.query.overview` (value, prev, `delta_pct`, `delta_pp` for the rate, `low_data`, `partial_today`) and sessions / goal sessions per source and per ad for the period and the previous period (`app.query.campaigns`); `note` when the population is low data |
 | `get_ad_metrics(ad_id?)` | ad rows from `ad_table`: spend, sessions, goal sessions, cvr, `lost_money`, `lost_per_day`, `loss_status`, `low_data`, mobile share, `worst_step`; `currency`, pooled `benchmark_cvr_pct`; `note` = the no-data sentence when no ad is `ok` |
-| `get_funnel(ad_id?, breakdown?)` | funnel steps (+ by `device` or `ad`) |
+| `get_funnel(ad_id?, device?, breakdown?)` | funnel steps with `count`, `prev_count`, rate and `low_data` (+ by `device` or `ad`) |
 | `list_sessions(ad_id, reached?, not_reached?, device?, goal_reached?, limit)` | session rows (recordings first; ad name from `meta_ads`) |
 | `get_session_timeline(session_id)` | Turkish timeline text + signals |
 | `list_event_types()` | event types of the period with counts; rules may only use these |
@@ -30,13 +31,22 @@ Tools never raise: errors return as `{"error": …}` so the model can correct it
 **Ads and money:** `tools.ad_table(filters)` is the only ad source. It reads the Meta tree (`q.meta_campaigns`, the `meta_*` tables) whose loss fields come from `app.query.insights.compute_losses`, so the agent states exactly what Kampanyalar shows. The prototype's `ads` / `ad_insights` tables no longer exist.
 
 ## System prompt (`prompts.py`, Turkish)
-Role (analyst of Meta ad visitors' post-click behaviour); context (site, period, currency, current page and ad, the lost-money and `loss_status` definitions); a method for "why does this ad not sell" (metrics and weakest step → device gap → dropped vs passing sessions → read 6–10 timelines → measurable rule with valid event names → `compare_cohorts` → `draft_action` if it passes, otherwise another hypothesis, at most 3); for money questions start with `get_ad_metrics`; hard rules: no number that a tool did not return and no own arithmetic, the no-data sentence when nothing is `ok`, cite session ids, Turkish, at most 6 sentences, end with one next action, never present a failed hypothesis as a finding.
+Role (analyst of Meta ad visitors' post-click behaviour); context (site, period, currency, current page, its filters and view, the lost-money and `loss_status` definitions); for “why did this number change” questions start with `get_overview` (or the screen's own tool) and compare with the previous period; with low data or zero sessions say so and do not guess; a method for "why does this ad not sell" (metrics and weakest step → device gap → dropped vs passing sessions → read 6–10 timelines → measurable rule with valid event names → `compare_cohorts` → `draft_action` if it passes, otherwise another hypothesis, at most 3); for money questions start with `get_ad_metrics`; hard rules: no number that a tool did not return and no own arithmetic, the no-data sentence when nothing is `ok`, cite session ids, Turkish, at most 6 sentences, end with one next action, never present a failed hypothesis as a finding.
 
 ## Number guard (final answer)
 Every number in the answer must appear in a tool result of this run or in the user's question (plus 0–10 and the period length). Otherwise one correction call ("these numbers did not come from a tool …") is made; if it still fails, the answer is replaced by the created finding's title and action, or by a safe sentence without numbers.
 
 ## No data
 When no ad has `loss_status = "ok"`, `get_ad_metrics` carries **"İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor."**, the prompt tells the model to say exactly that, and `GET /api/agent/status` returns `ready: false` with that `reason`; the panel shows it as its empty state.
+
+## Screen context
+The panel sends what the user is looking at, never what the screen shows: `context` = `{page, from, to, filters, view}` (schema in api.md). It carries filters and a screen description only, **no numbers**; a numeric value anywhere except `filters.goal` (a goal id) is rejected with 422. The agent always fetches numbers again with its tools.
+- Site and period are bound by code from the request (`site`, `context.from`/`to`); the model cannot change them.
+- `filters` (`ad_id`, `device`, `source`, `browser`, `utm_campaign`, `goal`, `missing`) become the tools' **default filters**: a tool argument left out takes the context value; the model may pass another value, or `""` to drop that filter. `goal` selects the goal every tool counts.
+- `view` describes the screen (`compare`: `rows`, `cols`, `metric`; `funnel`: `step`; `sessions`: `session_id`; `reports`: `report_spec`) and goes into the system prompt as text.
+- Without context (“bağlamsız sor”) the agent uses the default period and no filters.
+
+**Low data.** When the population in context (or the one a tool returns) has `low_data` or zero sessions, the agent says so plainly (“Bu seçimde yalnızca N oturum var; güvenilir bir neden söyleyemem.”) and does not guess a cause. `get_overview` marks such a result with `note`. The number guard still applies, so a made-up number is never shown.
 
 ## Chat and investigate
 - `POST /api/agent/chat`: persisted thread (title = first question, ≤ 60 chars) and messages.

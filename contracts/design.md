@@ -7,7 +7,7 @@ Postclick is a Turkish-language behavioral analytics panel. The product name is 
 | Route | Purpose |
 | --- | --- |
 | `/` | Genel bakış. A row of Ziyaretçi, Oturum, Dönüşüm oranı and Kayıt oranı cards, then goal cards, then a daily chart of total sessions (area) and goal sessions (line), then source and campaign tables. |
-| `/agent` | Ajan. Ask about the data; investigate an ad; approve or reject findings. While the agent is on, every page carries the agent bar (question box + two suggestions) that opens this page with the question. |
+| `/agent` | Ajan. Ask about the data; investigate an ad; approve or reject findings. While the agent is on, every page carries the agent bar (question box + two suggestions) that opens the agent sheet with the question (see “Agent panel”). |
 | `/campaigns` | Kampanyalar. Group visitors, sessions, goal sessions and conversion by source, UTM campaign or ad ID. Open a group's matching sessions. With a Meta connection (or earlier synced data) the default view is “Meta reklamları”: a campaign > ad set > ad tree with spend. |
 | `/reports` | Raporlar. Select events, measures and breakdowns and save report definitions. |
 | `/compare` | Karşılaştırma. Compare two dimensions and open the corresponding sessions. |
@@ -56,6 +56,16 @@ The Hedefler tab lists the site's goals. Each row has “Meta'daki karşılığ�
 ## Agent (Ajan)
 
 Header badge: "Model: …", or "Ajan kapalı" (grey, tooltip explains the missing `LLM_API_KEY`). While off, the page shows an "Ajan kapalı" panel, the question box, send button, suggestions and "Bu reklamı incele" are disabled or hidden, and the agent bar is hidden on every other page. Left column: new chat, threads, pending findings (daily loss in the account currency). The conversation shows the collapsible step list ("Ajan ne yaptı?"), the answer text and finding cards (ad · device, title, daily loss, this ad vs comparison rate with session counts, p-value sentence, evidence sessions with timestamps, recommended fix, approve/reject). With nothing to investigate (`status.ready = false`) the empty state says "İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor" with links to Kampanyalar and Ayarlar > Meta bağlantısı; the question box stays.
+
+## Agent panel and “Neden?”
+
+While the agent is on, the agent bar on every page opens a right-hand sheet instead of leaving the page; `/agent` stays the full-screen chat with threads and findings. The sheet holds the same conversation (steps, answer, finding cards) and, at its bottom, the context label “Ajan bu ekranı görüyor: Kampanyalar · 22 Kas–5 Ara · Mobil”: page name, period and active filters. Clicking the label removes the context (“Bağlamsız soruluyor”); clicking again restores it. A link opens the thread in `/agent`.
+
+Small “Neden?” buttons sit on the overview cards, the Meta tree's Kaybedilen para cells, the funnel's drops and the comparison cells. A click opens the sheet and sends a ready question built from the value on screen, e.g. “Oturum sayısı öncekine göre neden %18 düştü?”. While the agent is off the sheet and every “Neden?” button are hidden.
+
+## Overview: Özet
+
+At the top of Genel bakış, an “Özet” card shows the sentences of `/api/summary`: each sentence's opening phrase in bold and a small source link at its end (“Kampanyalar'da gör”). Below them up to three action cards (title, one line, arrow). “Ajanla incele” opens the agent sheet and starts the investigation of that ad; it is hidden while the agent is off. The card works while the agent is off. Without sentences: “Henüz öne çıkan bir şey yok. Veri arttıkça burada özet görünecek.”
 
 ## Not found
 

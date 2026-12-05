@@ -70,13 +70,41 @@ Session analytics accept a required `site`, optional inclusive `from` and `to` d
 - `GET /api/saved_reports?site=…` lists reports. `POST /api/saved_reports` accepts `site`, `name` and query `spec`. `DELETE /api/saved_reports/{id}` removes one.
 - `GET /api/heatmap/pages` lists paths with `views`, `clicks_mobile` and `clicks_desktop`, most viewed first. With no device given, the panel opens a page on the device that has more clicks (desktop wins a tie). `GET /api/heatmap/clicks` accepts a path and device and returns points, maximum density, dimensions, a snapshot URL, `views` and `low_data` (fewer than 30 page views). `GET /api/heatmap/scroll` returns scroll-depth bands, snapshot metadata and `low_data`. `GET /api/heatmap/snapshot` serves the page image.
 
+## Summary card
+
+- `GET /api/summary?site&from&to&goal` (and the session filters) returns the overview's “Özet”: up to four sentences and up to three actions built by rules from the query layer (metrics.md, “Summary”). It never calls the model, so it works while the agent is off.
+
+```json
+{"sentences": [
+   {"kind": "top_loss", "lead": "En çok kaybettiren reklam 'Kış kabanı — video'",
+    "text": "En çok kaybettiren reklam 'Kış kabanı — video': bu dönemde yaklaşık ₺1.173 (günde ₺84). Dönüşümü %1,5, diğer reklamlarınki %6,9.",
+    "numbers": {"lost_money": 1172.73, "lost_per_day": 83.77, "cvr": 0.015, "baseline_cvr": 0.0688},
+    "link": "/campaigns?ad_id=120210000000000001", "link_label": "Kampanyalar'da gör"}],
+ "actions": [
+   {"kind": "watch_sessions", "title": "Bu reklamın oturumlarını izle", "detail": "Hedefe ulaşmayan, kaydı olan oturumlar",
+    "link": "/sessions?ad_id=120210000000000001&goal_reached=false&recording=ok", "requires_agent": false},
+   {"kind": "investigate", "title": "Ajanla incele", "detail": "'Kış kabanı — video' neden satmıyor?",
+    "link": null, "ad_id": "120210000000000001", "requires_agent": true}],
+ "currency": "TRY", "as_of": "2026-12-05T11:30:00Z"}
+```
+`kind` of a sentence: `top_loss`, `measurement`, `funnel_drop`, `trend`; `lead` is the opening phrase the panel shows in bold. `kind` of an action: `watch_sessions`, `review_finding`, `investigate`, `fix_measurement`; an action with `requires_agent` is hidden while the agent is off. `link` paths are relative and carry only their own parameters; the panel adds the current site, dates and filters.
+
 ## Investigation agent
 
 See `agent.md`. Streams are `text/event-stream` with events `thread`, `step` (`tool`, `label`, optional `mode`), `text` (`delta`), `finding` (finding object) and `done`.
 
 - `GET /api/agent/status?site=…&from&to` returns `{"llm": true, "model": "meta/muse-glimmer-30b", "mode": "llm", "ready": true, "reason": null}`. `mode` is `off` without `LLM_API_KEY`; then chat and investigate stream one `text` ("Ajan kapalı: …") and `done`. With `site`, `ready` says whether any ad has `loss_status = "ok"`; otherwise `reason` carries the Turkish sentence the agent says. Unknown site 404.
 - `GET /api/agent/suggestions?site=…&from&to` returns names taken from the site's own data, for the panel's suggested questions: `{"ad": {"id": "…", "name": "…"} | null, "page": "/pricing" | null, "goal": "Form gönderimi" | null}`. `ad` is the ad that lost the most money, then the ad with the most spend, then the ad with the most sessions (`meta_ads` name, falling back to the raw ID). `page` is the most viewed path. `goal` is the primary goal's name.
-- `POST /api/agent/chat` accepts `site`, `thread_id` (nullable), `message` and `context` (`page`, `from`, `to`, `ad_id`) and streams the answer.
+- `POST /api/agent/chat` accepts `site`, `thread_id` (nullable), `message` and `context`, and streams the answer. `context` describes the screen the user is on (agent.md, “Screen context”); every field is optional and it carries no numbers (a number anywhere except `filters.goal` → 422). A top-level `ad_id` is still accepted and read as `filters.ad_id`.
+
+```json
+{"site": "demo", "thread_id": null, "message": "Oturum sayısı öncekine göre neden %18 düştü?",
+ "context": {"page": "overview", "from": "2026-11-22", "to": "2026-12-05",
+             "filters": {"device": "mobile", "source": null, "browser": null, "ad_id": null, "utm_campaign": null,
+                         "goal": 1, "missing": []},
+             "view": {"card": "sessions"}}}
+```
+`page`: `overview`, `campaigns`, `compare`, `funnel`, `sessions`, `reports`, `heatmap`, `events`, `settings`, `agent`. `view` keys (all text): `card`; `rows`, `cols`, `metric`, `row`, `col` (compare); `step` (funnel); `session_id` (sessions); `report_spec` (reports, the report's query spec without numbers); `ad_id`, `column` (campaigns).
 - `POST /api/agent/investigate?site=…&ad_id&from&to` runs the agent with a fixed "investigate this ad" instruction (a new thread) and streams it.
 - `GET /api/agent/threads?site=…` lists threads (`id`, `title`, `created_at`); `GET /api/agent/threads/{id}` returns its messages (a finding message carries the finding).
 - `GET /api/findings?site=…&status&ad_id` lists findings, pending first then by `lost_per_day`. `POST /api/findings/{id}/approve` and `/reject` set the status and return the finding; unknown id 404. A finding has `id`, `ad_id`, `ad_name` (from `meta_ads`), `created_at`, `title`, `detail`, `step_key`, `device`, `rule`, `rate_ad`, `n_ad`, `rate_cmp`, `n_cmp`, `p_value`, `lost_per_day`, `evidence` (`session_id`, `t_ms`, `note`), `action`, `status` and `origin`.

@@ -160,6 +160,18 @@ Because `consistent` is checked first, a row is `over` only from about 1.33 × o
 
 Our number counts **sessions** that reached the goal; Meta's counts **events** (including view-through conversions and other attribution windows). They are not the same thing; the panel shows this note next to the table. Rows: ads of the account with spend, a matched session or a non-zero `meta_count` in the period; the ad and campaign filters narrow them. While a session-only filter is active the audit is unavailable (`available=false`, numbers and statuses null), because Meta's counts cannot be split by device, browser or source.
 
+## Summary (Genel bakış “Özet”, `app.query.summary`)
+
+Rule-based, no model. Every number comes from the functions the other screens use, for the same period and filters, so the summary always equals them. Sentences, in this order, at most four; a sentence whose condition fails is left out:
+1. `top_loss`: the Meta tree's `top_loss_ad` (an `ok` ad with the largest `lost_money` > 0): its lost money and daily loss, its conversion and its comparison rate (`baseline_cvr`, the other ads). Needs cost figures (`cost_available`).
+2. `measurement`: among measurement-audit rows with status `over` or `under`, the one with the largest |diff|: Meta's count against our goal sessions, with the likely cause (double counting for `over`, a Pixel that does not fire for `under`).
+3. `funnel_drop`: the largest drop among funnel transitions whose previous step has at least `LOW_DATA_MIN` sessions; plus the device where that drop is largest, only when that device's drop differs from the other devices' together by the two-proportion z-test (p < 0.05, both sides at least `LOW_DATA_MIN` sessions).
+4. `trend`: the change against the previous period (“Today and the previous period”) of sessions (`delta_pct`) or of the conversion rate (relative change, shown in points), when its absolute value is above 10%; the larger of the two.
+
+With no sentence the card reads “Henüz öne çıkan bir şey yok. Veri arttıkça burada özet görünecek.” Money is shown in whole units of the account currency, rates as in the panel.
+
+Actions, in this order, at most three: “Bu reklamın oturumlarını izle” (the `top_loss` ad's sessions that did not reach the goal and have a playable recording), “Bekleyen bulguyu incele” (the pending finding with the largest `lost_per_day`), “Ajanla incele” (the investigation of the `top_loss` ad; agent only), “Ölçümü düzelt” (Ayarlar > Hedefler when the goal has no Meta mapping, otherwise the measurement audit), when a measurement sentence exists.
+
 ## Cohort test (agent, `app.query.cohort.compare_cohorts`)
 Two-proportion z-test (p from `math.erfc`, no scipy). Pass iff `p < 0.05` AND `n_ad ≥ 30` AND `n_cmp ≥ 30` (`LOW_DATA_MIN`) AND the effect direction matches the hypothesis. Comparison group = sessions of **other ads** with the same device filter, same period.
 
