@@ -436,8 +436,8 @@ def _session(i, ad_id=None, utm=None, fbclid=None, buy=False, device="mobile"):
     sid = f"ms{i}"
     t = datetime.now(UTC).replace(hour=12, minute=0, second=0, microsecond=0) - timedelta(days=1)
     with conn() as c:
-        c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,ad_id,utm_campaign,fbclid,source,device) "
-                  "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'meta',%s)", (sid, SITE, f"mv{i}", t, t, ad_id, utm, fbclid, device))
+        c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,ad_id,utm_campaign,fbclid,source,device,page_count) "
+                  "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'meta',%s,1)", (sid, SITE, f"mv{i}", t, t, ad_id, utm, fbclid, device))
         if buy:
             c.execute("INSERT INTO events (site_id,session_id,visitor_id,ts,type) VALUES (%s,%s,%s,%s,'purchase')",
                       (SITE, sid, f"mv{i}", t))

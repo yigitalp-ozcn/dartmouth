@@ -1,7 +1,9 @@
-/* Loads the Postclick tracker from the API origin. ?site=xyz overrides the site id (testing). */
+/* Loads the Postclick tracker from the API origin. Writes to the demo site; ?site=xyz on a page targets another
+   site for that page only (the recording rig). The API accepts this host only for sites that list it
+   (contracts/api.md, "Site boundary"), so a stray ?site= can no longer write into a customer's site. */
 (function () {
-  var q = new URLSearchParams(location.search), site = q.get('site');
-  try { if (site) sessionStorage.setItem('pc_site', site); else site = sessionStorage.getItem('pc_site'); } catch (e) {}
+  var site = new URLSearchParams(location.search).get('site');
+  try { sessionStorage.removeItem('pc_site'); } catch (e) {}
   var s = document.createElement('script');
   s.async = true;
   s.src = '/t.js';

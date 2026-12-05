@@ -1,11 +1,7 @@
 """Campaigns, overview and funnel. Metric definitions live in contracts/metrics.md."""
-from datetime import timedelta
-
 from ..db import fetchall, fetchone
-from .core import (DEVICE_LABELS, Filters, delta, get_goals, get_steps, goal_sql, iso, num,
-                   primary_goal, ratio, step_selects, where)
-
-LOW_DATA = 30
+from .core import (DEVICE_LABELS, LOW_DATA, Filters, day_bucket, delta, get_goals, get_steps, goal_sql, iso, num,
+                   period_days, primary_goal, ratio, step_selects, where)
 
 
 # ---------------- findings (agent output; read) ----------------
@@ -68,7 +64,8 @@ def _funnel_steps(row: dict, steps: list[dict]) -> list[dict]:
         prev = counts.get(steps[k - 1]["idx"], 0) if k else c
         out.append({"key": st["key"], "name": st["name"], "count": c,
                     "rate_prev": round(ratio(c, prev), 4) if k else 1.0,
-                    "rate_first": round(ratio(c, first), 4) if k else 1.0})
+                    "rate_first": round(ratio(c, first), 4) if k else 1.0,
+                    "low_data": prev < LOW_DATA})
     return out
 
 
@@ -80,12 +77,13 @@ def funnel(f: Filters, breakdown: str | None = None) -> dict:
     params: dict = {}
     w = where(f, params)
     if not steps:
-        return {"steps": [], "breakdown": []}
+        return {"steps": [], "breakdown": [], "low_data": True}
     inner = ["s.ad_id", "s.device"] + step_selects(steps, params)
     sums = ", ".join(f"count(*) FILTER (WHERE r{st['idx']}) AS r{st['idx']}" for st in steps) or "0"
     base = f"FROM (SELECT {', '.join(inner)} FROM sessions s WHERE {w}) q"
     tot = fetchone(f"SELECT {sums} {base}", params)
-    out = {"steps": _funnel_steps(tot, steps), "breakdown": []}
+    out = {"steps": _funnel_steps(tot, steps), "breakdown": [],
+           "low_data": tot[f"r{steps[0]['idx']}"] < LOW_DATA}
     if breakdown:
         col = "device" if breakdown == "device" else "NULLIF(ad_id, '')"
         rows = fetchall(f"SELECT {col} AS k, {sums} {base} GROUP BY 1", params)
@@ -100,7 +98,8 @@ def funnel(f: Filters, breakdown: str | None = None) -> dict:
 def _period_counts(f: Filters, goals: list[dict]) -> dict:
     params: dict = {}
     w = where(f, params)
-    sel = ["count(*) AS sessions", "count(DISTINCT s.visitor_id) AS visitors"]
+    sel = ["count(*) AS sessions", "count(DISTINCT s.visitor_id) AS visitors",
+           "count(*) FILTER (WHERE s.has_recording AND s.has_full_snapshot) AS playable"]
     for g in goals:
         sel.append(f"count(*) FILTER (WHERE {goal_sql(g, params, 's', f'g{g['id']}')}) AS g{g['id']}")
     return fetchone(f"SELECT {', '.join(sel)} FROM sessions s WHERE {w}", params)
@@ -123,19 +122,19 @@ def overview(f: Filters) -> dict:
              "goal_sessions": {"value": cur[gid] if gid else 0, "prev": prv[gid] if gid else 0,
                                "delta_pct": delta(cur[gid], prv[gid]) if gid else None},
              "cvr": {"value": round(cvr_c, 4), "prev": round(cvr_p, 4), "delta_pct": delta(cvr_c, cvr_p)}}
-    # series
+    # series: days cut in the site's timezone
     params: dict = {}
     w = where(f, params)
     sess = {r["d"]: r for r in fetchall(
-        f"SELECT (s.started_at AT TIME ZONE 'UTC')::date AS d, count(*) n, "
+        f"SELECT {day_bucket('s.started_at', f, params)} AS d, count(*) n, "
         f"count(*) FILTER (WHERE {goal_sql(goal, params)}) g FROM sessions s WHERE {w} GROUP BY 1", params)}
     series = []
-    d = f.date_from
-    while d <= f.date_to:
-        s = sess.get(d)
+    for i, d in enumerate(period_days(f), start=1):
+        s = sess.get(i)
         series.append({"date": str(d), "sessions": s["n"] if s else 0, "goal_sessions": s["g"] if s else 0})
-        d += timedelta(days=1)
     return {"period": {"from": str(f.date_from), "to": str(f.date_to), "days": f.days},
+            "timezone": f.tz, "low_data": cur["sessions"] < LOW_DATA,
+            "recording_rate": round(ratio(cur["playable"], cur["sessions"]), 4) if cur["sessions"] else None,
             "goal": {"id": goal["id"], "name": goal["name"]} if goal else None,
             "goals": [{"id": g["id"], "name": g["name"], "value": cur[f"g{g['id']}"],
                        "prev": prv[f"g{g['id']}"], "delta_pct": delta(cur[f"g{g['id']}"], prv[f"g{g['id']}"])}

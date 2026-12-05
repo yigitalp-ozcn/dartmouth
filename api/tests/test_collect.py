@@ -16,6 +16,7 @@ from app.db import conn, fetchall, fetchone
 from app.main import app
 
 SITE = "atest"
+ORIGIN = {"Origin": "https://t.example"}  # /record carries no URL: its host comes from the headers
 MOBILE_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
              "(KHTML, like Gecko) Mobile/15E148 Instagram 300.0.0.0")
 
@@ -24,7 +25,8 @@ MOBILE_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit
 def client():
     with TestClient(app) as c:
         with conn() as db:
-            db.execute("INSERT INTO sites (id,name,domain) VALUES (%s,'Test','t.example') ON CONFLICT DO NOTHING", (SITE,))
+            db.execute("INSERT INTO sites (id,name,domain,extra_domains) VALUES (%s,'Test','t.example','{shop}') "
+                       "ON CONFLICT DO NOTHING", (SITE,))
         yield c
         with conn() as db:
             db.execute("DELETE FROM sites WHERE id=%s", (SITE,))  # cascades
@@ -70,13 +72,19 @@ def test_collect_and_record(client):
 
     # recording chunk
     rec = {"site": SITE, "session_id": sid, "seq": 0, "events": [{"type": 4, "timestamp": 1764928800000, "data": {}}]}
-    assert client.post("/record", content=json.dumps(rec), headers={"Content-Type": "text/plain"}).status_code == 204
+    assert client.post("/record", content=json.dumps(rec),
+                       headers={"Content-Type": "text/plain", **ORIGIN}).status_code == 204
     f = DATA_DIR / "recordings" / sid / "00000.json.gz"
     try:
         assert f.exists()
         assert json.loads(gzip.open(f, "rt").read())[0]["type"] == 4
         assert fetchone("SELECT has_recording FROM sessions WHERE id=%s", (sid,))["has_recording"]
         assert fetchone("SELECT 1 AS x FROM recording_chunks WHERE session_id=%s AND seq=0", (sid,))
+        # no rrweb full snapshot (type 2) yet: stored but not playable
+        assert not fetchone("SELECT has_full_snapshot FROM sessions WHERE id=%s", (sid,))["has_full_snapshot"]
+        rec = {**rec, "seq": 1, "events": [{"type": 2, "timestamp": 1764928800001, "data": {}}]}
+        assert client.post("/record", json=rec, headers=ORIGIN).status_code == 204
+        assert fetchone("SELECT has_full_snapshot FROM sessions WHERE id=%s", (sid,))["has_full_snapshot"]
     finally:
         _cleanup_rec(sid)
 
@@ -85,7 +93,7 @@ def test_record_before_collect_is_robust(client):
     sid = "s-" + uuid.uuid4().hex
     rec = {"site": SITE, "session_id": sid, "seq": 1, "events": []}
     try:
-        assert client.post("/record", json=rec).status_code == 204
+        assert client.post("/record", json=rec, headers=ORIGIN).status_code == 204
         assert fetchone("SELECT has_recording FROM sessions WHERE id=%s", (sid,))["has_recording"]
     finally:
         _cleanup_rec(sid)
@@ -213,3 +221,103 @@ def test_cors(client):
     assert r.status_code == 204 and r.headers["access-control-allow-origin"] == "*"
     r = client.options("/api/goals", headers={**evil, "Access-Control-Request-Method": "POST"})
     assert r.headers.get("access-control-allow-origin") is None
+
+
+# ---------- data quality (api.md "Site boundary", metrics.md "Countable sessions") ----------
+def _rejected():
+    return fetchone("SELECT rejected_count FROM sites WHERE id=%s", (SITE,))["rejected_count"]
+
+
+@pytest.mark.parametrize("url,ok", [
+    ("https://t.example/a", True), ("https://www.t.example/a", True), ("https://shop.t.example:8443/", True),
+    ("https://shop/x", True), ("https://evil.example/", False), ("https://t.example.evil.com/", False),
+    ("https://nott.example/", False)])
+def test_site_boundary_collect(client, url, ok):
+    before = _rejected()
+    b = _body(context={"url": url, "ua": MOBILE_UA}, events=[{"type": "page_view", "path": "/"}])
+    assert client.post("/collect", json=b).status_code == 204
+    stored = fetchone("SELECT 1 AS x FROM sessions WHERE id=%s", (b["session_id"],)) is not None
+    assert stored is ok
+    assert _rejected() == before + (0 if ok else 1)
+
+
+def test_site_boundary_falls_back_to_origin_and_rejects_no_host(client):
+    b = _body(context={"ua": MOBILE_UA})
+    assert client.post("/collect", json=b, headers={"Origin": "https://t.example"}).status_code == 204
+    assert fetchone("SELECT 1 AS x FROM sessions WHERE id=%s", (b["session_id"],))
+    b = _body(context={"ua": MOBILE_UA})
+    before = _rejected()
+    assert client.post("/collect", json=b).status_code == 204
+    assert fetchone("SELECT 1 AS x FROM sessions WHERE id=%s", (b["session_id"],)) is None
+    assert _rejected() == before + 1
+
+
+def test_record_rejected_from_foreign_host(client):
+    sid = "s-" + uuid.uuid4().hex
+    rec = {"site": SITE, "session_id": sid, "seq": 0, "events": [{"type": 2, "timestamp": 1, "data": {}}]}
+    assert client.post("/record", json=rec, headers={"Origin": "https://evil.example"}).status_code == 204
+    assert not (DATA_DIR / "recordings" / sid).exists()
+    assert fetchone("SELECT 1 AS x FROM sessions WHERE id=%s", (sid,)) is None
+
+
+def test_store_host_only_for_demo(client, monkeypatch):
+    import app.collect.routes as routes
+    monkeypatch.setattr(routes, "PUBLIC_API_URL", "https://panel.example")
+    assert routes.host_allowed({"id": "demo", "domain": "lina-studio.example", "extra_domains": []}, "panel.example")
+    assert not routes.host_allowed({"id": SITE, "domain": "t.example", "extra_domains": []}, "panel.example")
+    b = _body(context={"url": "https://panel.example/store/", "ua": MOBILE_UA})
+    client.post("/collect", json=b)
+    assert fetchone("SELECT 1 AS x FROM sessions WHERE id=%s", (b["session_id"],)) is None
+
+
+def test_localhost_only_with_flag(monkeypatch):
+    import app.collect.routes as routes
+    site = {"id": SITE, "domain": "t.example", "extra_domains": []}
+    monkeypatch.setattr(routes, "COLLECT_ALLOW_LOCALHOST", False)
+    assert not routes.host_allowed(site, "localhost")
+    monkeypatch.setattr(routes, "COLLECT_ALLOW_LOCALHOST", True)
+    assert routes.host_allowed(site, "127.0.0.1")
+
+
+@pytest.mark.parametrize("ua", ["curl/8.4.0", "python-requests/2.31.0",
+                                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                                "HeadlessChrome/124.0.0.0 Safari/537.36",
+                                "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", ""])
+def test_bot_sessions_flagged(client, ua):
+    b = _body(context={"url": "https://t.example/", "ua": ua}, events=[{"type": "page_view", "path": "/"}])
+    assert client.post("/collect", json=b, headers={"User-Agent": ua or "x"} if ua else {}).status_code == 204
+    if not ua:  # an empty context ua falls back to the request header
+        return
+    assert fetchone("SELECT is_bot FROM sessions WHERE id=%s", (b["session_id"],))["is_bot"]
+
+
+def test_real_browser_not_bot_and_test_flag(client):
+    b = _body(events=[{"type": "page_view", "path": "/"}])
+    client.post("/collect", json=b)
+    s = fetchone("SELECT is_bot, is_test FROM sessions WHERE id=%s", (b["session_id"],))
+    assert not s["is_bot"] and not s["is_test"]
+    b = _body(context={"url": "https://t.example/", "ua": MOBILE_UA, "test": True})
+    client.post("/collect", json=b)
+    assert fetchone("SELECT is_test FROM sessions WHERE id=%s", (b["session_id"],))["is_test"]
+    b = _body()
+    client.post("/collect", json=b, headers={"X-Postclick-Test": "1"})
+    assert fetchone("SELECT is_test FROM sessions WHERE id=%s", (b["session_id"],))["is_test"]
+
+
+def test_site_patch_and_setup(client):
+    r = client.patch(f"/api/sites/{SITE}", json={"extra_domains": ["https://WWW.Shop.com/x", "shop", "shop.com"],
+                                                 "timezone": "Europe/Berlin"})
+    assert r.status_code == 200
+    j = r.json()
+    assert j["extra_domains"] == ["shop.com", "shop"] and j["timezone"] == "Europe/Berlin"
+    assert client.patch(f"/api/sites/{SITE}", json={"timezone": "Mars/Base"}).status_code == 422
+    assert client.patch(f"/api/sites/{SITE}", json={"extra_domains": ["not a host"]}).status_code == 422
+    assert client.patch("/api/sites/nope-nope", json={}).status_code == 404
+    keys = [c["key"] for c in client.get(f"/api/sites/{SITE}/setup").json()["checklist"]]
+    assert keys == ["snippet", "goal", "meta", "url_params"]
+    assert client.post(f"/api/sites/{SITE}/setup/url_params").status_code == 204
+    assert client.post(f"/api/sites/{SITE}/setup/meta_skipped").status_code == 204
+    assert client.post(f"/api/sites/{SITE}/setup/nope").status_code == 422
+    done = {c["key"]: c["done"] for c in client.get(f"/api/sites/{SITE}/setup").json()["checklist"]}
+    assert done["meta"] and done["url_params"]
+    client.patch(f"/api/sites/{SITE}", json={"extra_domains": ["shop"], "timezone": "Europe/Istanbul"})

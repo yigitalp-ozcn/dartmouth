@@ -1,10 +1,12 @@
 """Sites, goals, saved reports (CRUD-ish; still the single data layer)."""
 import json
+import re
 import secrets
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..config import PUBLIC_API_URL
 from ..db import conn, fetchall, fetchone
-from .core import iso
+from .core import forget_site_tz, iso
 from .insights import default_meta_action_type
 
 DEFAULT_STEPS = [(0, "landing", "İniş", "session", None), (1, "product", "Ürün", "event", "view_item"),
@@ -14,8 +16,9 @@ DEFAULT_STEPS = [(0, "landing", "İniş", "session", None), (1, "product", "Ür�
 
 # ---------- sites ----------
 def _site(r: dict) -> dict:
-    return {"id": r["id"], "name": r["name"], "domain": r["domain"], "is_sample": r["is_sample"],
-            "first_event_at": iso(r["first_event_at"])}
+    return {"id": r["id"], "name": r["name"], "domain": r["domain"], "extra_domains": list(r["extra_domains"] or []),
+            "timezone": r["timezone"], "is_sample": r["is_sample"], "first_event_at": iso(r["first_event_at"]),
+            "rejected_count": r["rejected_count"], "rejected_last_at": iso(r["rejected_last_at"])}
 
 
 def list_sites() -> list[dict]:
@@ -27,12 +30,46 @@ def get_site(site_id: str) -> dict | None:
     return _site(r) if r else None
 
 
+HOST_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$")
+
+
+def clean_domain(value: str) -> str:
+    """'https://www.Shop.com/x' -> 'shop.com'. ValueError when it is not a host name."""
+    from ..collect.routes import norm_host
+    h = norm_host(value)
+    if not h or not HOST_RE.match(h):
+        raise ValueError(f"not a domain: {str(value)[:60]}")
+    return h
+
+
+def update_site(site_id: str, extra_domains: list[str] | None = None, timezone: str | None = None) -> dict | None:
+    if not fetchone("SELECT 1 FROM sites WHERE id=%(i)s", {"i": site_id}):
+        return None
+    sets, params = [], {"i": site_id}
+    if extra_domains is not None:
+        if len(extra_domains) > 20:
+            raise ValueError("at most 20 extra domains")
+        params["ed"] = list(dict.fromkeys(clean_domain(d) for d in extra_domains if str(d).strip()))
+        sets.append("extra_domains=%(ed)s")
+    if timezone is not None:
+        try:
+            ZoneInfo(timezone)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError(f"unknown timezone {timezone[:60]}")
+        params["tz"] = timezone
+        sets.append("timezone=%(tz)s")
+    if sets:
+        fetchone(f"UPDATE sites SET {', '.join(sets)} WHERE id=%(i)s RETURNING id", params)
+        forget_site_tz(site_id)
+    return get_site(site_id)
+
+
 def create_site(name: str, domain: str) -> dict:
     if not name.strip() or not domain.strip():
         raise ValueError("name and domain required")
     sid = "s" + secrets.token_hex(4)
     with conn() as c, c.transaction():
-        c.execute("INSERT INTO sites (id,name,domain) VALUES (%s,%s,%s)", (sid, name.strip(), domain.strip()))
+        c.execute("INSERT INTO sites (id,name,domain) VALUES (%s,%s,%s)", (sid, name.strip(), clean_domain(domain)))
         for idx, key, nm, kind, match in DEFAULT_STEPS:
             c.execute("INSERT INTO funnel_steps (site_id,idx,key,name,kind,match) VALUES (%s,%s,%s,%s,%s,%s)",
                       (sid, idx, key, nm, kind, match))
@@ -64,11 +101,24 @@ def setup(site_id: str) -> dict | None:
     if not r:
         return None
     goals = fetchone("SELECT count(*) n FROM goals WHERE site_id=%(i)s", {"i": site_id})["n"]
+    meta = fetchone("SELECT 1 AS x FROM meta_connections WHERE site_id=%(i)s AND disconnected_at IS NULL",
+                    {"i": site_id}) is not None
     snippet = f'<script async src="{PUBLIC_API_URL}/t.js" data-site="{site_id}"></script>'
+    # same four steps, same order as the /setup wizard (design.md, "Setup")
     return {"snippet": snippet, "first_event_at": iso(r["first_event_at"]),
             "checklist": [
                 {"key": "snippet", "label": "Takip kodunu kur", "done": r["first_event_at"] is not None},
-                {"key": "goal", "label": "Hedef tanımla", "done": goals > 0}]}
+                {"key": "goal", "label": "Hedef tanımla", "done": goals > 0},
+                {"key": "meta", "label": "Meta hesabını bağla", "done": meta or r["meta_skipped"]},
+                {"key": "url_params", "label": "URL parametrelerini kopyala",
+                 "done": r["url_params_copied_at"] is not None}]}
+
+
+def mark_setup(site_id: str, key: str) -> bool:
+    col = {"meta_skipped": "meta_skipped=true", "url_params": "url_params_copied_at=coalesce(url_params_copied_at, now())"}
+    if key not in col:
+        raise ValueError("key must be meta_skipped|url_params")
+    return fetchone(f"UPDATE sites SET {col[key]} WHERE id=%(i)s RETURNING id", {"i": site_id}) is not None
 
 
 # ---------- goals ----------
