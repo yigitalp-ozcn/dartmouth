@@ -236,8 +236,12 @@ def run(verbose: bool = True) -> dict:
                 h = wchoice(rng, list(enumerate(HOUR_W)))
                 sec = h * 3600 + rng.uniform(0, 3600)
                 if d == today:
-                    sec = rng.uniform(0, max(60, (now - datetime(d.year, d.month, d.day, tzinfo=UTC)).total_seconds() - 600))
+                    rng.uniform(0, 1)  # keeps the random sequence (and so every other day) unchanged
                 plan.append((datetime(d.year, d.month, d.day, tzinfo=UTC) + timedelta(seconds=sec), key))
+    # Today is unfinished: it gets the same hourly shape as any day and keeps only sessions that already started
+    # (10 minutes ago at the latest), so today compares fairly with the previous period's day cut at the same time
+    # (metrics.md, "Today and the previous period").
+    plan = [p for p in plan if p[0] <= now - timedelta(minutes=10)]
     plan.sort(key=lambda x: (x[0], x[1]))
 
     # 2) simulate

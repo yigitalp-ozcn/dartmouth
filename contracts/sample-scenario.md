@@ -30,7 +30,7 @@ Generated values are deterministic (fixed random seeds), so every seed run shows
 
 The primary sample goal is Satın alma (`purchase`). Additional goals are Sepete ekleme (`add_to_cart`) and Bülten kaydı (`form_submit`). The funnel runs from landing to product view, cart, checkout and purchase.
 
-Generated visits include page views, viewport-specific click coordinates, scroll depth, product actions, form activity, rage clicks and occasional errors. Sessions are flagged as synthetic and the site is flagged as sample. The checkout value and currency belong to the store purchase event.
+Generated visits include page views, viewport-specific click coordinates, scroll depth, product actions, form activity, rage clicks and occasional errors. Sessions are flagged as synthetic and the site is flagged as sample. Today is generated with the same hourly shape as any other day and keeps only visits that started at least 10 minutes before the seed ran, so the unfinished day compares fairly with the previous period's day cut at the same time. The checkout value and currency belong to the store purchase event.
 
 ## Recordings
 
