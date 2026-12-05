@@ -1,4 +1,4 @@
-"""/api/agent/* (findings list/approve/reject live in routes/analytics.py)."""
+"""/api/agent/* and /api/findings* (the agent's output; approve/reject from the panel)."""
 import json
 from datetime import date
 
@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from .. import query as q
 from ..db import fetchall, fetchone
 from ..query.core import iso
-from . import chat as chat_mod, investigate as inv_mod, llm
+from . import chat as chat_mod, investigate as inv_mod, llm, tools as T
 
 router = APIRouter()
 HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"}
@@ -54,8 +54,39 @@ def _safe_investigate(site, ad_id, df, dt):
 
 
 @router.get("/api/agent/status")
-def status():
-    return {"llm": llm.available(), "model": llm.model_name()}
+def status(site: str | None = None, date_from: date | None = Query(None, alias="from"),
+           date_to: date | None = Query(None, alias="to")):
+    """mode: llm | basic (no LLM_API_KEY, or the model is cooling down). ready: at least one ad with loss_status=ok,
+    i.e. something the investigation can work on; reason is the sentence the agent says otherwise."""
+    out = {"llm": llm.available(), "model": llm.model_name(), "mode": "llm" if llm.available() else "basic"}
+    if site:
+        _site(site)
+        rows, _ = T.ad_table(T.base_filters(site, date_from, date_to))
+        ready = any(r["loss_status"] == "ok" for r in rows)
+        out.update(ready=ready, reason=None if ready else T.NO_DATA)
+    return out
+
+
+@router.get("/api/findings")
+def findings(site: str, status: str | None = None, ad_id: str | None = None):
+    _site(site)
+    return q.findings(site, status, ad_id)
+
+
+@router.post("/api/findings/{fid}/approve")
+def approve(fid: int):
+    r = q.set_finding_status(fid, "approved")
+    if r is None:
+        raise HTTPException(404, "finding not found")
+    return r
+
+
+@router.post("/api/findings/{fid}/reject")
+def reject(fid: int):
+    r = q.set_finding_status(fid, "rejected")
+    if r is None:
+        raise HTTPException(404, "finding not found")
+    return r
 
 
 @router.get("/api/agent/threads")

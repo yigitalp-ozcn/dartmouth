@@ -5,10 +5,81 @@ import re
 from datetime import date
 
 from .. import query as q
-from ..db import fetchone
-from ..query.metrics import _finding
+from ..db import fetchall
+from ..query.core import where
+from ..query.insights import MIN_SESSIONS
 
 MAX_ROWS = 8
+NO_DATA = "İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor."
+STATUS_TEXT = {  # same meaning as INSIGHTS.status in web/lib/copy.ts
+    "no_spend": "bu dönemde harcaması yok",
+    "no_baseline": "karşılaştırılacak diğer reklamlarda yeterli veri yok",
+    "low_data": f"henüz yeterli oturum yok (en az {MIN_SESSIONS} gerekir)",
+}
+CURRENCY_SIGN = {"TRY": "₺", "USD": "$", "EUR": "€", "GBP": "£"}
+
+
+def money(x, currency: str | None) -> str:
+    """₺6.548 style (no decimals, dot thousands). Numbers stay numbers_ok-compatible."""
+    v = f"{round(x or 0):,}".replace(",", ".")
+    sign = CURRENCY_SIGN.get(currency or "")
+    return f"{sign}{v}" if sign else (f"{v} {currency}" if currency else v)
+
+
+# ---------------------------------------------------------------- the agent's only ad data source
+def ad_table(base: q.Filters) -> tuple[list[dict], float]:
+    """Ad rows for the agent, built from the Meta tree (meta_* tables). Loss fields come from compute_losses via
+    q.meta_campaigns, so the agent always says exactly what Kampanyalar shows. Sorted by lost_money desc.
+    worst_step = the funnel step where the ad trails the OTHER ads most (leave-one-out, as before)."""
+    f = base.resolved().with_(ad_id=None)
+    tree = q.meta_campaigns(f)
+    cur = tree.get("currency")
+    flat = [(c, a) for c in tree["campaigns"] for s in c["adsets"] for a in s["ads"]]
+    steps = q.get_steps(f.site)
+    fn = q.funnel(f, "ad") if steps else {"breakdown": []}
+    cnt = {b["key"]: [s["count"] for s in b["steps"]] for b in fn["breakdown"] if b["key"]}
+    tot = [sum(v[i] for v in cnt.values()) for i in range(len(steps))]
+    p: dict = {}
+    mob = {r["ad_id"]: r for r in fetchall(
+        f"SELECT s.ad_id, count(*) n, count(*) FILTER (WHERE s.device='mobile') m FROM sessions s "
+        f"WHERE {where(f, p)} AND s.ad_id IS NOT NULL GROUP BY 1", p)}
+
+    def rate(c, i):
+        return c[i] / c[i - 1] if c[i - 1] else 0.0
+
+    rows = []
+    for c, a in flat:
+        n, g = a["sessions"], a["goal_sessions"]
+        worst = None
+        mine = cnt.get(a["id"])
+        if mine and mine[0]:
+            other = [t - m for t, m in zip(tot, mine)]
+            ref = other if other[0] >= MIN_SESSIONS else tot
+            best = None
+            for i in range(1, len(steps)):
+                gap = rate(mine, i) - rate(ref, i)
+                if gap < 0 and (best is None or gap < best[0]):
+                    best = (gap, i)
+            if best:
+                i = best[1]
+                worst = {"key": steps[i]["key"], "name": steps[i]["name"], "rate": round(rate(mine, i), 4),
+                         "benchmark_rate": round(rate(ref, i), 4)}
+        m = mob.get(a["id"])
+        rows.append({"ad_id": a["id"], "name": a["name"] or a["id"], "campaign_name": c.get("name"),
+                     "spend": a["spend"] or 0.0, "sessions": n, "goal_sessions": g, "cvr": round(g / n, 4) if n else 0.0,
+                     "lost_money": a["lost_money"], "lost_per_day": a["lost_per_day"],
+                     "loss_status": a["loss_status"], "low_data": n < MIN_SESSIONS, "worst_step": worst,
+                     "mobile_share": round(m["m"] / m["n"], 4) if m and m["n"] else 0.0, "currency": cur})
+    rows.sort(key=lambda r: (r["lost_money"] is None, -(r["lost_money"] or 0), -r["spend"]))
+    ts = sum(r["sessions"] for r in rows)
+    bench = sum(r["goal_sessions"] for r in rows) / ts if ts else 0.0
+    if base.ad_id:
+        rows = [r for r in rows if r["ad_id"] == base.ad_id]
+    return rows, round(bench, 4)
+
+
+def ad_names(site: str) -> dict[str, str]:
+    return {r["id"]: r["name"] for r in fetchall("SELECT id, name FROM meta_ads WHERE site_id=%s", (site,))}
 
 # ---------------------------------------------------------------- vocabulary
 EVENT_NOUN = {  # noun phrase for "rate of ..."
@@ -209,12 +280,13 @@ def verify_rule(site: str, rule: dict, date_from=None, date_to=None, full: bool 
         out["lost_share"] = q.lost_share(rule, base.with_(ad_id=ad_id) if ad_id else base)
         row = None
         if ad_id:
-            rows, _ = q.ad_rows(base)
+            rows, _ = ad_table(base)
             row = next((r for r in rows if r["ad_id"] == ad_id), None)
-        lpd = (row or {}).get("lost_per_day") or 0.0
+        lpd = (row or {}).get("lost_per_day") or 0.0  # compute_losses (same number as Kampanyalar)
         out["ad_lost_per_day"] = lpd
         out["lost_per_day"] = round(min(lpd, lpd * out["lost_share"]), 2)
         out["ad_name"] = (row or {}).get("name")
+        out["currency"] = (row or {}).get("currency")
         out["evidence"] = q.evidence(rule, a, 6)
         out["days"] = base.days
     return out
@@ -255,9 +327,7 @@ def insert_finding(site: str, ad_id: str | None, v: dict, text: dict) -> dict:
 
 
 def get_finding(fid: int) -> dict | None:
-    r = fetchone("SELECT f.*, a.name AS ad_name FROM findings f LEFT JOIN ads a ON a.id=f.ad_id WHERE f.id=%(i)s",
-                 {"i": fid})
-    return _finding(r) if r else None
+    return q.get_finding(fid)
 
 
 def find_equivalent(site: str, rule: dict, statuses=("pending", "approved")) -> dict | None:
@@ -292,18 +362,19 @@ def draft_action(site: str, ad_id: str | None, rule: dict, title: str | None = N
 # ---------------------------------------------------------------- read tools
 def get_ad_metrics(site: str, ad_id: str | None = None, date_from=None, date_to=None, limit: int = MAX_ROWS) -> dict:
     base = base_filters(site, date_from, date_to)
-    rows, bench = q.ad_rows(base.with_(ad_id=ad_id) if ad_id else base)
+    rows, bench = ad_table(base.with_(ad_id=ad_id) if ad_id else base)
     out = []
     for r in rows[:limit]:
         out.append({"ad_id": r["ad_id"], "name": r["name"], "spend": round(r["spend"]), "sessions": r["sessions"],
                     "goal_sessions": r["goal_sessions"], "cvr_pct": round(r["cvr"] * 100, 1),
                     "lost_money": None if r["lost_money"] is None else round(r["lost_money"]),
-                    "lost_per_day": r["lost_per_day"], "low_data": r["low_data"],
+                    "lost_per_day": r["lost_per_day"], "low_data": r["low_data"], "loss_status": r["loss_status"],
                     "mobile_share_pct": round(r["mobile_share"] * 100),
                     "worst_step": r["worst_step"] and {"key": r["worst_step"]["key"], "name": r["worst_step"]["name"],
                                                        "rate_pct": round(r["worst_step"]["rate"] * 100, 1),
                                                        "benchmark_pct": round(r["worst_step"]["benchmark_rate"] * 100, 1)}})
     return {"period": {"from": str(base.date_from), "to": str(base.date_to), "days": base.days},
+            "currency": rows[0]["currency"] if rows else None,
             "benchmark_cvr_pct": round(bench * 100, 1), "ads": out}
 
 
@@ -325,10 +396,11 @@ def list_sessions(site: str, ad_id: str | None = None, reached: str | None = Non
     rows = res["rows"]
     if prefer_recording:
         rows = sorted(rows, key=lambda r: not r["has_recording"])[:lim]
+    names = ad_names(site)
     return {"total": res["total"], "sessions": [
         {"id": r["id"], "device": r["device"], "duration_s": r["duration_s"], "furthest_step": r["furthest_step"],
          "goal": r["goal_reached"], "rage": r["has_rage_click"], "error": r["has_error"], "recording": r["has_recording"],
-         "ad": r["ad_name"]} for r in rows]}
+         "ad": names.get(r["ad_id"], r["ad_id"])} for r in rows]}
 
 
 def get_session_timeline(site: str | None, session_id: str, max_lines: int = 18) -> dict:
@@ -339,7 +411,8 @@ def get_session_timeline(site: str | None, session_id: str, max_lines: int = 18)
     if len(lines) > max_lines:
         lines = lines[:max_lines - 1] + [f"... (+{len(lines) - max_lines + 1} satır)"]
     types = [e["type"] for e in d["events"]]
-    return {"session_id": session_id, "device": d["device"], "ad": d["ad_name"], "duration_s": d["duration_s"],
+    ad = ad_names(site).get(d["ad_id"], d["ad_id"]) if site else d["ad_id"]
+    return {"session_id": session_id, "device": d["device"], "ad": ad, "duration_s": d["duration_s"],
             "furthest_step": d["furthest_step"], "goal_reached": d["goal_reached"], "timeline": "\n".join(lines),
             "signals": {"rage_click": d["has_rage_click"], "js_error": d["has_error"],
                         "size_chart_open": "size_chart_open" in types, "exit_after_s": d["duration_s"],

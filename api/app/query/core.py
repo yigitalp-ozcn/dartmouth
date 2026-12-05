@@ -28,6 +28,8 @@ class Filters:
     utm_campaign: str | None = None
     browser: str | None = None
     missing: tuple[str, ...] = ()
+    exclude_ad_id: str | None = None   # agent cohort tests: only ad sessions of OTHER ads
+    exclude_browser: str | None = None
 
     def resolved(self) -> "Filters":
         to = self.date_to or today()
@@ -70,6 +72,12 @@ def where(f: Filters, params: dict, a: str = "s", pfx: str = "", skip: tuple = (
             p.append(f"{a}.{field}=%({pfx}{field})s")
         if field in f.missing:
             p.append(f"NULLIF({a}.{field}, '') IS NULL")
+    if f.exclude_ad_id:
+        params[pfx + "xad"] = f.exclude_ad_id
+        p.append(f"({a}.ad_id IS NOT NULL AND {a}.ad_id<>%({pfx}xad)s)")
+    if f.exclude_browser:
+        params[pfx + "xbr"] = f.exclude_browser
+        p.append(f"{a}.browser IS DISTINCT FROM %({pfx}xbr)s")
     return " AND ".join(p)
 
 

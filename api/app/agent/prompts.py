@@ -68,7 +68,7 @@ KURALLAR:
 - Sayı UYDURMA. Yalnızca araç sonuçlarında gördüğün sayıları kullan; araç çağırmadan sayı söyleme.
 - Veri yoksa (0 oturum, boş sonuç) açıkça "veri yok" de; veri okumuş gibi davranma.
 - Oturumlardan söz ederken oturum kimliğini belirt.
-- Türkçe yaz, en fazla 6 cümle; sade dil. Paranın yönünü açıkça söyle (günde yaklaşık $X).
+- Türkçe yaz, en fazla 6 cümle; sade dil. Paranın yönünü açıkça söyle (günde yaklaşık X, reklam hesabının para biriminde).
 - Bir reklam hakkında "neden / incele / neden satmıyor" sorulursa `investigate` aracını çağır (reklam kimliğini sen seç: sorudaki ad veya sayfa bağlamı).
 - Son cümlen tek bir önerilen sonraki adım olsun.
 - Araç en fazla 6 kez çağrılabilir."""

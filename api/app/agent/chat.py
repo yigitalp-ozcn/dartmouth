@@ -34,8 +34,6 @@ def tr(x, nd=1) -> str:
     return f"{x:.{nd}f}".replace(".", ",")
 
 
-def usd(x) -> str:
-    return "$" + f"{round(x):,}".replace(",", ".")
 
 
 # ---------------------------------------------------------------- persistence
@@ -85,11 +83,11 @@ def match_ad(message: str, ads: list[dict]) -> dict | None:
 # ---------------------------------------------------------------- heuristic answers
 def _top_ads_answer(site, base):
     yield _step("Reklam metrikleri okunuyor", "get_ad_metrics")
-    rows, bench = q.ad_rows(base)
-    live = [r for r in rows if r["sessions"] > 0]
+    rows, bench = T.ad_table(base)
+    live = [r for r in rows if r["loss_status"] == "ok"]
     if not live:
-        yield _text("Bu dönemde hiç oturum kaydı yok; hangi reklamın para kaybettirdiğini söyleyemem. "
-                    "Tarih aralığını genişletmeyi veya izleme kodunun çalıştığını kontrol etmeyi öneririm.")
+        yield _text(T.NO_DATA + " Kampanyalar sayfasında reklam hesabının bağlı olduğunu ve izleme kodunun çalıştığını "
+                    "kontrol etmeyi öneririm.")
         return
     lost = [r for r in live if (r["lost_money"] or 0) > 0]
     if not lost:
@@ -98,6 +96,9 @@ def _top_ads_answer(site, base):
         return
     top = lost[0]
     ws = top["worst_step"]
+
+    def usd(x):  # name kept from the original; formats in the ad account's currency
+        return T.money(x, top["currency"])
     parts = [f"Bu dönemde en çok para kaybettiren reklam “{top['name']}”: tıklama sonrası site ortalamasının "
              f"altında kaldığı için yaklaşık {usd(top['lost_money'])} kaybetti (günde yaklaşık {usd(top['lost_per_day'])})."]
     parts.append(f"{usd(top['spend'])} harcamada {top['sessions']} oturum geldi, dönüşüm oranı %{tr(top['cvr'] * 100)}; "
@@ -119,14 +120,21 @@ def _overview_answer(site, base):
     ov = q.overview(base)
     c = ov["cards"]
     if not c["sessions"]["value"]:
-        yield _text("Bu dönemde oturum verisi yok; özet çıkaramıyorum. Tarih aralığını genişletmeyi dene.")
+        yield _text("Bu dönemde oturum verisi yok; özet çıkaramıyorum. " + T.NO_DATA)
         return
-    s = ov["ad_summary"]
-    parts = [f"Son {ov['period']['days']} günde {c['sessions']['value']} oturum, {c['goal_sessions']['value']} satın alma "
+    rows, _ = T.ad_table(base)
+    ok = [r for r in rows if r["loss_status"] == "ok"]
+    lost = sum(r["lost_money"] or 0 for r in ok)
+    goal = (ov.get("goal") or {}).get("name") or "hedef"
+    parts = [f"Son {ov['period']['days']} günde {c['sessions']['value']} oturum, {c['goal_sessions']['value']} {goal} "
              f"(dönüşüm %{tr(c['cvr']['value'] * 100)}) var."]
-    if s["lost_money"]:
-        parts.append(f"Reklam trafiğinin tıklama sonrası kaybı yaklaşık {usd(s['lost_money'])} (günde yaklaşık {usd(s['lost_per_day'])}).")
-    tf = ov["top_findings"]
+    if lost:
+        cur = ok[0]["currency"]
+        parts.append(f"Reklam trafiğinin tıklama sonrası kaybı yaklaşık {T.money(lost, cur)} "
+                     f"(günde yaklaşık {T.money(sum(r['lost_per_day'] or 0 for r in ok), cur)}).")
+    elif not ok:
+        parts.append(T.NO_DATA)
+    tf = q.findings(site, status="pending", limit=3)
     if tf:
         parts.append(f"Bekleyen en önemli bulgu: {tf[0]['title']}.")
     parts.append("Önerim: “En çok para kaybettiren reklam hangisi?” diye sorabilir veya bir reklam seçip neden satmadığını isteyebilirsin.")
@@ -226,7 +234,7 @@ def llm_answer(site, message, context, base, ads, hist):
 
 # ---------------------------------------------------------------- entry
 def _respond(site, message, context, base, hist):
-    ads, _ = q.ad_rows(base)
+    ads, _ = T.ad_table(base)
     if llm.available():
         buf = []
         try:
@@ -238,9 +246,9 @@ def _respond(site, message, context, base, hist):
             yield from buf
             return
         except llm.LLMUnavailable:
-            yield _step("Model yanıtı doğrulanamadı veya ulaşılamadı; sezgisel moda geçildi", "mode", mode="heuristic")
+            yield _step("Model yanıtı doğrulanamadı veya ulaşılamadı; Basit moda geçildi", "mode", mode="heuristic")
     else:
-        yield _step("Sezgisel mod (model kapalı)", "mode", mode="heuristic")
+        yield _step("Basit mod (model kapalı)", "mode", mode="heuristic")
     yield from heuristic_answer(site, message, context, base, ads)
 
 

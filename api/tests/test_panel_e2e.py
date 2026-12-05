@@ -43,14 +43,15 @@ def test_panel_navigation_and_real_recording():
             open_panel(page, "/?site=demo")
             links = page.locator("aside a[href]").evaluate_all("els => els.map(e => e.getAttribute('href'))")
             assert links
-            assert not any(re.match(r"/(ads|agent)(/|\?|$)", h) for h in links)
+            assert not any(re.match(r"/ads(/|\?|$)", h) for h in links)
+            assert any(re.match(r"/agent(\?|$)", h) for h in links)
             for href in links:
                 open_panel(page, "/?site=demo")
                 page.locator(f'aside a[href="{href}"]').first.click()
                 page.wait_for_timeout(1000)
                 expect(page.locator("main")).to_be_visible()
                 assert page.locator("main").inner_text().strip()
-            for path in ["/", "/campaigns", "/sessions", "/heatmap", "/compare", "/reports", "/funnel", "/events", "/settings"]:
+            for path in ["/", "/agent", "/campaigns", "/sessions", "/heatmap", "/compare", "/reports", "/funnel", "/events", "/settings"]:
                 open_panel(page, path + "?site=demo")
                 page.screenshot(path=str(OUT / (path.strip("/") or "overview")) + ".png", full_page=True)
             page.keyboard.press("Control+k")
@@ -629,3 +630,78 @@ def test_meta_screens():
         (OUT / "meta-browser-errors.json").write_text(json.dumps(errors, indent=2), encoding="utf8")
         assert not errors, errors
         browser.close()
+
+
+AGENT_EMPTY_SITE = "e2e-agent-empty"
+
+
+def test_agent_screens():
+    """Ajan: Basit mod badge, a full rule-based investigation on the sample, the no-data empty state, Turkish 404."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Uses the sample scenario")
+    from app.db import conn
+    with conn() as c:
+        c.execute("DELETE FROM sites WHERE id=%s", (AGENT_EMPTY_SITE,))
+        c.execute("INSERT INTO sites (id,name,domain) VALUES (%s,'Boş site','bos.example')", (AGENT_EMPTY_SITE,))
+        c.execute("DELETE FROM findings WHERE site_id='demo' AND origin='agent'")
+    OUT.mkdir(parents=True, exist_ok=True)
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "404" not in m.text else None)
+            page.on("response", lambda r: errors.append(f"{r.status} {r.url}")
+                    if r.status >= 400 and "olmayan-sayfa" not in r.url else None)
+
+            open_panel(page, "/agent?site=demo")
+            badge = page.get_by_test_id("agent-basic-mode")
+            expect(badge).to_have_text(re.compile("Basit mod"))
+            badge.hover()
+            expect(page.locator("[data-slot=tooltip-content]").last).to_contain_text("LLM_API_KEY")
+            assert page.get_by_test_id("agent-not-ready").count() == 0
+            page.screenshot(path=str(OUT / "agent-empty.png"), full_page=True)
+            page.get_by_role("button", name="Kış kabanı reklamını incele").click()
+            card = page.get_by_text("Kanıt oturumları", exact=False)
+            card.wait_for(timeout=60000)
+            page.get_by_role("button", name=re.compile("Ajan ne yaptı")).last.click()  # steps collapse when done
+            main = page.locator("main").inner_text()
+            assert "Basit mod (model kapalı)" in main and "Hipotez sınanıyor" in main
+            assert "Kış kabanı — video" in main and "₺" in main and "günde yaklaşık" in main
+            assert page.get_by_role("button", name="Onayla").count() >= 1
+            page.wait_for_timeout(400)
+            page.screenshot(path=str(OUT / "agent-investigation.png"), full_page=True)
+
+            # the agent bar on another page sends the question to the agent page
+            open_panel(page, "/campaigns?site=demo")
+            page.get_by_role("textbox", name="Ajana sor…").fill("En çok para kaybettiren reklam hangisi?")
+            page.get_by_role("button", name="Sor").first.click()
+            page.wait_for_url(re.compile(r"/agent\?"))
+            page.get_by_text("en çok para kaybettiren reklam", exact=False).last.wait_for(timeout=30000)
+
+            # no data: clear empty state instead of an error
+            open_panel(page, f"/agent?site={AGENT_EMPTY_SITE}")
+            nr = page.get_by_test_id("agent-not-ready")
+            expect(nr).to_contain_text("İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor")
+            expect(nr.get_by_role("link", name="Kampanyalar'a git")).to_be_visible()
+            page.wait_for_timeout(400)
+            page.screenshot(path=str(OUT / "agent-no-data.png"), full_page=True)
+            page.get_by_role("button", name="En çok para kaybettiren reklam hangisi?").click()
+            page.get_by_text("İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor.", exact=False).last.wait_for()
+
+            # Turkish 404
+            r = page.goto(URL + "/olmayan-sayfa")
+            assert r.status == 404
+            expect(page.get_by_role("heading", name="Sayfa bulunamadı")).to_be_visible()
+            page.screenshot(path=str(OUT / "not-found.png"), full_page=True)
+            page.get_by_role("link", name="Genel bakış'a dön").click()
+            page.wait_for_url(re.compile(r"/(\?.*)?$"))
+            page.wait_for_timeout(800)
+            assert not errors, errors
+            browser.close()
+    finally:
+        with conn() as c:
+            c.execute("DELETE FROM sites WHERE id=%s", (AGENT_EMPTY_SITE,))
+            c.execute("DELETE FROM findings WHERE site_id='demo' AND origin='agent'")
+            c.execute("DELETE FROM agent_threads WHERE site_id='demo'")

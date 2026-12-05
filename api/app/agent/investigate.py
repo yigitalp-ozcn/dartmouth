@@ -21,25 +21,26 @@ def _done(**kw):
     return {"event": "done", "data": kw}
 
 
-def _money(x) -> str:
-    return f"${round(x):,}".replace(",", ".")
 
 
 # ---------------------------------------------------------------- step 1: pick ad / step / device
 def pick_target(site, base, ad_id):
-    rows, _ = q.ad_rows(base)
-    if not sum(r["sessions"] for r in rows):
-        return None, "Bu dönemde oturum verisi yok; inceleyecek bir şey bulamadım."
+    """Only ads with loss_status=ok (compute_losses) are candidates; highest lost money first."""
+    rows, _ = T.ad_table(base)
+    ok = [r for r in rows if r["loss_status"] == "ok"]
     if ad_id:
         row = next((r for r in rows if r["ad_id"] == ad_id), None)
         if not row:
-            return None, "Bu reklam için bu dönemde veri bulamadım."
+            return None, "Bu reklam için bu dönemde veri bulamadım. " + T.NO_DATA
+        if row["loss_status"] != "ok":
+            why = T.STATUS_TEXT.get(row["loss_status"], "kaybedilen para hesaplanamıyor")
+            return None, f"“{row['name']}” için {why}. {T.NO_DATA}"
     else:
-        row = next((r for r in rows if (r["lost_money"] or 0) > 0), None)
+        if not ok:
+            return None, T.NO_DATA
+        row = next((r for r in ok if (r["lost_money"] or 0) > 0), None)
         if not row:
             return None, "Ortalamanın altında kalıp para kaybettiren bir reklam görünmüyor."
-    if row["low_data"]:
-        return None, f"“{row['name']}” için henüz yeterli oturum yok (en az 30 gerekir); sonuç çıkarmak güvenilir olmaz."
     if not row["worst_step"]:
         return None, f"“{row['name']}” hiçbir adımda site ortalamasının altında değil; belirgin bir sorun bulamadım."
     return row, None
@@ -135,7 +136,7 @@ def write_text(v, f, mode, ad_name, device):
     facts = {"grup_orani_pct": T.pct(v["rate_ad"]), "diger_reklamlar_orani_pct": T.pct(v["rate_cmp"]),
              "grup_oturum_sayisi": v["n_ad"], "karsilastirma_oturum_sayisi": v["n_cmp"], "p_degeri": f["p_value_str"],
              "kosul_orani_pct": None if f["cond_share"] is None else T.pct(f["cond_share"]),
-             "gunluk_kayip_usd": round(v.get("lost_per_day") or 0)}
+             "gunluk_kayip": round(v.get("lost_per_day") or 0), "para_birimi": v.get("currency")}
     notes = [e["note"] for e in v.get("evidence", [])]
     try:
         out = llm.chat_json([{"role": "system", "content": prompts.WRITER_SYSTEM},
@@ -157,7 +158,7 @@ def write_text(v, f, mode, ad_name, device):
 def investigate(site, ad_id=None, date_from=None, date_to=None):
     mode = "llm" if llm.available() else "heuristic"
     yield _step("Çalışma modu: " + ("model destekli (" + llm.model_name() + ")" if mode == "llm"
-                                     else "sezgisel analiz (model kapalı)"), "mode", mode=mode)
+                                     else "Basit mod (model kapalı)"), "mode", mode=mode)
     try:
         yield from _run(site, ad_id, date_from, date_to, mode)
     except Exception as e:  # noqa: BLE001 - the demo must never crash mid-stream
@@ -220,7 +221,7 @@ def _run(site, ad_id, df, dt, mode):
                                                                      clean(r.get("outcome")) or outcome_for(step, step_event))))
             except llm.LLMUnavailable:
                 mode = "heuristic"
-                yield _step("Model yanıt vermedi; sezgisel analize geçildi", "mode", mode=mode)
+                yield _step("Model yanıt vermedi; Basit moda geçildi", "mode", mode=mode)
         if mode != "llm":
             for lift, share, (ck, cv) in heur[rnd * 3: rnd * 3 + 3]:
                 cands.append((f"{ck}={cv}", build_rule(row, device, {ck: cv}, outcome_for(step, step_event))))
@@ -281,7 +282,8 @@ def _run(site, ad_id, df, dt, mode):
     text, how = write_text(v, f, mode, row["name"], device)
 
     # 7. persist
-    yield _step(f"Bulgu taslağı kaydediliyor — günde yaklaşık {_money(v['lost_per_day'])}", "draft_action")
+    yield _step(f"Bulgu taslağı kaydediliyor — günde yaklaşık {T.money(v['lost_per_day'], row['currency'])}",
+                "draft_action")
     finding = T.draft_action(site, row["ad_id"], v["rule"], text["title"], text["detail"], text["action"], df, dt,
                              verified=v)
     if "error" in finding:

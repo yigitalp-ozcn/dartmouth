@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .agent.routes import router as agent_router
 from .auth import PanelAuth, router as auth_router
 from .collect.routes import router as collect_router
 from .config import WEB_ORIGINS
@@ -72,6 +73,7 @@ app.include_router(sites_router)
 app.include_router(analytics_router)
 app.include_router(heatmap_router)
 app.include_router(meta_router)
+app.include_router(agent_router)
 app.include_router(auth_router)
 
 

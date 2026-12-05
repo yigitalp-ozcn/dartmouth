@@ -1,5 +1,5 @@
 """Cohort rules + two-proportion z-test (metrics.md §Cohort test / §Rules). Used by the agent and seed."""
-from scipy.stats import norm
+import math
 
 from ..db import fetchall, fetchone
 from .core import Filters, where
@@ -82,7 +82,7 @@ def z_test(h1: int, n1: int, h2: int, n2: int) -> tuple[float, float]:
     if se == 0:
         return 0.0, 1.0
     z = (p1 - p2) / se
-    return z, float(2 * norm.sf(abs(z)))
+    return z, math.erfc(abs(z) / math.sqrt(2))  # = 2 * norm.sf(|z|)
 
 
 def compare_cohorts(rule: dict, group_a: Filters, group_b: Filters, rule_b: dict | None = None) -> dict:

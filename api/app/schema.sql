@@ -237,3 +237,45 @@ CREATE TABLE IF NOT EXISTS meta_insights_daily (
   synced_at          timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (site_id, ad_id, date)
 );
+
+-- ---------- Investigation agent (contracts/agent.md) ----------
+-- The prototype's own ad tables are gone: ads and spend now live only in meta_ads / meta_insights_daily.
+-- CASCADE only drops the old findings.ad_id foreign key on databases created before; findings rows stay.
+DROP TABLE IF EXISTS ad_insights;
+DROP TABLE IF EXISTS ads CASCADE;
+
+-- Agent output. A finding exists only if its hypothesis passed the cohort test.
+CREATE TABLE IF NOT EXISTS findings (
+  id            serial PRIMARY KEY,
+  site_id       text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  ad_id         text,                            -- Meta ad id (meta_ads.id); no FK: synced ads may disappear
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  title         text NOT NULL,                   -- one sentence, plain Turkish
+  detail        text NOT NULL,                   -- 2–4 sentences
+  step_key      text,                            -- funnel step where the drop happens
+  device        text,                            -- if device-specific
+  rule          jsonb NOT NULL,                  -- measurable rule (see metrics.md §Rules)
+  rate_ad       double precision NOT NULL, n_ad integer NOT NULL,
+  rate_cmp      double precision NOT NULL, n_cmp integer NOT NULL,
+  p_value       double precision NOT NULL,
+  lost_per_day  numeric(12,2) NOT NULL,          -- share of the ad's lost_per_day (compute_losses)
+  evidence      jsonb NOT NULL,                  -- [{session_id, t_ms, note}]
+  action        text NOT NULL,                   -- single recommended action
+  status        text NOT NULL DEFAULT 'pending', -- pending | approved | rejected
+  origin        text NOT NULL DEFAULT 'agent'    -- agent | seed
+);
+CREATE INDEX IF NOT EXISTS findings_site ON findings(site_id, status);
+
+CREATE TABLE IF NOT EXISTS agent_threads (
+  id         text PRIMARY KEY,
+  site_id    text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  title      text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS agent_messages (
+  id         bigserial PRIMARY KEY,
+  thread_id  text NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE,
+  role       text NOT NULL,                      -- user | assistant | tool
+  content    jsonb NOT NULL,                     -- {text} | {finding_id} | {tool, args, result}
+  created_at timestamptz NOT NULL DEFAULT now()
+);
