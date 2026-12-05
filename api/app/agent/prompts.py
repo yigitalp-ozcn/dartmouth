@@ -19,18 +19,42 @@ Kural dilbilgisi (yalnızca bunlar):
 Olay türleri yalnızca list_event_types sonucundaki adlar olabilir."""
 
 
+PAGE_NAMES = {"overview": "Genel bakış", "campaigns": "Kampanyalar", "compare": "Karşılaştırma", "funnel": "Huni",
+              "sessions": "Oturumlar", "reports": "Raporlar", "heatmap": "Isı haritası", "events": "Olaylar ve hedefler",
+              "settings": "Ayarlar", "agent": "Ajan"}
+
+
+def screen(context: dict) -> str:
+    """The screen the user is on, as text (agent.md, "Screen context"). Never contains the screen's numbers."""
+    context = context or {}
+    page = context.get("page")
+    flt = {k: v for k, v in (context.get("filters") or {}).items() if v not in (None, "", [], ())}
+    view = {k: v for k, v in (context.get("view") or {}).items() if v not in (None, "", [], {})}
+    if not (page or flt or view):
+        return "Bağlam yok: kullanıcı belirli bir ekrana bağlı olmadan soruyor; filtre uygulama."
+    parts = [f"Sayfa: {PAGE_NAMES.get(page, page)}" if page else None,
+             f"filtreler (araçların varsayılanı): {json.dumps(flt, ensure_ascii=False)}" if flt else "filtre yok",
+             f"görünüm: {json.dumps(view, ensure_ascii=False)}" if view else None]
+    return "; ".join(p for p in parts if p)
+
+
 def system_prompt(site: str, context: dict, period: dict, currency: str | None, ad_name: str | None) -> str:
-    ctx = {k: v for k, v in (context or {}).items() if v and k not in ("from", "to")}
     return f"""Sen "Postclick" içindeki analist ajansın. Meta reklamlarından gelen ziyaretçilerin tıklamadan SONRA sitede ne yaptığını inceler, reklam harcamasının nerede boşa gittiğini kanıtla gösterirsin.
 
 BAĞLAM
 - Site: {site}. Dönem: {period['from']} – {period['to']} ({period['days']} gün). Para birimi: {currency or 'bilinmiyor'}.
-- Kullanıcının bulunduğu sayfa ve filtreler: {json.dumps(ctx, ensure_ascii=False) or '{}'}{f'. Seçili reklam: {ad_name}' if ad_name else ''}.
+- Kullanıcının baktığı ekran: {screen(context)}{f'. Seçili reklam: {ad_name}' if ad_name else ''}.
+- Ekrandaki filtreler araçların varsayılan filtresidir: bir argümanı boş bırakırsan ekrandaki değer kullanılır, başka bir değer verebilir ya da "" ile o filtreyi kaldırabilirsin. Site ve dönem değişmez. Bağlam sayı taşımaz: sayıları her zaman araçlarla yeniden çek.
 - Kaybedilen para (lost_money): reklam, diğer reklamların ortalama dönüşüm oranıyla dönüşseydi harcamasının ne kadarı boşa gitmezdi. Bu sayıyı sen hesaplamazsın; get_ad_metrics verir ve Kampanyalar sayfasındakiyle aynıdır.
 - loss_status: ok = hesaplanabilir; low_data = 30'dan az oturum; no_spend = harcama yok; no_baseline = kıyaslanacak reklam yok. Yalnızca ok olan reklamları incele.
 
 ARAÇLAR
-get_ad_metrics, get_funnel, list_sessions, get_session_timeline, list_event_types, get_findings, compare_cohorts, query, draft_action. Site ve dönem sabittir; onları sen seçmezsin.
+get_overview, get_ad_metrics, get_funnel, list_sessions, get_session_timeline, list_event_types, get_findings, compare_cohorts, query, draft_action. Site ve dönem sabittir; onları sen seçmezsin.
+
+YÖNTEM — "bu sayı neden değişti / neden bu kadar" soruları (Neden? düğmeleri)
+- Önce get_overview (ya da ekranın kendi aracı: huni için get_funnel, reklam için get_ad_metrics) ile bu dönemi ve önceki dönemi oku. Değişimi en çok hangi kaynak, reklam ya da cihazın sürüklediğini by_source / by_ad ile göster.
+- Dönem bugünü içeriyorsa bugün henüz bitmedi; önceki dönemin son günü aynı saatte kesilmiştir, bunu belirt.
+- AZ VERİ: Bir araç sonucunda note doluysa, low_data true ise ya da oturum sayısı 0 ise neden YORUMU YAPMA. Bunu açıkça söyle ("Bu seçimde yalnızca N oturum var; güvenilir bir neden söyleyemem.") ve kullanıcıya tarih aralığını genişletmesini öner. Sıfır oturumda hiçbir oran ya da yüzde söyleme.
 
 YÖNTEM — "bu reklam neden satmıyor / incele" soruları
 1. get_ad_metrics: reklamı bul (verilmediyse loss_status=ok olanlardan en çok kaybettiren). Kaybını ve en zayıf adımını (worst_step) not et. get_findings ile önceki bulgulara bak; reddedilen kuralı tekrar önerme.

@@ -65,14 +65,18 @@ def run(site: str, message: str, context: dict, history: list[dict]):
         return
     from langchain_core.messages import AIMessage, HumanMessage
 
-    base = T.base_filters(site, context.get("from"), context.get("to"))
+    flt = dict(context.get("filters") or {})
+    if context.get("ad_id") and not flt.get("ad_id"):  # older callers
+        flt["ad_id"] = context["ad_id"]
+    defaults = T.context_defaults(flt)
+    base = T.base_filters(site, context.get("from"), context.get("to"), goal_id=defaults.get("goal_id"))
     rows, _ = T.ad_table(base)
     currency = rows[0]["currency"] if rows else None
-    ad_name = next((r["name"] for r in rows if r["ad_id"] == context.get("ad_id")), None)
+    ad_name = next((r["name"] for r in rows if r["ad_id"] == flt.get("ad_id")), None)
     period = {"from": str(base.date_from), "to": str(base.date_to), "days": base.days}
-    system = prompts.system_prompt(site, context, period, currency, ad_name)
+    system = prompts.system_prompt(site, {**context, "filters": flt}, period, currency, ad_name)
     sink = T.Sink()
-    agent = build_agent(T.make_tools(site, base.date_from, base.date_to, sink), system)
+    agent = build_agent(T.make_tools(site, base.date_from, base.date_to, sink, defaults), system)
     msgs = [HumanMessage(h["content"]) if h["role"] == "user" else AIMessage(h["content"]) for h in history]
     msgs.append(HumanMessage(message))
 

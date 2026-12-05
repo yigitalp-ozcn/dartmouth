@@ -53,7 +53,8 @@ def test_lost_money_story():
     assert carousel["lost_money"] <= 0.05 * carousel["spend"] and returning["lost_money"] <= 0.05 * returning["spend"]
     assert knit["lost_money"] > 0.2 * knit["spend"]
     assert tree["top_loss_ad"]["name"] == "Kış kabanı — video"
-    assert tree["totals"]["lost_money"] == round(sum(a["lost_money"] for a in ads.values()), 2)
+    # each ad is rounded to cents on its own, so the sum may differ from the rounded total by rounding only
+    assert abs(tree["totals"]["lost_money"] - sum(a["lost_money"] for a in ads.values())) <= 0.005 * len(ads)
 
 
 def test_measurement_story():

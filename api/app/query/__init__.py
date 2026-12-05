@@ -9,5 +9,6 @@ from .meta import meta_campaigns  # after core: app.meta.* imports query.core
 from .insights import action_types, audit_status, compute_losses, default_meta_action_type, meta_measurement, roll_up
 from . import cohort
 from .cohort import cohort_rate, compare_cohorts, evidence, filters_from_rule, lost_share
+from .summary import summary  # after meta and insights
 
 __all__ = [n for n in dir() if not n.startswith("_")]

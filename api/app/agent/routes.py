@@ -1,10 +1,11 @@
 """/api/agent/* and /api/findings* (the agent's output; approve/reject from the panel)."""
 import json
 from datetime import date
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .. import query as q
 from ..db import fetchall, fetchone
@@ -29,17 +30,93 @@ def _site(site: str):
         raise HTTPException(404, f"site '{site}' not found")
 
 
+PAGES = ("overview", "campaigns", "compare", "funnel", "sessions", "reports", "heatmap", "events", "settings", "agent")
+
+
+def _no_numbers(value, path: str = "view"):
+    """The context describes the screen, never its numbers (agent.md, "Screen context")."""
+    if isinstance(value, bool) or value is None or isinstance(value, str):
+        return
+    if isinstance(value, (int, float)):
+        raise ValueError(f"{path}: bağlam sayı taşıyamaz")
+    if isinstance(value, dict):
+        for k, v in value.items():
+            _no_numbers(v, f"{path}.{k}")
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            _no_numbers(v, f"{path}[{i}]")
+    else:
+        raise ValueError(f"{path}: desteklenmeyen değer")
+
+
+class CtxFilters(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    ad_id: str | None = None
+    device: str | None = None
+    source: str | None = None
+    browser: str | None = None
+    utm_campaign: str | None = None
+    goal: int | None = None          # a goal id, the only number allowed
+    missing: list[str] = Field(default_factory=list)
+
+    @field_validator("missing")
+    @classmethod
+    def _missing(cls, v):
+        bad = set(v) - {"ad_id", "utm_campaign", "source", "browser"}
+        if bad:
+            raise ValueError(f"unknown missing dimension {sorted(bad)}")
+        return v
+
+
+class AgentContext(BaseModel):
+    """What the user is looking at (api.md): filters and a screen description, no numbers."""
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    page: str | None = None
+    date_from: date | None = Field(None, alias="from")
+    date_to: date | None = Field(None, alias="to")
+    filters: CtxFilters = Field(default_factory=CtxFilters)
+    view: dict[str, Any] = Field(default_factory=dict)
+    ad_id: str | None = None        # legacy top-level field, read as filters.ad_id
+
+    @field_validator("page")
+    @classmethod
+    def _page(cls, v):
+        if v is not None and v not in PAGES:
+            raise ValueError(f"unknown page {v}")
+        return v
+
+    @field_validator("view")
+    @classmethod
+    def _view(cls, v):
+        _no_numbers(v)
+        return v
+
+    @model_validator(mode="after")
+    def _legacy(self):
+        if self.ad_id and not self.filters.ad_id:
+            self.filters.ad_id = self.ad_id
+        self.ad_id = None
+        return self
+
+    def plain(self) -> dict:
+        """The dict the agent reads: {page, from, to, filters, view} with ISO dates and only set filters."""
+        return {"page": self.page, "from": self.date_from and str(self.date_from),
+                "to": self.date_to and str(self.date_to),
+                "filters": {k: v for k, v in self.filters.model_dump().items() if v not in (None, [], "")},
+                "view": self.view}
+
+
 class ChatIn(BaseModel):
     site: str
     thread_id: str | None = None
     message: str = Field(min_length=1)
-    context: dict = Field(default_factory=dict)
+    context: AgentContext = Field(default_factory=AgentContext)
 
 
 @router.post("/api/agent/chat")
 def chat(body: ChatIn):
     _site(body.site)
-    return _stream(chat_mod.chat_stream(body.site, body.thread_id, body.message, body.context))
+    return _stream(chat_mod.chat_stream(body.site, body.thread_id, body.message, body.context.plain()))
 
 
 @router.post("/api/agent/investigate")
@@ -50,7 +127,8 @@ def investigate(site: str, ad_id: str | None = None, date_from: date | None = Qu
     name = T.ad_names(site).get(ad_id, ad_id) if ad_id else None
     msg = (f"“{name}” reklamını incele: neden satmadığını bul ve kanıtla." if name
            else "En çok para kaybettiren reklamı incele: neden satmadığını bul ve kanıtla.")
-    ctx = {"ad_id": ad_id, "from": date_from and str(date_from), "to": date_to and str(date_to), "page": "agent"}
+    ctx = {"page": "agent", "from": date_from and str(date_from), "to": date_to and str(date_to),
+           "filters": {"ad_id": ad_id} if ad_id else {}, "view": {}}
     return _stream(chat_mod.chat_stream(site, None, msg, ctx))
 
 

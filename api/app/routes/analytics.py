@@ -167,3 +167,10 @@ def delete_goal(goal_id: int, site: str | None = None):
     if not q.delete_goal(goal_id, site):
         raise HTTPException(404, "goal not found")
     return {"ok": True}
+
+
+@router.get("/api/summary")
+def summary(f: q.Filters = Depends(filters)):
+    """Genel bakış "Özet" (metrics.md, "Summary"): rules only; the agent's state only decides "Ajanla incele"."""
+    from ..agent import model as M
+    return run(q.summary, f, M.configured())

@@ -87,7 +87,7 @@ Session analytics accept a required `site`, optional inclusive `from` and `to` d
     "link": null, "ad_id": "120210000000000001", "requires_agent": true}],
  "currency": "TRY", "as_of": "2026-12-05T11:30:00Z"}
 ```
-`kind` of a sentence: `top_loss`, `measurement`, `funnel_drop`, `trend`; `lead` is the opening phrase the panel shows in bold. `kind` of an action: `watch_sessions`, `review_finding`, `investigate`, `fix_measurement`; an action with `requires_agent` is hidden while the agent is off. `link` paths are relative and carry only their own parameters; the panel adds the current site, dates and filters.
+`kind` of a sentence: `top_loss`, `measurement`, `funnel_drop`, `trend`; `lead` is the opening phrase the panel shows in bold. `kind` of an action: `watch_sessions`, `review_finding` (with `finding_id`), `investigate` (with `ad_id`), `fix_measurement`; `investigate` (`requires_agent: true`) is returned only while the agent is on. Without sentences `sentences` is empty and `empty` holds the card's sentence ("Henüz öne çıkan bir şey yok. Veri arttıkça burada özet görünecek."), otherwise `empty` is null. `link` paths are relative and carry only their own parameters; the panel adds the current site, dates and filters.
 
 ## Investigation agent
 

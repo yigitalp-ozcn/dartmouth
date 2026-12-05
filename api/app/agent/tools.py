@@ -100,7 +100,30 @@ GRAMMAR_COND = ("after_event", "has_event", "has_rage_click", "has_error", "page
 def base_filters(site: str, date_from=None, date_to=None, **kw) -> q.Filters:
     def d(x):
         return date.fromisoformat(x) if isinstance(x, str) and x else x
+    kw = {k: v for k, v in kw.items() if v is not None}
+    if "missing" in kw:
+        kw["missing"] = tuple(kw["missing"])
     return q.Filters(site=site, date_from=d(date_from), date_to=d(date_to), **kw).resolved()
+
+
+FILTER_KEYS = ("ad_id", "device", "source", "browser", "utm_campaign", "missing", "goal_id")
+
+
+def context_defaults(flt: dict) -> dict:
+    """Screen-context filters -> the tools' default filters (agent.md, "Screen context")."""
+    out = {k: flt.get(k) for k in ("ad_id", "device", "source", "browser", "utm_campaign") if flt.get(k)}
+    if flt.get("missing"):
+        out["missing"] = tuple(flt["missing"])
+    if flt.get("goal") is not None:
+        out["goal_id"] = int(flt["goal"])
+    return out
+
+
+def low_note(n: int, prev: int | None = None) -> str:
+    """The sentence a low-data result carries; the agent must repeat it instead of guessing a cause."""
+    tail = f" (önceki dönemde {prev})" if prev is not None else ""
+    return (f"Az veri: bu seçimde yalnızca {n} oturum var{tail}. Güvenilir bir neden söylenemez; bunu kullanıcıya "
+            f"açıkça söyle ve tahmin yürütme.")
 
 
 def event_types(site: str, date_from=None, date_to=None) -> set[str]:
@@ -360,8 +383,9 @@ def draft_action(site: str, ad_id: str | None, rule: dict, title: str | None = N
 
 
 # ---------------------------------------------------------------- read tools
-def get_ad_metrics(site: str, ad_id: str | None = None, date_from=None, date_to=None, limit: int = MAX_ROWS) -> dict:
-    base = base_filters(site, date_from, date_to)
+def get_ad_metrics(site: str, ad_id: str | None = None, date_from=None, date_to=None, limit: int = MAX_ROWS,
+                   goal_id: int | None = None) -> dict:
+    base = base_filters(site, date_from, date_to, goal_id=goal_id)
     rows, bench = ad_table(base.with_(ad_id=ad_id) if ad_id else base)
     out = []
     for r in rows[:limit]:
@@ -379,18 +403,60 @@ def get_ad_metrics(site: str, ad_id: str | None = None, date_from=None, date_to=
             "benchmark_cvr_pct": round(bench * 100, 1), "ads": out}
 
 
-def get_funnel(site: str, ad_id: str | None = None, breakdown: str | None = None, date_from=None, date_to=None) -> dict:
-    base = base_filters(site, date_from, date_to, ad_id=ad_id)
+def get_funnel(site: str, ad_id: str | None = None, breakdown: str | None = None, date_from=None, date_to=None,
+               **flt) -> dict:
+    base = base_filters(site, date_from, date_to, ad_id=ad_id, **flt)
     fn = q.funnel(base, breakdown if breakdown in ("device", "ad") else None)
-    comp = lambda steps: [{"step": s["key"], "count": s["count"], "rate_prev_pct": round(s["rate_prev"] * 100, 1)} for s in steps]  # noqa: E731
+    comp = lambda steps: [{"step": s["key"], "count": s["count"], "prev_count": s["prev_count"],  # noqa: E731
+                           "rate_prev_pct": round(s["rate_prev"] * 100, 1), "low_data": s["low_data"]} for s in steps]
+    first = fn["steps"][0]["count"] if fn["steps"] else 0
     return {"steps": comp(fn["steps"]), "breakdown": [{"key": b["key"], "label": b["label"], "steps": comp(b["steps"])}
-                                                       for b in fn["breakdown"][:6]]}
+                                                       for b in fn["breakdown"][:6]],
+            "note": low_note(first) if fn["low_data"] else None}
+
+
+def get_overview(site: str, date_from=None, date_to=None, **flt) -> dict:
+    """The overview cards (app.query.overview) and per-source / per-ad sessions now vs the previous period."""
+    f = base_filters(site, date_from, date_to, **flt)
+    o = q.overview(f)
+    pf = f.prev()
+    c = o["cards"]
+
+    def card(k):
+        return {"value": c[k]["value"], "prev": c[k]["prev"],
+                "delta_pct": None if c[k]["delta_pct"] is None else round(c[k]["delta_pct"] * 100, 1)}
+
+    def by(dim):
+        cur = {r["key"]: r for r in q.campaigns(f, dim)["rows"]}
+        prv = {r["key"]: r for r in q.campaigns(pf, dim)["rows"]}
+        rows = [{"key": k, "sessions": (cur.get(k) or {}).get("sessions", 0),
+                 "prev_sessions": (prv.get(k) or {}).get("sessions", 0),
+                 "goal_sessions": (cur.get(k) or {}).get("goal_sessions", 0),
+                 "prev_goal_sessions": (prv.get(k) or {}).get("goal_sessions", 0)} for k in {**prv, **cur}]
+        rows.sort(key=lambda r: -abs(r["sessions"] - r["prev_sessions"]))
+        names = ad_names(site) if dim == "ad_id" else {}
+        for r in rows:
+            if names:
+                r["name"] = names.get(r["key"], r["key"])
+        return rows[:MAX_ROWS]
+
+    n, pn = c["sessions"]["value"], c["sessions"]["prev"]
+    cvr = c["cvr"]
+    return {"period": o["period"], "previous_period": {"from": str(pf.date_from), "to": str(pf.date_to),
+                                                       "cut_at": pf.cut and pf.cut.strftime("%H:%M")},
+            "goal": o["goal"] and o["goal"]["name"],
+            "sessions": card("sessions"), "visitors": card("visitors"), "goal_sessions": card("goal_sessions"),
+            "cvr": {"value_pct": round(cvr["value"] * 100, 1), "prev_pct": round(cvr["prev"] * 100, 1),
+                    "delta_pp": None if cvr.get("delta_pp") is None else round(cvr["delta_pp"] * 100, 1)},
+            "low_data": o["low_data"] or q.low(pn),
+            "note": low_note(n, pn) if o["low_data"] or q.low(pn) else None,
+            "by_source": by("source"), "by_ad": by("ad_id")}
 
 
 def list_sessions(site: str, ad_id: str | None = None, reached: str | None = None, not_reached: str | None = None,
                   device: str | None = None, goal_reached: bool | None = None, limit: int = 10,
-                  date_from=None, date_to=None, prefer_recording: bool = False) -> dict:
-    base = base_filters(site, date_from, date_to, ad_id=ad_id, device=device)
+                  date_from=None, date_to=None, prefer_recording: bool = False, **flt) -> dict:
+    base = base_filters(site, date_from, date_to, ad_id=ad_id, device=device, **flt)
     lim = max(1, min(int(limit), 40))
     res = q.sessions(base, goal_reached=goal_reached, reached=reached, not_reached=not_reached,
                      limit=lim * 3 if prefer_recording else lim)
@@ -450,7 +516,7 @@ TOOL_LABELS = {
     "list_sessions": "Oturumlar listeleniyor", "get_session_timeline": "Oturum zaman çizelgesi okunuyor",
     "compare_cohorts": "Hipotez sınanıyor", "query": "Olay sorgusu çalıştırılıyor",
     "draft_action": "Bulgu taslağı hazırlanıyor", "list_event_types": "Olay türleri okunuyor",
-    "get_findings": "Önceki bulgular okunuyor",
+    "get_findings": "Önceki bulgular okunuyor", "get_overview": "Genel bakış ve önceki dönem okunuyor",
 }
 MAX_TOOL_OUTPUT = 7000
 
@@ -479,10 +545,21 @@ class Sink:
         return out
 
 
-def make_tools(site: str, date_from, date_to, sink: Sink) -> list:
+def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None = None) -> list:
     """The agent's tools. Site and period are bound here by code; the model never chooses them.
+    `defaults` are the screen-context filters: an argument left out takes them, "" drops that filter.
     Every tool returns JSON text and never raises: errors come back as {"error": ...} so the model can recover."""
     from langchain_core.tools import tool
+    dflt = dict(defaults or {})
+
+    def opt(value, key):
+        if value is None:
+            return dflt.get(key)
+        return None if value == "" else value
+
+    def rest(*given) -> dict:
+        """Context filters the tool has no argument for (always applied; goal included)."""
+        return {k: v for k, v in dflt.items() if k not in given}
 
     def emit(fn):
         try:
@@ -502,17 +579,34 @@ def make_tools(site: str, date_from, date_to, sink: Sink) -> list:
         Args:
             ad_id: İsteğe bağlı; yalnızca bu reklam.
         """
-        return emit(lambda: get_ad_metrics(site, ad_id, date_from, date_to))
+        return emit(lambda: get_ad_metrics(site, opt(ad_id, "ad_id"), date_from, date_to, goal_id=dflt.get("goal_id")))
 
-    @tool("get_funnel", parse_docstring=True)
-    def t_funnel(ad_id: str | None = None, breakdown: str | None = None) -> str:
-        """Huni adımları (sayı ve bir önceki adıma göre geçiş oranı).
+    @tool("get_overview", parse_docstring=True)
+    def t_overview(ad_id: str | None = None, device: str | None = None, source: str | None = None) -> str:
+        """Genel bakış kartları (oturum, ziyaretçi, hedef, dönüşüm oranı) bu dönem ve önceki dönem, değişim
+        (delta_pct yüzde, dönüşüm için delta_pp puan) ve kaynak / reklam bazında oturumların önceki döneme göre
+        değişimi. "Neden düştü / arttı" sorularında önce bunu çağır. note doluysa az veri vardır: neden söyleme.
 
         Args:
-            ad_id: İsteğe bağlı; yalnızca bu reklamın oturumları.
+            ad_id: İsteğe bağlı reklam; boş dize filtreyi kaldırır.
+            device: mobile, desktop veya tablet; boş dize filtreyi kaldırır.
+            source: meta, google, direct, organic_social, email, referral; boş dize filtreyi kaldırır.
+        """
+        return emit(lambda: get_overview(site, date_from, date_to, ad_id=opt(ad_id, "ad_id"),
+                                         device=opt(device, "device"), source=opt(source, "source"),
+                                         **rest("ad_id", "device", "source")))
+
+    @tool("get_funnel", parse_docstring=True)
+    def t_funnel(ad_id: str | None = None, device: str | None = None, breakdown: str | None = None) -> str:
+        """Huni adımları (sayı, önceki adımın sayısı ve geçiş oranı, low_data).
+
+        Args:
+            ad_id: İsteğe bağlı; yalnızca bu reklamın oturumları. Boş dize filtreyi kaldırır.
+            device: İsteğe bağlı cihaz; boş dize filtreyi kaldırır.
             breakdown: "device" (cihaz kırılımı) veya "ad" (reklam kırılımı).
         """
-        return emit(lambda: get_funnel(site, ad_id, breakdown, date_from, date_to))
+        return emit(lambda: get_funnel(site, opt(ad_id, "ad_id"), breakdown, date_from, date_to,
+                                       device=opt(device, "device"), **rest("ad_id", "device", "goal_id")))
 
     @tool("list_sessions", parse_docstring=True)
     def t_sessions(ad_id: str | None = None, reached: str | None = None, not_reached: str | None = None,
@@ -527,8 +621,9 @@ def make_tools(site: str, date_from, date_to, sink: Sink) -> list:
             goal_reached: Hedefe ulaşanlar (true) ya da ulaşmayanlar (false).
             limit: En fazla 40.
         """
-        return emit(lambda: list_sessions(site, ad_id, reached, not_reached, device, goal_reached, limit,
-                                          date_from, date_to, prefer_recording=True))
+        return emit(lambda: list_sessions(site, opt(ad_id, "ad_id"), reached, not_reached, opt(device, "device"),
+                                          goal_reached, limit, date_from, date_to, prefer_recording=True,
+                                          **rest("ad_id", "device")))
 
     @tool("get_session_timeline", parse_docstring=True)
     def t_timeline(session_id: str) -> str:
@@ -605,4 +700,5 @@ def make_tools(site: str, date_from, date_to, sink: Sink) -> list:
                     "evidence_sessions": [e["session_id"] for e in r["evidence"][:3]]}
         return emit(run)
 
-    return [t_ad_metrics, t_funnel, t_sessions, t_timeline, t_event_types, t_findings, t_compare, t_query, t_draft]
+    return [t_overview, t_ad_metrics, t_funnel, t_sessions, t_timeline, t_event_types, t_findings, t_compare, t_query,
+            t_draft]
