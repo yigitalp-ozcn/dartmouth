@@ -343,7 +343,7 @@ def run(verbose: bool = True) -> dict:
                           "creative_title,creative_body,image_url,destination_url,url_tags) "
                           "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                           (a["id"], SITE, CAMPAIGN[0], CAMPAIGN[1], a["adset"][0], a["adset"][1], a["name"], a["status"],
-                           a["title"], a["body"], f"/store/img/ad{n}.jpg", f"https://lina-studio.example{a['dest']}", a["tags"]))
+                           a["title"], a["body"], f"/store/img/ad{n}.svg", f"https://lina-studio.example{a['dest']}", a["tags"]))
             c.cursor().executemany("INSERT INTO ad_insights (ad_id,date,spend,impressions,link_clicks,purchases,device_split) "
                                    "VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb)", insights)
             with c.cursor().copy("COPY visitors (id,site_id,first_seen,first_ad_id,first_source) FROM STDIN") as cp:
