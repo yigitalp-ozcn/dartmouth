@@ -964,3 +964,83 @@ def test_phase3_report_builder():
         page.request.delete(URL + f"/api/saved_reports/{mine['id']}")
         browser.close()
     assert not errors, errors
+
+
+IPHONE_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+             "Version/17.5 Mobile/15E148 Safari/604.1")
+STORE_AD = "120210000000000001"
+
+
+def test_phase4_live_journeys_paths():
+    """Faz 4: the store browsed in another tab shows up live ("Şu an sitede", list, row → session); the Yolculuk
+    Sankey with its note, a node opening its visitors' sessions; the Yollar tree, a node opening the sessions that
+    follow its path, and the "Hedeften önce" direction."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample screens")
+    api = os.getenv("E2E_API_URL", "http://127.0.0.1:8411")
+    OUT.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser, page, errors = _phase2_page(p)
+        # another tab: a real visit to the demo store from a Meta ad link (an ordinary phone browser, not a bot)
+        # the UA is set on the browser, not the context: Chromium sends unload beacons with the browser's own UA
+        shop_browser = p.chromium.launch(args=[f"--user-agent={IPHONE_UA}"])
+        shop = shop_browser.new_context(user_agent=IPHONE_UA, viewport={"width": 390, "height": 844}).new_page()
+        shop.goto(f"{api}/store/?utm_source=facebook&utm_medium=paid_social&ad_id={STORE_AD}")
+        shop.wait_for_timeout(1500)
+        shop.goto(f"{api}/store/products/kaban/")
+        shop.wait_for_timeout(2500)
+
+        open_panel(page, "/?site=demo")
+        live = page.get_by_test_id("live-indicator")
+        expect(live).to_contain_text(re.compile(r"Şu an sitede: \d+ kişi \(\d+'\S+ Meta reklamından\)"), timeout=20000)
+        page.screenshot(path=str(OUT / "phase4-live-indicator.png"), clip={"x": 240, "y": 100, "width": 1200, "height": 340})
+        live.click()
+        sheet = page.get_by_test_id("live-sheet")
+        # the store strips its /store prefix (data-path-prefix); the list refreshes every 10 seconds
+        row = sheet.get_by_test_id("live-row").filter(has_text="Kış kabanı — video").filter(has_text="/products/kaban").first
+        expect(row).to_be_visible(timeout=25000)
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / "phase4-live.png"))
+        row.click()
+        expect(page).to_have_url(re.compile(r"/sessions/[^?]+"))
+
+        # Yolculuk
+        open_panel(page, "/journeys?site=demo&level=ad")
+        expect(page.get_by_test_id("journey-note")).to_contain_text("farklı cihazlar ayrı kişi sayılır")
+        node = page.locator('[data-testid="journey-node"][data-node="last:direct"]')
+        expect(node).to_have_count(1)
+        expect(page.locator('[data-node="first:ad:120210000000000001"]')).to_have_count(1)
+        page.wait_for_timeout(500)
+        page.screenshot(path=str(OUT / "phase4-journeys.png"), full_page=True)
+        want = page.request.get(URL + "/api/journeys/channels", params={"site": "demo", "level": "ad"}).json()
+        direct = next(n for n in want["nodes"] if n["id"] == "last:direct")
+        node.locator("text").first.click()
+        expect(page).to_have_url(re.compile(r"/sessions\?.*journey=last%3Adirect"))
+        expect(page.get_by_text("Yolculuk · Son temas: Doğrudan")).to_be_visible()
+        listed = page.request.get(URL + "/api/sessions", params={"site": "demo", "journey": "last:direct", "level": "ad",
+                                                                 "limit": 500}).json()
+        assert len({r["visitor_id"] for r in listed["rows"]}) == direct["visitors"]
+        expect(page.get_by_text(re.compile(rf"^{listed['total']} oturum"))).to_be_visible()
+
+        # Yollar
+        open_panel(page, "/paths?site=demo")
+        kaban = page.locator('[data-testid="path-node"][data-path="/products/kaban"][data-depth="1"]')
+        expect(kaban).to_be_visible()
+        n_text = kaban.inner_text()
+        page.screenshot(path=str(OUT / "phase4-paths.png"), full_page=True)
+        kaban.get_by_role("button").first.click()
+        expect(page.get_by_text("Yol · Oturum başı → /products/kaban")).to_be_visible()
+        n = re.search(r"([\d.]+)\s*oturum", n_text).group(1)
+        expect(page.get_by_text(re.compile(rf"^{re.escape(n)} oturum"))).to_be_visible()
+
+        open_panel(page, "/paths?site=demo&direction=backward")
+        root = page.locator('[data-testid="path-node"][data-depth="0"]')
+        expect(root).to_contain_text("Satın alma")
+        expect(page.locator('[data-testid="path-node"][data-path="/checkout"][data-depth="1"]')).to_be_visible()
+        cart = page.locator('[data-testid="path-node"][data-path="/cart"][data-depth="2"]')
+        cart.get_by_role("button", name="Dalları aç").click()
+        expect(page.locator('[data-testid="path-node"][data-depth="3"]').first).to_be_visible()
+        page.screenshot(path=str(OUT / "phase4-paths-backward.png"), full_page=True)
+        shop_browser.close()
+        browser.close()
+    assert not [e for e in errors if "/collect" not in e], errors

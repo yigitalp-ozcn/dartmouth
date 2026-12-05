@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@ta
 import { request, useSites, apiUrl, ApiError } from "./client";
 import { useFilters } from "./filters";
 import type {
-  Summary, Attribution, ReportQuery, ReportResult,
+  Summary, Attribution, ReportQuery, ReportResult, Live, Journeys, JourneyLevel, Paths, PathStartKind,
   CampaignDimension, CampaignRow, Compare, CompareMetric, EventCatalogItem, Funnel, Goal, GoalInput,
   HeatmapClicks, HeatmapPage, HeatmapScroll, Overview, QueryResult, QuerySpec, Recording, SavedReport,
   SessionDetail, SessionsResponse, SetupInfo, Site,
@@ -83,6 +83,8 @@ export interface SessionsQuery {
   source?: string | null; utm_campaign?: string | null; browser?: string | null; missing?: string | null;
   goal_reached?: boolean; reached?: string; not_reached?: string; has_rage_click?: boolean; has_error?: boolean;
   recording?: "missing" | "ok" | null; limit?: number; offset?: number; attribution?: "first";
+  /** Yolculuk node id with its level, or a Yollar node (JSON; api.md) */
+  journey?: string | null; level?: string | null; path?: string | null;
 }
 export const useSessions = (q: SessionsQuery = {}) => useFiltered<SessionsResponse>("sessions", "/api/sessions", q as Extra);
 export function useSession(id: string | undefined) {
@@ -93,6 +95,16 @@ export function useRecording(id: string | undefined, enabled = true) {
 }
 export const useCompare = (rows: string, cols: string, metric: CompareMetric = "conversion", attribution: Attribution = "last") =>
   useFiltered<Compare<string | null>>("compare", "/api/compare", { rows, cols, metric, attribution: attribution === "first" ? "first" : undefined });
+/** Live visitors: every 10 seconds, independent of the date range (design.md, "Şu an sitede") */
+export function useLive() {
+  const { site, ready } = useFilters();
+  return useQuery({ queryKey: ["live", site], queryFn: () => request<Live>("/api/live", { params: { site } }), enabled: ready,
+    refetchInterval: 10_000, refetchIntervalInBackground: false });
+}
+export const useJourneys = (level: JourneyLevel) =>
+  useFiltered<Journeys>("journeys", "/api/journeys/channels", { level }, { omit: ["ad_id", "device"] });
+export const usePaths = (q: { start_kind: PathStartKind; start: string | null; direction: "forward" | "backward"; steps: number; group: "exact" | "first_segment" }) =>
+  useFiltered<Paths>("paths", "/api/paths", q, { enabled: q.start_kind === "session" || !!q.start });
 export const useHeatmapPages = () => useFiltered<HeatmapPage[]>("hm-pages", "/api/heatmap/pages");
 export const useHeatmapClicks = (path: string | undefined, device: string | undefined) => useFiltered<HeatmapClicks>("hm-clicks", "/api/heatmap/clicks", { path, device }, { enabled: !!path && !!device });
 export const useHeatmapScroll = (path: string | undefined, device: string | undefined) => useFiltered<HeatmapScroll>("hm-scroll", "/api/heatmap/scroll", { path, device }, { enabled: !!path && !!device });

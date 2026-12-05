@@ -34,6 +34,8 @@ python -m app.seed          # "demo" sitesine 28 günlük örnek veri yükler ve
 
 İlk komut kayıtları `appdata` volume'una yazar; sonraki deploylarda tekrar gerekmez.
 
+**Canlı ziyaretçiyi göstermek:** Örnek veriye sahte canlı ziyaretçi eklenmez. Panelde Genel bakış açıkken başka bir sekmede `https://<api alan adı>/store/` mağazasını gez (reklamdan gelmiş gibi görünmesi için sonuna `?ad_id=120210000000000001` ekleyebilirsin). Birkaç saniye içinde Genel bakıştaki “Şu an sitede” göstergesinde görünürsün; liste 10 saniyede bir yenilenir ve son 5 dakikada olay gönderen ziyaretleri gösterir. Mağaza trafiği yalnızca `PUBLIC_API_URL` adresinden gelirse `demo` sitesine yazılır, o yüzden bu değişken API'nin gerçek adresi olmalı.
+
 ## 5. Gerçek siteye kurulum
 Panelde **Kurulum** sihirbazı siteyi ekler ve şu tek satırı verir:
 

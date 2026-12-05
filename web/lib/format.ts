@@ -87,3 +87,25 @@ export function timeInZone(iso: string, tz: string): string {
     return new Date(iso).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
   }
 }
+/** traffic source labels (the same names as the journey API, metrics.md "Channel journey") */
+export const SOURCE_LABELS: Record<string, string> = {
+  meta: "Meta", google: "Google araması", organic_social: "Organik sosyal", referral: "Yönlendiren site", direct: "Doğrudan", email: "E-posta",
+};
+export const sourceLabel = (s: string | null | undefined) => (s ? SOURCE_LABELS[s] ?? s : "Belirtilmemiş");
+/** seconds since an ISO time, Turkish: "12 sn önce", "3 dk önce" */
+export function ago(iso: string, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  return s < 60 ? `${s} sn önce` : `${Math.floor(s / 60)} dk önce`;
+}
+/** Turkish possessive suffix after a number: 1 → "1'i", 2 → "2'si", 3 → "3'ü", 6 → "6'sı", 10 → "10'u" */
+export function ofThem(n: number): string {
+  const ones = ["", "i", "si", "ü", "ü", "i", "sı", "si", "i", "u"];
+  const tens = ["", "u", "si", "u", "ı", "si", "ı", "i", "i", "ı"];
+  let s: string;
+  if (n === 0) s = "ı";
+  else if (n % 10) s = ones[n % 10];
+  else if (n % 100) s = tens[(n / 10) % 10];
+  else if (n % 1000) s = "ü";
+  else s = n % 1_000_000 ? "i" : "u";
+  return `${int(n)}'${s}`;
+}

@@ -1,6 +1,7 @@
 "use client";
 import { CampaignTable } from "@/components/ad-filter";
 import { PageFrame } from "@/components/page-frame";
+import { LiveIndicator } from "@/components/overview/live-indicator";
 import { KpiCard } from "@/components/kpi-card";
 import { EmptyState, ErrorState, KpiSkeletons, CardSkeleton, TableSkeleton } from "@/components/states";
 import { OverviewChart, toChart } from "@/components/overview-chart";
@@ -26,7 +27,7 @@ export default function OverviewPage() {
   const empty = PAGES["/"].empty;
 
   return (
-    <PageFrame routeKey="/" adFilter>
+    <PageFrame routeKey="/" adFilter actions={<LiveIndicator />}>
       {query.isLoading && <><KpiSkeletons /><CardSkeleton className="h-80" /><TableSkeleton /></>}
       {query.isError && <ErrorState error={query.error} onRetry={() => query.refetch()} />}
       {overview && (overview.cards.sessions.value === 0

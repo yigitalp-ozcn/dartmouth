@@ -85,7 +85,7 @@ Menu item “Yolculuk” (`/journeys`). Above the chart one sentence: “Aynı k
 
 ## Yollar (path exploration)
 
-Menu item “Yollar” (`/paths`). At the top: Başlangıç (Oturum başı / Sayfa / Olay, with a page or event picker), Yön (İleri / Hedeften önce), Adım (1–5), Gruplama (Tam yol / İlk bölüm), and Reklam and Cihaz filters. The tree opens left to right: one column per step, each node a box with the path, “x oturum”, “y çıktı” and the goal rate as `RateCell`; “Diğer” is italic, low-data nodes are faded. Clicking a node's caret opens or closes its children (the first two levels open by default); clicking the box opens Oturumlar with the sessions that follow that path (a removable chip shows the path “/ → /products/kaban”).
+Menu item “Yollar” (`/paths`). At the top: Başlangıç (Oturum başı / Sayfa / Olay, with a page or event picker), Yön (İleri / Hedeften önce), Adım (1–5), Gruplama (Tam yol / İlk bölüm), and Reklam and Cihaz filters. The tree opens left to right: one column per step, each node a box with the path, “x oturum”, “y çıktı” (going backward “y burada başladı”) and the goal rate as `RateCell`; “Diğer” is italic, low-data nodes are faded. Clicking a node's caret opens or closes its children (the first two levels open by default); clicking the box opens Oturumlar with the sessions that follow that path (a removable chip shows the path “/ → /products/kaban”).
 
 ## Not found
 

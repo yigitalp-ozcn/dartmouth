@@ -6,11 +6,11 @@ import { dateShort, deviceLabel, browserLabel } from "@/lib/format";
 export function pageKey(pathname: string): string | undefined {
   if (pathname === "/") return "overview";
   const first = pathname.split("/")[1];
-  const map: Record<string, string> = { campaigns: "campaigns", ads: "campaigns", compare: "compare", funnel: "funnel", sessions: "sessions", reports: "reports", heatmap: "heatmap", events: "events", settings: "settings", agent: "agent" };
+  const map: Record<string, string> = { campaigns: "campaigns", ads: "campaigns", compare: "compare", funnel: "funnel", sessions: "sessions", reports: "reports", heatmap: "heatmap", events: "events", settings: "settings", agent: "agent", journeys: "journeys", paths: "paths" };
   return map[first];
 }
 
-export const PAGE_LABELS: Record<string, string> = { overview: "Genel bakış", campaigns: "Kampanyalar", funnel: "Huni", sessions: "Oturumlar", compare: "Karşılaştırma", reports: "Raporlar", heatmap: "Isı haritası", events: "Olaylar ve hedefler", settings: "Ayarlar", agent: "Ajan" };
+export const PAGE_LABELS: Record<string, string> = { overview: "Genel bakış", campaigns: "Kampanyalar", funnel: "Huni", sessions: "Oturumlar", compare: "Karşılaştırma", reports: "Raporlar", heatmap: "Isı haritası", events: "Olaylar ve hedefler", settings: "Ayarlar", agent: "Ajan", journeys: "Yolculuk", paths: "Yollar" };
 
 type View = NonNullable<AgentContext["view"]>;
 
@@ -28,6 +28,8 @@ export function screenContext(pathname: string, sp: URLSearchParams | { get(k: s
   const view: View = {};
   if (page === "compare") { view.rows = g("rows") ?? "ad"; view.cols = g("cols") ?? "device"; view.metric = g("metric") ?? "conversion"; view.attribution = g("attribution") ?? "last"; }
   if (page === "campaigns" && g("compare")) view.compare = "previous";
+  if (page === "journeys") view.level = g("level") ?? "source";
+  if (page === "paths") { view.start_kind = g("start_kind") ?? "session"; if (g("start")) view.start = g("start")!; view.direction = g("direction") ?? "forward"; }
   if (page === "sessions") {
     const id = pathname.split("/")[2];
     if (id) view.session_id = decodeURIComponent(id);

@@ -53,6 +53,10 @@ export default function SessionsPage() {
   const missing = sp.get("missing");
   const recMissing = sp.get("recording") === "missing";
   const firstTouch = sp.get("attribution") === "first";
+  const journey = sp.get("journey");
+  const level = sp.get("level");
+  const pathSpec = sp.get("path");
+  const nodeLabel = sp.get("node_label");
   const page = Math.max(1, Number(sp.get("page") || 1));
 
   const q = useSessions({
@@ -61,6 +65,7 @@ export default function SessionsPage() {
     reached: reached || undefined, not_reached: notReached || undefined,
     source, utm_campaign: campaign, browser, missing, recording: recMissing ? "missing" : undefined,
     attribution: firstTouch ? "first" : undefined,
+    journey, level: journey ? level : null, path: pathSpec,
     limit: PAGE, offset: (page - 1) * PAGE,
   });
   const d = q.data;
@@ -84,7 +89,7 @@ export default function SessionsPage() {
       : <span title={T.recordingMissingHint} className="inline-flex"><VideoOff className="size-4 text-muted-foreground/70" aria-label={T.recordingMissing} /></span> },
   ];
 
-  const hasFilters = !!(recMissing || firstTouch || source || campaign || browser || missing || f.adId || f.device || goal || rage || err || reached || notReached);
+  const hasFilters = !!(journey || pathSpec || recMissing || firstTouch || source || campaign || browser || missing || f.adId || f.device || goal || rage || err || reached || notReached);
   const chip = (label: string, onX: () => void) => (
     <span key={label} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/30 bg-accent pl-2.5 pr-1 text-sm text-accent-foreground">
       {label}
@@ -118,6 +123,8 @@ export default function SessionsPage() {
         <Toggle on={err} icon={<AlertTriangle />} onClick={() => go({ has_error: err ? null : "true" })}>Hata</Toggle>
         <Toggle on={recMissing} icon={<VideoOff />} onClick={() => go({ recording: recMissing ? null : "missing" })}>{T.recordingMissing}</Toggle>
         {firstTouch && chip("Atıf · ilk tıklama (ziyaretçinin ilk reklamı)", () => go({ attribution: null }))}
+        {journey && chip(`Yolculuk · ${nodeLabel ?? journey}`, () => go({ journey: null, level: null, node_label: null }))}
+        {pathSpec && chip(`Yol · ${nodeLabel ?? "seçili yol"}`, () => go({ path: null, node_label: null }))}
         {reached && notReached?.includes(",")
           ? chip(`En ileri adımı ${stepName(reached)} olanlar`, () => go({ reached: null, not_reached: null }))
           : reached && notReached
@@ -131,7 +138,7 @@ export default function SessionsPage() {
         {browser && chip(`Tarayıcı · ${browserLabel(browser)}`, () => go({ browser: null }))}
         {missing && chip(`Belirtilmemiş · ${missing}`, () => go({ missing: null }))}
         {hasFilters && (
-          <Button variant="ghost" size="sm" onClick={() => router.replace(f.href(pathname, { ad_id: null, device: null }, { keepAd: false }))}>Filtreleri temizle</Button>
+          <Button variant="ghost" size="sm" onClick={() => router.replace(f.href(pathname, { ad_id: null, device: null, journey: null, level: null, path: null, node_label: null }, { keepAd: false }))}>Filtreleri temizle</Button>
         )}
         <span className="ml-auto text-sm text-muted-foreground tabular-nums">
           {d ? `${int(d.total)} oturum` : ""}

@@ -465,3 +465,27 @@ export interface ReportResult {
     excluded: { bot: number; test: number; no_page_view: number }; partial_today: boolean;
     previous: { from: string; to: string; cut_at: string | null } | null; ignored_filters: { field: string; op: string }[] };
 }
+
+/** GET /api/live (metrics.md, "Live visitors") */
+export interface LiveRow {
+  session_id: string; device: string; source: string; ad_id: string | null; ad_name: string | null; page: string | null;
+  duration_s: number; event_count: number; last_event_at: string;
+}
+export interface Live { count: number; from_meta: number; as_of: string; rows: LiveRow[] }
+
+/** GET /api/journeys/channels (metrics.md, "Channel journey") */
+export type JourneyLevel = "source" | "campaign" | "ad";
+export interface JourneyNode {
+  id: string; label: string; column: 0 | 1 | 2; visitors: number; conversions: number; rate: number | null; low_data: boolean; members?: string[];
+}
+export interface Journeys {
+  level: JourneyLevel; goal: { id: number; name: string } | null; total_visitors: number; converted: number;
+  nodes: JourneyNode[]; links: { source: string; target: string; visitors: number }[];
+}
+
+/** GET /api/paths (metrics.md, "Path exploration") */
+export interface PathNode {
+  path: string; sessions: number; goal_sessions: number; rate: number | null; exits: number; low_data: boolean; other: boolean; children: PathNode[];
+}
+export type PathStartKind = "session" | "page" | "event";
+export interface Paths { root: PathNode; direction: "forward" | "backward"; steps: number; group: "exact" | "first_segment"; anchor: { kind: string; start: string | null } }
