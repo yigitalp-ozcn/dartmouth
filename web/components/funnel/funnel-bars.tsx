@@ -1,0 +1,53 @@
+"use client";
+import Link from "next/link";
+import { ArrowRight, ChevronsDown } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { int, pct } from "@/lib/format";
+import type { FunnelStep } from "@/lib/types";
+
+export function biggestDrop(steps: FunnelStep[]) {
+  let best: { from: FunnelStep; to: FunnelStep; drop: number } | null = null;
+  for (let i = 1; i < steps.length; i++) {
+    const drop = 1 - steps[i].rate_prev;
+    if (steps[i - 1].count > 0 && (!best || drop > best.drop)) best = { from: steps[i - 1], to: steps[i], drop };
+  }
+  return best;
+}
+
+/** Horizontal step bars; the drop between two steps is a link to the sessions that fell off there. */
+export function FunnelBars({ steps, hrefFor, highlightKey }: { steps: FunnelStep[]; hrefFor?: (prev: FunnelStep, step: FunnelStep) => string; highlightKey?: string }) {
+  const max = Math.max(steps[0]?.count ?? 1, 1);
+  return (
+    <div>
+      {steps.map((s, i) => {
+        const prev = steps[i - 1];
+        const drop = prev ? 1 - s.rate_prev : 0;
+        const worst = highlightKey === s.key;
+        return (
+          <div key={s.key}>
+            {prev && (
+              hrefFor ? (
+                <Link href={hrefFor(prev, s)} title="Bu adımda düşen oturumlar" className={cn("group my-1 ml-[7.5rem] flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition hover:bg-accent", worst ? "font-semibold text-primary" : "text-muted-foreground")}>
+                  <ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span>
+                  <span className="hidden items-center gap-1 text-primary group-hover:flex">· düşen oturumlar<ArrowRight className="size-3" /></span>
+                </Link>
+              ) : (
+                <div className={cn("my-1 ml-[7.5rem] flex items-center gap-1.5 px-2 py-1 text-xs", worst ? "font-semibold text-primary" : "text-muted-foreground")}><ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span></div>
+              )
+            )}
+            <div className="flex items-center gap-4">
+              <div className="w-[6.5rem] shrink-0 text-sm font-medium">{s.name}</div>
+              <div className="relative h-11 flex-1 rounded-lg bg-muted/60">
+                <div className={cn("h-full rounded-lg bg-primary transition-all", worst ? "opacity-100" : "opacity-80")} style={{ width: `${Math.max((s.count / max) * 100, s.count > 0 ? 1.5 : 0)}%` }} />
+              </div>
+              <div className="w-52 shrink-0 text-right tabular-nums">
+                <span className="text-lg font-semibold">{int(s.count)}</span>
+                <span className="block text-xs text-muted-foreground">{i === 0 ? "ilk adım" : `önceki adımın ${pct(s.rate_prev)} · ilkin ${pct(s.rate_first)}`}</span>
+              </div>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

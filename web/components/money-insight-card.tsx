@@ -24,8 +24,8 @@ export function MoneyInsightCard({ finding, showDecision = true, compact, classN
           <h3 className="mt-1 text-[15px] font-semibold leading-snug">{finding.title}</h3>
         </div>
         <div className="shrink-0 text-right">
-          <div className="text-2xl font-semibold tabular-nums leading-none text-primary">{money(finding.lost_per_day)}</div>
-          <div className="mt-1 text-[11px] text-muted-foreground">{perDay(finding.lost_per_day)}</div>
+          <div className="text-2xl font-semibold tabular-nums leading-none text-primary">{finding.lost_per_day < 1 ? "<$1" : money(finding.lost_per_day)}</div>
+          <div className="mt-1 text-[11px] text-muted-foreground">{finding.lost_per_day < 1 ? "günde $1'den az" : perDay(finding.lost_per_day)}</div>
         </div>
       </div>
       {!compact && <p className="mt-2 text-sm text-muted-foreground">{finding.detail}</p>}

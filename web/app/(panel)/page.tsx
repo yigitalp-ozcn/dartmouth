@@ -96,7 +96,7 @@ export default function OverviewPage() {
                 <div key={fi.id} className="flex flex-col gap-2">
                   <MoneyInsightCard finding={fi} compact className="flex-1" />
                   <div className="grid grid-cols-2 gap-2">
-                    <Link href={f.href("/sessions", { ad_id: fi.ad_id, has_rage_click: "true" })} className="flex items-center gap-2 rounded-xl border bg-card px-3 py-2 text-sm font-medium shadow-sm transition hover:border-primary/40"><PlayCircle className="size-4 text-primary" />{T.openRecordings}</Link>
+                    <Link href={f.href("/sessions", { ad_id: fi.ad_id, device: fi.device, not_reached: fi.step_key })} className="flex items-center gap-2 rounded-xl border bg-card px-3 py-2 text-sm font-medium shadow-sm transition hover:border-primary/40"><PlayCircle className="size-4 text-primary" />{T.openRecordings}</Link>
                     <Link href={f.href(fi.ad_id ? `/ads/${fi.ad_id}` : "/ads", undefined, { keepAd: false })} className="flex items-center gap-2 rounded-xl border bg-card px-3 py-2 text-sm font-medium shadow-sm transition hover:border-primary/40"><FileBarChart className="size-4 text-primary" />{T.seeReport}</Link>
                   </div>
                 </div>

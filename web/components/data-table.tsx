@@ -15,7 +15,8 @@ export interface Column<T> {
   className?: string;
 }
 
-export function DataTable<T>({ columns, rows, rowKey, onRowClick, defaultSort, emptyText, className, maxHeight }: {
+export function DataTable<T>({ columns, rows, rowKey, onRowClick, defaultSort, emptyText, className, maxHeight, rowClassName }: {
+  rowClassName?: (r: T) => string;
   columns: Column<T>[]; rows: T[]; rowKey: (r: T) => string; onRowClick?: (r: T) => void;
   defaultSort?: { key: string; dir: "asc" | "desc" }; emptyText?: string; className?: string; maxHeight?: string;
 }) {
@@ -57,7 +58,7 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, defaultSort, e
         <TableBody>
           {sorted.length === 0 && <TableRow><TableCell colSpan={columns.length} className="py-10 text-center text-sm text-muted-foreground">{emptyText ?? "—"}</TableCell></TableRow>}
           {sorted.map((r) => (
-            <TableRow key={rowKey(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} className={cn(onRowClick && "cursor-pointer")}>
+            <TableRow key={rowKey(r)} onClick={onRowClick ? () => onRowClick(r) : undefined} className={cn(onRowClick && "cursor-pointer", rowClassName?.(r))}>
               {columns.map((c) => (
                 <TableCell key={c.key} className={cn("py-3", c.numeric && "text-right tabular-nums", c.className)}>{c.cell(r)}</TableCell>
               ))}
