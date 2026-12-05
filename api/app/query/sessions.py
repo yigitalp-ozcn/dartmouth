@@ -1,11 +1,13 @@
 """Sessions list/detail, recording merge, compare matrix, free-form report query."""
 import gzip
 import json
+import re
+from pathlib import Path
 from datetime import timedelta
 
 from ..config import DATA_DIR
 from ..db import fetchall, fetchone
-from .core import (Filters, DEVICE_LABELS, UTC, _ts, get_goals, get_steps, goal_sql, iso, primary_goal,
+from .core import (BadQuery, Filters, DEVICE_LABELS, UTC, _ts, get_goals, get_steps, goal_sql, iso, primary_goal,
                    ratio, step_selects, where)
 from .metrics import LOW_DATA
 
@@ -117,12 +119,27 @@ def session_detail(session_id: str) -> dict | None:
     return out
 
 
-def recording(session_id: str) -> dict | None:
-    d = DATA_DIR / "recordings" / session_id
-    if not d.is_dir():
+SAFE_SESSION_ID = re.compile(r"^(?!\.+$)[A-Za-z0-9_.:-]{1,80}$")
+
+
+def recording(session_id: str, site: str | None = None) -> dict | None:
+    if not SAFE_SESSION_ID.match(session_id):
         return None
+    if site is not None and not fetchone("SELECT 1 FROM sessions WHERE id=%(i)s AND site_id=%(s)s",
+                                         {"i": session_id, "s": site}):
+        return None
+    root = (DATA_DIR / "recordings").resolve()
+    d = root / session_id
+    chunks = [Path(r["path"]) for r in fetchall(
+        "SELECT path FROM recording_chunks WHERE session_id=%(i)s ORDER BY seq", {"i": session_id})]
+    if not chunks:  # fallback for chunks written before the table existed
+        if not d.is_dir():
+            return None
+        chunks = sorted(d.glob("*.json.gz"))
     events = []
-    for p in sorted(d.glob("*.json.gz")):
+    for p in chunks:
+        if root not in p.resolve().parents or not p.is_file():
+            continue
         with gzip.open(p, "rt", encoding="utf-8") as fh:
             data = json.load(fh)
         events.extend(data.get("events", []) if isinstance(data, dict) else data)
@@ -191,6 +208,7 @@ FIELDS = {"ad": "s.ad_id", "ad_id": "s.ad_id", "campaign": "s.utm_campaign", "ut
 MEASURES = {"count": "count(*)", "visitors": "count(DISTINCT e.visitor_id)",
             "sessions": "count(DISTINCT e.session_id)"}
 OPS = ("eq", "neq", "in")
+MAX_ROWS = 5000
 
 
 def run_query(f: Filters, event: str | None = None, measure: str = "count", breakdown: str | None = None,
@@ -208,27 +226,32 @@ def run_query(f: Filters, event: str | None = None, measure: str = "count", brea
         params["ev"] = event
         cond.append("e.type=%(ev)s")
     for i, fl in enumerate(filters or []):
+        if not isinstance(fl, dict):
+            raise BadQuery("filter must be an object")
         field, op = fl.get("field"), fl.get("op", "eq")
-        if field not in FIELDS:
-            raise ValueError(f"unknown field {field}")
-        if op not in OPS:
-            raise ValueError(f"unknown op {op}")
+        if not isinstance(field, str) or field not in FIELDS:
+            raise BadQuery(f"unknown field {str(field)[:40]}")
+        if not isinstance(op, str) or op not in OPS:
+            raise BadQuery(f"unknown op {str(op)[:40]}")
         col = FIELDS[field]
         if op == "in":
             vals = fl.get("value")
             if not isinstance(vals, list):
-                raise ValueError("'in' needs a list")
+                raise BadQuery("'in' needs a list")
             params[f"v{i}"] = [str(v) for v in vals]
             cond.append(f"{col} = ANY(%(v{i})s)")
         else:
-            params[f"v{i}"] = str(fl.get("value"))
+            val = fl.get("value")
+            if val is None or isinstance(val, (list, dict)):
+                raise BadQuery(f"'{op}' needs a scalar value")
+            params[f"v{i}"] = str(val)
             cond.append(f"{col} {'=' if op == 'eq' else 'IS DISTINCT FROM'} %(v{i})s")
     m = MEASURES[measure]
     date_e = "(e.ts AT TIME ZONE 'UTC')::date" if granularity == "day" else "NULL::date"
     bd_e = f"NULLIF({FIELDS[breakdown]}, '')" if breakdown else "NULL::text"
     frm = "FROM events e JOIN sessions s ON s.id=e.session_id"
     sql = (f"SELECT {date_e} AS d, {bd_e} AS b, {m} AS v {frm} "
-           f"WHERE {' AND '.join(cond)} GROUP BY 1,2 ORDER BY 1,2")
+           f"WHERE {' AND '.join(cond)} GROUP BY 1,2 ORDER BY 1,2 LIMIT {MAX_ROWS}")
     rows = fetchall(sql, params)
     total = fetchone(f"SELECT {m} AS v {frm} WHERE {' AND '.join(cond)}", params)["v"]
     out = [[str(r["d"]) if r["d"] else None, r["b"], r["v"]] for r in rows]

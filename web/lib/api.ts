@@ -136,7 +136,7 @@ export function useGoalMutations(siteId?: string) {
   const inv = () => qc.invalidateQueries();
   return {
     create: useMutation({ mutationFn: (g: GoalInput) => request<Goal>("/api/goals", { method: "POST", params: { site }, body: JSON.stringify({ site, ...g }) }), onSuccess: inv }),
-    update: useMutation({ mutationFn: ({ id, ...g }: Partial<GoalInput> & { id: number }) => request<Goal>(`/api/goals/${id}`, { method: "PATCH", body: JSON.stringify(g) }), onSuccess: inv }),
-    remove: useMutation({ mutationFn: (id: number) => request<void>(`/api/goals/${id}`, { method: "DELETE" }), onSuccess: inv }),
+    update: useMutation({ mutationFn: ({ id, ...g }: Partial<GoalInput> & { id: number }) => request<Goal>(`/api/goals/${id}`, { method: "PATCH", params: { site }, body: JSON.stringify(g) }), onSuccess: inv }),
+    remove: useMutation({ mutationFn: (id: number) => request<void>(`/api/goals/${id}`, { method: "DELETE", params: { site } }), onSuccess: inv }),
   };
 }

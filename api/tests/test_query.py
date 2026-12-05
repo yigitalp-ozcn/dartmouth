@@ -164,3 +164,60 @@ def test_page_goal_and_funnel_step_use_literal_prefix():
 def test_sessions_total_when_offset_is_past_filtered_rows():
     f = F.with_(device="mobile", ad_id="q1")
     assert q.sessions(f, goal_reached=True, offset=50) == {"rows": [], "total": 2}
+
+
+def test_funnel_without_steps_is_empty():
+    with conn() as c:
+        c.execute("INSERT INTO sites (id,name,domain) VALUES ('qnosteps','Q','q2.example')")
+    try:
+        f = q.Filters(site="qnosteps")
+        assert q.funnel(f) == {"steps": [], "breakdown": []}
+        assert q.funnel(f, "device") == {"steps": [], "breakdown": []}
+    finally:
+        with conn() as c:
+            c.execute("DELETE FROM sites WHERE id='qnosteps'")
+
+
+def test_click_heatmap_ignores_rage_clicks():
+    from datetime import datetime
+    with conn() as c:
+        c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,device) "
+                  "VALUES ('qhm',%s,'qv',%s,%s,'mobile')", (SITE, datetime.now(UTC), datetime.now(UTC)))
+        for t in ("click", "rage_click"):
+            c.execute("INSERT INTO events (site_id,session_id,visitor_id,ts,type,path,x,y,page_w,device) "
+                      "VALUES (%s,'qhm','qv',now(),%s,'/hm',100,100,390,'mobile')", (SITE, t))
+    try:
+        r = q.heatmap_clicks(F.with_(date_from=None), "/hm", "mobile", 390, 800)
+        assert r["total"] == 1
+    finally:
+        with conn() as c:
+            c.execute("DELETE FROM sessions WHERE id='qhm'")
+
+
+def test_query_api_validation_and_limits():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    c = TestClient(app)
+    base = {"site": SITE}
+    for flt in ({"field": "device", "op": "eq"}, {"field": "device", "op": "eq", "value": None},
+                {"field": "device", "op": "eq", "value": ["a"]}, {"field": ["x"], "op": "eq", "value": "a"},
+                {"field": {"a": 1}, "op": "eq", "value": "a"}, {"field": "device", "op": ["eq"], "value": "a"},
+                {"field": "device", "op": "in", "value": "mobile"}):
+        assert c.post("/api/query", json={**base, "filters": [flt]}).status_code == 422, flt
+    assert c.post("/api/query", json={**base, "filters": [{"field": "device", "op": "eq", "value": "mobile"}]}).status_code == 200
+    assert c.post("/api/query", json={**base, "measure": "bogus"}).status_code == 400
+
+
+def test_recording_id_and_site_scoping():
+    assert q.recording("..") is None and q.recording(".") is None
+    assert q.recording("nonexistent", SITE) is None
+
+
+def test_goal_scoping_by_site():
+    g = q.create_goal(SITE, "Tmp", "event", "tmp_ev")
+    try:
+        assert q.update_goal(g["id"], site="other-site", name="x") is None
+        assert q.delete_goal(g["id"], "other-site") is False
+        assert q.update_goal(g["id"], site=SITE, name="Tmp2")["name"] == "Tmp2"
+    finally:
+        q.delete_goal(g["id"], SITE)

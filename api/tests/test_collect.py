@@ -104,3 +104,112 @@ def test_source_classification():
     assert classify_source(Attr(fbclid="x"), "", "shop") == "meta"
     assert classify_source(Attr(), "", "shop") == "direct"
     assert classify_source(Attr(utm_source="newsletter"), "", "shop") == "email"
+
+
+# ---------- hardening ----------
+def _body(sid=None, vid=None, **kw):
+    b = {"site": SITE, "visitor_id": vid or "v-" + uuid.uuid4().hex, "session_id": sid or "s-" + uuid.uuid4().hex,
+         "context": {"url": "https://t.example/", "ua": MOBILE_UA}, "events": []}
+    b.update(kw)
+    return b
+
+
+def test_record_unknown_site_creates_no_dir(client):
+    sid = "s-" + uuid.uuid4().hex
+    r = client.post("/record", json={"site": "nope-nope", "session_id": sid, "seq": 0, "events": []})
+    assert r.status_code == 404
+    assert not (DATA_DIR / "recordings" / sid).exists()
+
+
+@pytest.mark.parametrize("bad", [".", "..", "...", "a/b", "a\\b"])
+def test_dot_only_and_path_ids_rejected(client, bad):
+    assert client.post("/record", json={"site": SITE, "session_id": bad, "seq": 0, "events": []}).status_code == 422
+    assert client.post("/collect", json=_body(sid=bad)).status_code == 422
+    assert client.post("/collect", json=_body(vid=bad)).status_code == 422
+
+
+def test_body_size_caps(client):
+    big = "x" * 1_100_000
+    assert client.post("/collect", content=json.dumps(_body(events=[{"type": "t", "text": big}]))).status_code == 413
+    huge = json.dumps({"site": SITE, "session_id": "s-big", "seq": 0, "events": ["y" * 2_100_000]})
+    assert client.post("/record", content=huge).status_code == 413
+    assert not (DATA_DIR / "recordings" / "s-big").exists()
+
+
+def test_bad_event_skipped_good_stored_and_clamped(client):
+    b = _body(events=[
+        {"type": "page_view", "path": "/a\x00b"},
+        {"type": "click", "x": 1e12, "y": -5, "page_w": 390, "text": "hi\x00there", "props": {"k\x00": "v\x00"}},
+        {"type": "scroll", "scroll_pct": 250, "path": "/a"},
+        {"type": ["oops"]}, "junk", {"type": "click", "x": "abc"}, {"type": "  "},
+        {"type": "click", "x": 1e999},
+    ])
+    r = client.post("/collect", content=json.dumps(b))
+    assert r.status_code == 204
+    sid = b["session_id"]
+    ev = fetchall("SELECT * FROM events WHERE session_id=%s ORDER BY id", (sid,))
+    assert [e["type"] for e in ev] == ["page_view", "click", "scroll", "click"]
+    assert ev[0]["path"] == "/ab" and ev[1]["text"] == "hithere" and ev[1]["props"] == {"k": "v"}
+    assert ev[1]["x"] == 100000 and ev[1]["y"] == 0 and ev[2]["scroll_pct"] == 100 and ev[3]["x"] is None
+    s = fetchone("SELECT event_count, page_count FROM sessions WHERE id=%s", (sid,))
+    assert s["event_count"] == 4 and s["page_count"] == 1
+
+
+def test_collect_is_atomic(client, monkeypatch):
+    import app.collect.routes as routes
+    b = _body()
+    monkeypatch.setattr(routes, "_clamp", lambda *a: (_ for _ in ()).throw(RuntimeError("boom")))
+    b["events"] = [{"type": "click", "x": 1}]
+    assert client.post("/collect", json=b).status_code == 400
+    assert fetchone("SELECT 1 AS x FROM sessions WHERE id=%s", (b["session_id"],)) is None
+    assert fetchone("SELECT 1 AS x FROM visitors WHERE id=%s", (b["visitor_id"],)) is None
+
+
+def test_first_ad_id(client):
+    vid = "v-" + uuid.uuid4().hex
+    assert client.post("/collect", json=_body(vid=vid, attribution={"first_ad_id": "AD1", "ad_id": "AD2"})).status_code == 204
+    assert fetchone("SELECT first_ad_id FROM visitors WHERE id=%s", (vid,))["first_ad_id"] == "AD1"
+    # no first_ad_id yet -> filled by the first ad that arrives, then never overwritten
+    vid2 = "v-" + uuid.uuid4().hex
+    client.post("/collect", json=_body(vid=vid2))
+    assert fetchone("SELECT first_ad_id FROM visitors WHERE id=%s", (vid2,))["first_ad_id"] is None
+    client.post("/collect", json=_body(vid=vid2, attribution={"ad_id": "AD9"}))
+    client.post("/collect", json=_body(vid=vid2, attribution={"first_ad_id": "AD10"}))
+    assert fetchone("SELECT first_ad_id FROM visitors WHERE id=%s", (vid2,))["first_ad_id"] == "AD9"
+
+
+def test_source_not_flipped_mid_session_but_upgraded_to_meta(client):
+    sid = "s-" + uuid.uuid4().hex
+    client.post("/collect", json=_body(sid=sid, context={"url": "https://t.example/", "referrer": ""}))
+    assert fetchone("SELECT source FROM sessions WHERE id=%s", (sid,))["source"] == "direct"
+    client.post("/collect", json=_body(sid=sid, context={"url": "https://t.example/", "referrer": "https://blog.example/"}))
+    assert fetchone("SELECT source FROM sessions WHERE id=%s", (sid,))["source"] == "direct"
+    client.post("/collect", json=_body(sid=sid, attribution={"ad_id": "A1"}))
+    assert fetchone("SELECT source FROM sessions WHERE id=%s", (sid,))["source"] == "meta"
+
+
+@pytest.mark.parametrize("ref,expected", [
+    ("https://www.google.com/", "google"), ("https://google.co.uk/search", "google"),
+    ("https://docs.google.com/doc", "referral"), ("https://www.bing.com/", "google"),
+    ("https://duckduckgo.com/", "google"), ("https://search.yahoo.com/", "google"),
+    ("https://yandex.ru/", "google"), ("https://t.co/abc", "organic_social"),
+    ("https://not.co/abc", "referral"), ("https://best.co/", "referral"),
+    ("https://x.com/a", "organic_social"), ("https://l.instagram.com/", "organic_social"),
+    ("https://example.com/", "referral"), ("", "direct")])
+def test_referrer_classification(ref, expected):
+    from app.collect.routes import Attr, classify_source
+    assert classify_source(Attr(), ref, "shop") == expected
+
+
+def test_cors(client):
+    evil = {"Origin": "https://evil.example"}
+    r = client.get("/api/goals?site=" + SITE, headers=evil)
+    assert r.headers.get("access-control-allow-origin") is None
+    r = client.post("/collect", json=_body(), headers=evil)
+    assert r.status_code == 204 and r.headers["access-control-allow-origin"] == "*"
+    r = client.post("/collect", json=_body(site="nope-nope"), headers=evil)
+    assert r.status_code == 404 and r.headers["access-control-allow-origin"] == "*"
+    r = client.options("/collect", headers={**evil, "Access-Control-Request-Method": "POST"})
+    assert r.status_code == 204 and r.headers["access-control-allow-origin"] == "*"
+    r = client.options("/api/goals", headers={**evil, "Access-Control-Request-Method": "POST"})
+    assert r.headers.get("access-control-allow-origin") is None

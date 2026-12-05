@@ -2,7 +2,17 @@
 
 ## Attribution and period
 
-Session metrics use the session's start time and inclusive UTC dates, defaulting to today and the preceding 13 days. The previous period has equal length. Explicit filters always include the site. The tracker reuses a visitor ID across visits and rotates the session after 30 minutes of inactivity. Session attribution includes the landing URL, referrer, classified source, UTM fields, click ID and any supplied ad identifiers. Ad identifiers are text.
+Session metrics use the session's start time and inclusive UTC dates, defaulting to today and the preceding 13 days. The previous period has equal length. Explicit filters always include the site. The tracker reuses a visitor ID across visits and rotates the session after 30 minutes of inactivity. The 30-minute window uses the most recent activity across all tabs, so an idle tab does not split a session that another tab keeps alive. Session attribution includes the landing URL, referrer, classified source, UTM fields, click ID and any supplied ad identifiers. Ad identifiers are text.
+
+Source classification, checked in this order:
+- `meta`: an `ad_id` or `fbclid`, or a Meta `utm_source`.
+- `email`: `utm_medium=email`, or an email `utm_source` (email, newsletter, mailchimp).
+- `google`: `utm_source=google`, or search hosts (Google, Bing, DuckDuckGo, Yahoo, Yandex, Ecosia; subdomains such as `docs.google.com` excluded).
+- `organic_social`: social hosts (short hosts such as `t.co` are matched exactly).
+- `referral`: any other referrer.
+- `direct`: no referrer.
+
+Source is fixed when the session is created. The only later change allowed is from `direct` to `meta`, when attribution arrives in a later batch.
 
 ## Goals and campaign rows
 
@@ -25,6 +35,10 @@ The comparison matrix intersects two session dimensions and displays either conv
 
 ## Funnel and reports
 
-Each configured funnel step counts sessions reaching its matching event or page. The landing step counts all sessions. Step counts use presence within a session. `rate_prev` and `rate_first` divide by the previous and first step counts respectively. The landing step uses 1 for both rates. Later steps with an empty denominator return zero.
+Each configured funnel step counts sessions reaching its matching event or page. The landing step counts all sessions. Step counts use presence within a session. `rate_prev` and `rate_first` divide by the previous and first step counts respectively. The landing step uses 1 for both rates. Later steps with an empty denominator return zero. A funnel with no configured steps returns empty `steps` and `breakdown`.
 
 Free-form reports count events in the UTC period, or distinct visitors or sessions that emitted those events. Goal conversion uses session start time. Report day grouping uses event time.
+
+## Heatmaps
+
+The click map counts `click` events only; a `rage_click` is already a click and is not counted twice.

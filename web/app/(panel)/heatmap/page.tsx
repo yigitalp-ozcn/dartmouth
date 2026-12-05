@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Flame, MousePointerClick, MoveVertical, Smartphone, Monitor, AlertTriangle } from "lucide-react";
 import { PageFrame } from "@/components/page-frame";
 import { EmptyState, ErrorState, CardSkeleton } from "@/components/states";
 import { ClickMap, labelOf } from "@/components/heatmap/click-map";
 import { ScrollMap, reachColor } from "@/components/heatmap/scroll-map";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { absUrl, heatmapSnapshotUrl, useHeatmapClicks, useHeatmapPages, useHeatmapScroll } from "@/lib/api";
+import { absUrl, useHeatmapClicks, useHeatmapPages, useHeatmapScroll } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { PAGES } from "@/lib/copy";
 import { int, pct } from "@/lib/format";
@@ -32,19 +32,17 @@ export default function HeatmapPage() {
   const f = useFilters();
   const device = f.device === "desktop" ? "desktop" : "mobile";
   const [mode, setMode] = useState<Mode>("click");
-  const [path, setPath] = useState<string | undefined>();
+  const [picked, setPath] = useState<string | undefined>();
   const [hl, setHl] = useState<number | null>(null);
 
   const pagesQ = useHeatmapPages();
   const pages = useMemo(() => pagesQ.data ?? [], [pagesQ.data]);
-  useEffect(() => {
-    if (!path && pages.length) setPath(pages.find((p) => p.path === "/products/kaban")?.path ?? pages[0].path);
-  }, [pages, path]);
+  // default page until the user picks one (derived, not synced via an effect)
+  const path = picked ?? pages.find((p) => p.path === "/products/kaban")?.path ?? pages[0]?.path;
 
   const clicksQ = useHeatmapClicks(mode === "click" ? path : undefined, device);
   const scrollQ = useHeatmapScroll(mode === "scroll" ? path : undefined, device);
   const q = mode === "click" ? clicksQ : scrollQ;
-  const snap = path ? heatmapSnapshotUrl(f.site, path, device) : "";
   const cd = clicksQ.data, sd = scrollQ.data;
   const empty = mode === "click" ? cd && cd.total === 0 : sd && sd.views === 0;
   const total = cd?.total ?? 0;

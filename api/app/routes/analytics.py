@@ -26,6 +26,8 @@ def filters(site: str, date_from: date | None = Query(None, alias="from"), date_
 def run(fn, *a, **kw):
     try:
         return fn(*a, **kw)
+    except q.BadQuery as e:
+        raise HTTPException(422, str(e))
     except ValueError as e:
         raise HTTPException(400, str(e))
 
@@ -61,8 +63,8 @@ def session(session_id: str):
 
 
 @router.get("/api/sessions/{session_id}/recording")
-def recording(session_id: str):
-    r = q.recording(session_id)
+def recording(session_id: str, site: str | None = None):
+    r = q.recording(session_id, site)
     if r is None:
         raise HTTPException(404, "no recording")
     return r
@@ -145,15 +147,15 @@ def create_goal(body: GoalIn, site: str | None = None):
 
 
 @router.patch("/api/goals/{goal_id}")
-def patch_goal(goal_id: int, body: GoalIn):
-    r = run(q.update_goal, goal_id, name=body.name, kind=body.kind, match=body.match, is_primary=body.is_primary)
+def patch_goal(goal_id: int, body: GoalIn, site: str | None = None):
+    r = run(q.update_goal, goal_id, site or body.site, name=body.name, kind=body.kind, match=body.match, is_primary=body.is_primary)
     if r is None:
         raise HTTPException(404, "goal not found")
     return r
 
 
 @router.delete("/api/goals/{goal_id}")
-def delete_goal(goal_id: int):
-    if not q.delete_goal(goal_id):
+def delete_goal(goal_id: int, site: str | None = None):
+    if not q.delete_goal(goal_id, site):
         raise HTTPException(404, "goal not found")
     return {"ok": True}

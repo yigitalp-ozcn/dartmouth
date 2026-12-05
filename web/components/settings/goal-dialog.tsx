@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,9 +15,13 @@ export function GoalDialog({ open, goal, onClose }: { open: boolean; goal?: Goal
   const [kind, setKind] = useState("event");
   const [match, setMatch] = useState("");
   const [primary, setPrimary] = useState(false);
-  useEffect(() => {
+  // reset the form when the dialog opens or switches goal (state adjusted during render, no effect)
+  const formKey = open ? String(goal?.id ?? "new") : null;
+  const [prevKey, setPrevKey] = useState<string | null>(null);
+  if (formKey !== prevKey) {
+    setPrevKey(formKey);
     if (open) { setName(goal?.name ?? ""); setKind(goal?.kind ?? "event"); setMatch(goal?.match ?? ""); setPrimary(goal?.is_primary ?? false); }
-  }, [open, goal]);
+  }
   const mut = goal ? m.update : m.create;
   async function submit() {
     if (!name.trim() || !match.trim()) return;

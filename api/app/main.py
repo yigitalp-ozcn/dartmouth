@@ -12,6 +12,38 @@ from .routes.analytics import router as analytics_router
 from .routes.sites import router as sites_router
 
 
+OPEN_CORS_PATHS = {"/collect", "/record", "/t.js"}
+
+
+class OpenCollectCORS:
+    """The tracker runs on third-party sites: collection endpoints answer any origin (ACAO: *, no credentials).
+    Every other path is left to CORSMiddleware (WEB_ORIGINS only)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["path"] not in OPEN_CORS_PATHS:
+            return await self.app(scope, receive, send)
+        if scope["method"] == "OPTIONS":
+            req_headers = dict(scope["headers"]).get(b"access-control-request-headers", b"content-type")
+            await send({"type": "http.response.start", "status": 204, "headers": [
+                (b"access-control-allow-origin", b"*"),
+                (b"access-control-allow-methods", b"GET, POST, OPTIONS"),
+                (b"access-control-allow-headers", req_headers),
+                (b"access-control-max-age", b"86400")]})
+            return await send({"type": "http.response.body", "body": b""})
+
+        async def send_cors(message):
+            if message["type"] == "http.response.start":
+                hs = [h for h in message.get("headers", []) if h[0].lower() != b"access-control-allow-origin"]
+                hs.append((b"access-control-allow-origin", b"*"))
+                message = {**message, "headers": hs}
+            await send(message)
+
+        await self.app(scope, receive, send_cors)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_schema()
@@ -19,8 +51,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Postclick API", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=WEB_ORIGINS + ["*"], allow_methods=["*"],
-                   allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=WEB_ORIGINS, allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(OpenCollectCORS)  # added last = outermost: wins over CORSMiddleware for collection paths
 app.include_router(collect_router)
 app.include_router(sites_router)
 app.include_router(analytics_router)

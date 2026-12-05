@@ -68,7 +68,7 @@ def _check_goal(kind, match, name):
 
 def create_goal(site: str, name: str, kind: str, match: str, is_primary: bool = False) -> dict:
     _check_goal(kind, match, name)
-    with conn() as c:
+    with conn() as c, c.transaction():
         if is_primary:
             c.execute("UPDATE goals SET is_primary=false WHERE site_id=%s", (site,))
         r = c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort) VALUES (%s,%s,%s,%s,%s,"
@@ -77,13 +77,14 @@ def create_goal(site: str, name: str, kind: str, match: str, is_primary: bool = 
     return _goal(r)
 
 
-def update_goal(goal_id: int, **kw) -> dict | None:
-    cur = fetchone("SELECT * FROM goals WHERE id=%(i)s", {"i": goal_id})
+def update_goal(goal_id: int, site: str | None = None, **kw) -> dict | None:
+    cur = fetchone("SELECT * FROM goals WHERE id=%(i)s AND (%(s)s::text IS NULL OR site_id=%(s)s)",
+                   {"i": goal_id, "s": site})
     if not cur:
         return None
     new = {k: kw[k] if kw.get(k) is not None else cur[k] for k in ("name", "kind", "match", "is_primary")}
     _check_goal(new["kind"], new["match"], new["name"])
-    with conn() as c:
+    with conn() as c, c.transaction():
         if new["is_primary"] and not cur["is_primary"]:
             c.execute("UPDATE goals SET is_primary=false WHERE site_id=%s", (cur["site_id"],))
         r = c.execute("UPDATE goals SET name=%s,kind=%s,match=%s,is_primary=%s WHERE id=%s RETURNING *",
@@ -91,8 +92,9 @@ def update_goal(goal_id: int, **kw) -> dict | None:
     return _goal(r)
 
 
-def delete_goal(goal_id: int) -> bool:
-    return fetchone("DELETE FROM goals WHERE id=%(i)s RETURNING id", {"i": goal_id}) is not None
+def delete_goal(goal_id: int, site: str | None = None) -> bool:
+    return fetchone("DELETE FROM goals WHERE id=%(i)s AND (%(s)s::text IS NULL OR site_id=%(s)s) RETURNING id",
+                    {"i": goal_id, "s": site}) is not None
 
 
 # ---------- saved reports ----------

@@ -22,7 +22,7 @@ def heatmap_clicks(f: Filters, path: str, device: str, width: int, height: int) 
     rows = fetchall(
         f"SELECT (floor(e.x::float*%(w)s/e.page_w/%(bin)s)*%(bin)s + %(bin)s/2)::int AS x, "
         f"(floor(e.y::float*%(w)s/e.page_w/%(bin)s)*%(bin)s + %(bin)s/2)::int AS y, count(*) AS v "
-        f"FROM events e JOIN sessions s ON s.id=e.session_id WHERE e.type IN ('click','rage_click') AND e.path=%(path)s "
+        f"FROM events e JOIN sessions s ON s.id=e.session_id WHERE e.type='click' AND e.path=%(path)s "
         f"AND e.x IS NOT NULL AND e.y IS NOT NULL AND e.page_w > 0 AND {dev} AND {w} GROUP BY 1,2", p)
     pts = [{"x": r["x"], "y": r["y"], "v": int(r["v"])} for r in rows]
     elems = fetchall(

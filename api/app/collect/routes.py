@@ -1,6 +1,8 @@
 """Ingestion: /t.js, /collect, /record and the static demo store (/store/*)."""
 import gzip
 import json
+import logging
+import math
 import re
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -15,12 +17,17 @@ from ..config import DATA_DIR, DEMO_STORE_DIR, TRACKER_JS
 from ..db import conn
 
 router = APIRouter()
+log = logging.getLogger("postclick.collect")
 
-SAFE_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
+# ids may contain dots, but never consist only of dots ('.', '..') - they become directory names
+SAFE_ID = re.compile(r"^(?!\.+$)[A-Za-z0-9_.:-]{1,80}$")
+MAX_COLLECT_BYTES = 1_000_000
+MAX_RECORD_BYTES = 2_000_000
 META_SOURCES = {"facebook", "instagram", "fb", "ig", "meta"}
-SEARCH_HOSTS = ("google.", "bing.", "duckduckgo.", "yandex.", "ecosia.", "yahoo.")
-SOCIAL_HOSTS = ("facebook.", "instagram.", "l.instagram.", "t.co", "twitter.", "x.com", "tiktok.",
-                "pinterest.", "youtube.", "fb.com", "lnkd.in", "linkedin.")
+# label stays "google" for the whole search bucket (panel and seed expect it)
+SEARCH_HOST_RE = re.compile(r"^(www\.|search\.|m\.)?(google|bing|duckduckgo|yahoo|yandex|ecosia)\.[a-z]{2,}(\.[a-z]{2,})?$")
+SOCIAL_EXACT = {"t.co", "x.com", "fb.com", "lnkd.in"}
+SOCIAL_HOSTS = ("facebook.", "instagram.", "l.instagram.", "twitter.", "tiktok.", "pinterest.", "youtube.", "linkedin.")
 
 
 # ---------- models ----------
@@ -44,7 +51,7 @@ class Ctx(BaseModel):
     model_config = ConfigDict(extra="ignore")
     url: str | None = None
     referrer: str | None = None
-    screen_w: int | None = None
+    screen_w: float | None = None
     ua: str | None = None
 
 
@@ -57,6 +64,7 @@ class Attr(BaseModel):
     utm_medium: str | None = None
     utm_campaign: str | None = None
     fbclid: str | None = None
+    first_ad_id: str | None = None
 
 
 class CollectBody(BaseModel):
@@ -66,7 +74,7 @@ class CollectBody(BaseModel):
     session_id: str
     context: Ctx = Ctx()
     attribution: Attr = Attr()
-    events: list[Ev] = []
+    events: list = []
 
 
 class RecordBody(BaseModel):
@@ -79,12 +87,51 @@ class RecordBody(BaseModel):
 
 
 # ---------- helpers ----------
-async def _parse(request: Request, model):
-    raw = await request.body()
+def _clean(o):
+    """Strip NUL from every string (keys and values) of a parsed JSON structure."""
+    if isinstance(o, str):
+        return o.replace("\x00", "")
+    if isinstance(o, list):
+        return [_clean(v) for v in o]
+    if isinstance(o, dict):
+        return {_clean(k): _clean(v) for k, v in o.items()}
+    return o
+
+
+def _clamp(v, lo, hi):
+    """Round to int within [lo, hi]; None for missing / non-finite."""
+    if v is None or not math.isfinite(v):
+        return None
+    return int(min(max(round(v), lo), hi))
+
+
+async def _parse(request: Request, model, limit: int):
+    cl = request.headers.get("content-length")
+    if cl and cl.isdigit() and int(cl) > limit:
+        raise HTTPException(413, "body too large")
+    raw = b""
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > limit:
+            raise HTTPException(413, "body too large")
     try:
-        return model.model_validate(json.loads(raw or b"{}"))
-    except (ValueError, ValidationError) as e:
+        return model.model_validate(_clean(json.loads(raw or b"{}")))
+    except (ValueError, ValidationError, RecursionError) as e:
         raise HTTPException(422, f"invalid body: {str(e)[:200]}")
+
+
+def _valid_events(raw_events: list, now: datetime) -> list[tuple[Ev, datetime]]:
+    """Validate events one by one; a malformed event is skipped, not fatal for the batch."""
+    out = []
+    for raw in raw_events[:500]:
+        try:
+            e = Ev.model_validate(raw)
+        except (ValidationError, ValueError):
+            continue
+        if not e.type.strip():
+            continue
+        out.append((e, _parse_ts(e.ts, now)))
+    return out
 
 
 def _parse_ts(s: str | None, now: datetime) -> datetime:
@@ -119,11 +166,14 @@ def classify_source(attr: Attr, referrer: str | None, site_host: str | None) -> 
         return "email"
     if us == "google":
         return "google"
-    host = (urlparse(referrer or "").hostname or "").lower()
+    try:
+        host = (urlparse(referrer or "").hostname or "").lower()
+    except ValueError:
+        host = ""
     if host and host != site_host:
-        if any(h in host for h in SEARCH_HOSTS):
+        if SEARCH_HOST_RE.match(host):
             return "google"
-        if any(host == h.rstrip(".") or host.startswith(h) or ("." + h) in host for h in SOCIAL_HOSTS):
+        if host in SOCIAL_EXACT or any(host.startswith(h) or ("." + h) in host for h in SOCIAL_HOSTS):
             return "organic_social"
         return "referral"
     return "direct"
@@ -140,7 +190,10 @@ def _ensure_session(c, site, sid, vid, started, ua_str, referrer=None, attr: Att
                     url=None, landing_path=None, screen_w=None):
     attr = attr or Attr()
     d = _device(ua_str)
-    host = urlparse(url or "").hostname
+    try:
+        host = urlparse(url or "").hostname
+    except ValueError:
+        host = None
     src = classify_source(attr, referrer, host)
     c.execute(
         """INSERT INTO sessions (id, site_id, visitor_id, started_at, ended_at, landing_url, landing_path, referrer,
@@ -156,7 +209,10 @@ def _ensure_session(c, site, sid, vid, started, ua_str, referrer=None, attr: Att
              browser = CASE WHEN sessions.visitor_id='unknown' THEN EXCLUDED.browser ELSE sessions.browser END,
              os = CASE WHEN sessions.visitor_id='unknown' THEN EXCLUDED.os ELSE sessions.os END,
              in_app_browser = CASE WHEN sessions.visitor_id='unknown' THEN EXCLUDED.in_app_browser ELSE sessions.in_app_browser END,
-             source = CASE WHEN sessions.visitor_id='unknown' OR sessions.source='direct' THEN EXCLUDED.source ELSE sessions.source END,
+             -- source is fixed at creation; only a placeholder or a late meta attribution may change it
+             source = CASE WHEN sessions.visitor_id='unknown' THEN EXCLUDED.source
+                           WHEN sessions.source='direct' AND EXCLUDED.source='meta' THEN 'meta'
+                           ELSE sessions.source END,
              visitor_id = CASE WHEN sessions.visitor_id='unknown' THEN EXCLUDED.visitor_id ELSE sessions.visitor_id END,
              landing_url = COALESCE(sessions.landing_url, EXCLUDED.landing_url),
              landing_path = COALESCE(sessions.landing_path, EXCLUDED.landing_path),
@@ -185,16 +241,35 @@ def tracker_js():
                         headers={"Cache-Control": "no-cache, must-revalidate"})
 
 
+def _bad_request(where: str):
+    """Unexpected failure: log the traceback, answer 400 (client batches are not retried forever)."""
+    log.exception("%s failed", where)
+    return HTTPException(400, "request could not be processed")
+
+
 @router.post("/collect", status_code=204)
 async def collect(request: Request):
-    b = await _parse(request, CollectBody)
+    b = await _parse(request, CollectBody, MAX_COLLECT_BYTES)
     if not SAFE_ID.match(b.session_id) or not SAFE_ID.match(b.visitor_id):
         raise HTTPException(422, "bad ids")
+    try:
+        _collect(b, request)
+    except HTTPException:
+        raise
+    except Exception:
+        raise _bad_request("collect")
+    return Response(status_code=204)
+
+
+def _collect(b: CollectBody, request: Request):
     now = datetime.now(timezone.utc)
     ua_str = b.context.ua or request.headers.get("user-agent", "")
-    d = _device(ua_str)
-    evs = [(e, _parse_ts(e.ts, now)) for e in b.events[:500]]
-    with conn() as c:
+    evs = _valid_events(b.events, now)
+    attr = b.attribution
+    ad = attr.ad_id
+    first_ad = (attr.first_ad_id or attr.ad_id or "")[:200] or None
+    sw = _clamp(b.context.screen_w, 0, 100000)
+    with conn() as c, c.transaction():
         site = _get_site(c, b.site)
         c.execute("UPDATE sites SET first_event_at=%(n)s WHERE id=%(i)s AND first_event_at IS NULL",
                   {"n": now, "i": b.site})
@@ -204,15 +279,27 @@ async def collect(request: Request):
         url = b.context.url
         landing_path = pv or (urlparse(url).path if url else None)
         _ensure_session(c, site, b.session_id, b.visitor_id, first_ts, ua_str, b.context.referrer,
-                        b.attribution, url, landing_path, b.context.screen_w)
+                        attr, url, landing_path, sw)
         srow = c.execute("SELECT source, device FROM sessions WHERE id=%(i)s", {"i": b.session_id}).fetchone()
-        src = srow["source"]
-        sess_device = srow["device"]
         c.execute(
             """INSERT INTO visitors (id, site_id, first_seen, first_ad_id, first_source)
-               VALUES (%(v)s,%(s)s,%(t)s,%(ad)s,%(src)s) ON CONFLICT (id) DO NOTHING""",
-            {"v": b.visitor_id, "s": b.site, "t": first_ts, "ad": b.attribution.ad_id, "src": src})
+               VALUES (%(v)s,%(s)s,%(t)s,%(ad)s,%(src)s)
+               ON CONFLICT (id) DO UPDATE SET first_ad_id = COALESCE(visitors.first_ad_id, EXCLUDED.first_ad_id)""",
+            {"v": b.visitor_id, "s": b.site, "t": first_ts, "ad": first_ad, "src": srow["source"]})
         if evs:
+            sess_device = srow["device"]
+            with c.cursor() as cur:
+                cur.executemany(
+                    """INSERT INTO events (site_id, session_id, visitor_id, ts, type, path, title, ad_id, device,
+                         selector, text, x, y, page_w, page_h, scroll_pct, props)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    [(b.site, b.session_id, b.visitor_id, t, e.type[:60],
+                      (e.path or "").split("?")[0][:300] or None, (e.title or "")[:200] or None, ad, sess_device,
+                      (e.selector or "")[:200] or None, (e.text or "")[:80] or None,
+                      _clamp(e.x, 0, 100000), _clamp(e.y, 0, 100000),
+                      _clamp(e.page_w, 0, 100000), _clamp(e.page_h, 0, 100000),
+                      _clamp(e.scroll_pct, 0, 100), Jsonb(e.props or {}))
+                     for e, t in evs])
             pages = sum(1 for e, _ in evs if e.type == "page_view")
             rage = any(e.type == "rage_click" for e, _ in evs)
             err = any(e.type == "js_error" for e, _ in evs)
@@ -222,52 +309,47 @@ async def collect(request: Request):
                      has_rage_click = has_rage_click OR %(r)s, has_error = has_error OR %(e)s
                    WHERE id=%(i)s""",
                 {"t": last_ts, "p": pages, "n": len(evs), "r": rage, "e": err, "i": b.session_id})
-            ad = b.attribution.ad_id
-            with c.cursor() as cur:
-                cur.executemany(
-                    """INSERT INTO events (site_id, session_id, visitor_id, ts, type, path, title, ad_id, device,
-                         selector, text, x, y, page_w, page_h, scroll_pct, props)
-                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                    [(b.site, b.session_id, b.visitor_id, t, e.type[:60],
-                      (e.path or "").split("?")[0][:300] or None, (e.title or "")[:200] or None, ad, sess_device,
-                      (e.selector or "")[:200] or None, (e.text or "")[:80] or None,
-                      None if e.x is None else round(e.x), None if e.y is None else round(e.y),
-                      None if e.page_w is None else round(e.page_w), None if e.page_h is None else round(e.page_h),
-                      None if e.scroll_pct is None else round(e.scroll_pct), Jsonb(e.props or {}))
-                     for e, t in evs])
-    return Response(status_code=204)
 
 
 @router.post("/record", status_code=204)
 async def record(request: Request):
-    b = await _parse(request, RecordBody)
+    b = await _parse(request, RecordBody, MAX_RECORD_BYTES)
     if not SAFE_ID.match(b.session_id) or not (0 <= b.seq < 100000):
         raise HTTPException(422, "bad ids")
+    try:
+        _record(b, request)
+    except HTTPException:
+        raise
+    except Exception:
+        raise _bad_request("record")
+    return Response(status_code=204)
+
+
+def _record(b: RecordBody, request: Request):
     now = datetime.now(timezone.utc)
     ts0 = now
-    if b.events:
+    if b.events and isinstance(b.events[0], dict):
         try:
             ts0 = datetime.fromtimestamp(float(b.events[0].get("timestamp")) / 1000, tz=timezone.utc)
-        except (TypeError, ValueError, OSError):
+        except (TypeError, ValueError, OSError, OverflowError):
             pass
-    d = DATA_DIR / "recordings" / b.session_id
-    d.mkdir(parents=True, exist_ok=True)
-    f = d / f"{b.seq:05d}.json.gz"
     with conn() as c:
-        site = _get_site(c, b.site)
-        # placeholder session if /collect has not arrived yet; /collect fills the details later
-        _ensure_session(c, site, b.session_id, "unknown", ts0,
-                        request.headers.get("user-agent", ""))
+        site = _get_site(c, b.site)  # validate the site before touching the filesystem
+        d = DATA_DIR / "recordings" / b.session_id
+        d.mkdir(parents=True, exist_ok=True)
+        f = d / f"{b.seq:05d}.json.gz"
         with gzip.open(f, "wt", encoding="utf-8") as fh:
             json.dump(b.events, fh, separators=(",", ":"))
-        c.execute(
-            """INSERT INTO recording_chunks (session_id, seq, first_ts, path)
-               VALUES (%(s)s,%(q)s,%(t)s,%(p)s)
-               ON CONFLICT (session_id, seq) DO UPDATE SET first_ts=EXCLUDED.first_ts, path=EXCLUDED.path""",
-            {"s": b.session_id, "q": b.seq, "t": ts0, "p": str(f.resolve())})
-        c.execute("UPDATE sessions SET has_recording=true, ended_at=GREATEST(ended_at,%(t)s) WHERE id=%(i)s",
-                  {"t": now, "i": b.session_id})
-    return Response(status_code=204)
+        with c.transaction():
+            # placeholder session if /collect has not arrived yet; /collect fills the details later
+            _ensure_session(c, site, b.session_id, "unknown", ts0, request.headers.get("user-agent", ""))
+            c.execute(
+                """INSERT INTO recording_chunks (session_id, seq, first_ts, path)
+                   VALUES (%(s)s,%(q)s,%(t)s,%(p)s)
+                   ON CONFLICT (session_id, seq) DO UPDATE SET first_ts=EXCLUDED.first_ts, path=EXCLUDED.path""",
+                {"s": b.session_id, "q": b.seq, "t": ts0, "p": str(f.resolve())})
+            c.execute("UPDATE sessions SET has_recording=true, ended_at=GREATEST(ended_at,%(t)s) WHERE id=%(i)s",
+                      {"t": now, "i": b.session_id})
 
 
 # ---------- static demo store (APIRouter mounts are dropped by include_router, so a catch-all route) ----------

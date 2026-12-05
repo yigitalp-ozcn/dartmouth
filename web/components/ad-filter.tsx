@@ -4,7 +4,7 @@ import { DataTable, type Column } from "@/components/data-table";
 import type { CampaignDimension, CampaignRow } from "@/lib/types";
 import { int, pct } from "@/lib/format";
 import { Megaphone } from "lucide-react";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { useCampaigns } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { T } from "@/lib/copy";

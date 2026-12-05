@@ -110,7 +110,8 @@ def test_panel_navigation_and_real_recording():
             page.get_by_text("İlk olay geldi!", exact=True).wait_for(timeout=15000)
             for tab in ["Geliştiriciye gönder", "Shopify tema", "Kendim kuracağım"]:
                 page.get_by_role("tab", name=tab, exact=True).click()
-            page.get_by_role("button", name="Kopyala", exact=True).click()
+            # scope to the active panel: the previous panel may still be visible for a frame after switching
+            page.get_by_role("tabpanel", name="Kendim kuracağım").get_by_role("button", name="Kopyala", exact=True).click()
             page.get_by_role("button", name="İleri", exact=True).click()
             page.get_by_role("combobox").select_option("event:form_submit")
             page.get_by_role("button", name="İleri", exact=True).click()
@@ -324,3 +325,48 @@ def test_sample_extended_controls():
         assert not errors, errors
         browser.close()
 
+
+
+def test_sample_button_sweep():
+    """Click every visible, non-destructive button on every panel page; no 4xx/5xx, console error or empty main."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Button sweep uses the sample scenario")
+    skip = re.compile(r"^(Sil|Kaydet|Dışa aktar|Kopyala|Kodu kopyala)$")
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        context = browser.new_context(viewport={"width": 1440, "height": 1000})
+        context.grant_permissions(["clipboard-read", "clipboard-write"], origin=URL)
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+        open_panel(page, "/?site=demo")
+        hrefs = page.locator("aside a[href]").evaluate_all("els => [...new Set(els.map(e => e.getAttribute('href')))]")
+        clicked = 0
+        for href in hrefs:
+            path = href if "site=" in href else href + ("&" if "?" in href else "?") + "site=demo"
+            open_panel(page, path)
+            count = page.locator("main button:visible").count()
+            for i in range(count):
+                if page.url.split("#")[0] != URL + path:
+                    open_panel(page, path)
+                buttons = page.locator("main button:visible")
+                if i >= buttons.count():
+                    break
+                b = buttons.nth(i)
+                name = (b.get_attribute("aria-label") or b.inner_text() or "").strip()
+                if skip.match(name) or not b.is_enabled():
+                    continue
+                try:
+                    b.click(timeout=3000)
+                except Exception:
+                    continue  # covered by an overlay opened by a previous click
+                clicked += 1
+                page.wait_for_timeout(250)
+                page.keyboard.press("Escape")
+            expect(page.locator("main")).to_be_visible()
+            assert page.locator("main").inner_text().strip(), f"empty main on {path}"
+        assert clicked > 20
+        assert not errors, errors
+        browser.close()

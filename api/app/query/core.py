@@ -8,6 +8,10 @@ UTC = timezone.utc
 DEVICE_LABELS = {"mobile": "Mobil", "desktop": "Masaüstü", "tablet": "Tablet"}
 
 
+class BadQuery(ValueError):
+    """Malformed free-form query spec (HTTP 422)."""
+
+
 def today() -> date:
     return datetime.now(UTC).date()
 

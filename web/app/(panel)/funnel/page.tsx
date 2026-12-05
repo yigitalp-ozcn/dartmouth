@@ -32,7 +32,7 @@ function BreakdownTable({ title, rows }: { title: string; rows: { key: string; l
         <table className="w-full text-sm">
           <thead><tr className="border-b text-xs text-muted-foreground">
             <th className="h-10 px-4 text-left font-medium">{title.split(" ")[0]}</th>
-            {names.map((n, i) => <th key={n} className="px-4 text-right font-medium">{n}</th>)}
+            {names.map((n) => <th key={n} className="px-4 text-right font-medium">{n}</th>)}
             <th className="px-4 text-right font-medium">Dönüşüm</th>
           </tr></thead>
           <tbody>

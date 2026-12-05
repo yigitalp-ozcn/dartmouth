@@ -45,6 +45,8 @@ def funnel(f: Filters, breakdown: str | None = None) -> dict:
         raise ValueError("breakdown must be device|ad")
     params: dict = {}
     w = where(f, params)
+    if not steps:
+        return {"steps": [], "breakdown": []}
     inner = ["s.ad_id", "s.device"] + step_selects(steps, params)
     sums = ", ".join(f"count(*) FILTER (WHERE r{st['idx']}) AS r{st['idx']}" for st in steps) or "0"
     base = f"FROM (SELECT {', '.join(inner)} FROM sessions s WHERE {w}) q"
