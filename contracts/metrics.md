@@ -42,3 +42,35 @@ Free-form reports count events in the UTC period, or distinct visitors or sessio
 ## Heatmaps
 
 The click map counts `click` events only; a `rage_click` is already a click and is not counted twice.
+
+## Meta spend and cost
+
+Meta data is read-only and comes from the selected ad account of the site.
+
+| Field | Definition |
+| --- | --- |
+| spend | Sum of `meta_insights_daily.spend` for the selected days, inclusive. |
+| impressions, inline_link_clicks | Sums of the same daily rows. |
+| sessions, goal_sessions, cvr | As in campaign rows, over sessions matched to the ad (see matching). |
+| click_to_site | Matched sessions divided by Meta's `inline_link_clicks`, four decimals. It can exceed 1 (returning tabs, several sessions per click). |
+| cost_per_session | spend / matched sessions, two decimals. |
+| cost_per_goal | spend / matched goal sessions, two decimals. |
+
+A zero denominator returns null, never zero or infinity. Campaign and ad set rows sum their ads' spend and sessions; their rates are computed from those sums, not averaged.
+
+**Dates.** Meta reports days in the ad account's timezone (`timezone_name`); session days are UTC. A selected day therefore means the account-local day for spend and the UTC day for sessions. The panel shows this as a note next to the cost columns.
+
+**Matching.**
+- A session whose `ad_id` equals a synced `meta_ads.id` of the same site is matched to that ad. Missing `adset_id` and `campaign_id` on the session are taken from the ad.
+- A session without `ad_id` whose `utm_campaign` equals a Meta campaign name after Turkish-aware lowercasing is a weak match. Both sides go through the same `tr_lower`: trim, map I→ı, İ→i, Ş→ş, Ğ→ğ, Ü→ü, Ö→ö, Ç→ç, then lowercase, so “KIŞ 2026” matches “Kış 2026”. The SQL function `tr_lower` and the Python `app.meta.text.tr_lower` use the identical mapping. Weak matches are listed separately per campaign and never enter spend or cost figures.
+- `fbclid` alone never matches a session to an ad.
+- A session `ad_id` that is not among the synced ads is unmatched and listed separately.
+
+**Filters.** Date and ad/campaign filters apply to both spend and sessions. Filters that exist only on sessions (device, browser, source, missing attribution) cannot split Meta spend: while one is active, sessions still filter but `cost_per_session`, `cost_per_goal` and `click_to_site` are null and `cost_available=false`, with an explanation in the panel.
+
+**Sync window.** The first sync fetches the last 30 account-local days including today; later syncs refetch the last 3 days, because Meta revises recent data. Rows are upserted by (site, ad, date). Each row also stores Meta's `actions` and `action_values` arrays unchanged (JSONB). They are not shown or used in any metric yet; they are kept for a later measurement audit.
+
+**Link check.** The creative's `url_tags` and the query string of its destination URL are read together.
+- `ok`: an `ad_id` parameter whose value is `{{ad.id}}` or the ad's own ID.
+- `partial`: at least one `utm_*` parameter but no valid `ad_id`.
+- `missing`: neither.

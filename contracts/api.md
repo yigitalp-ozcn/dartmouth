@@ -2,6 +2,14 @@
 
 The public panel, tracker, demo store and API share an origin. The browser uses relative URLs. JSON uses snake_case, dates use YYYY-MM-DD and timestamps use UTC ISO 8601. Rates are numbers from 0 to 1. Errors return a 4xx response with a `detail` field.
 
+## Panel access
+
+When `PANEL_PASSWORD` is set, the panel pages and every `/api/*` route require a login; when it is empty, protection is off (local development). Always open: `/t.js`, `/collect`, `/record`, `/store` and its children, `/health`, `/login`, `/api/auth/*`, `/api/meta/callback` and Next.js static assets.
+
+- `POST /api/auth/login` takes `{"password":"…"}`. On success it returns 204 and sets the `pc_session` cookie (HttpOnly, SameSite=Lax, Secure on https, 30 days). The value is `{expiry_unix}.{hex HMAC-SHA256(key=PANEL_PASSWORD, msg="postclick-panel.{expiry_unix}")}`, so changing the password signs everyone out. A wrong password returns 401 after a short delay.
+- `POST /api/auth/logout` clears the cookie (204). `GET /api/auth/status` returns `{"required": true, "authenticated": false}`.
+- Without a valid cookie, `/api/*` returns 401 `{"detail":"Giriş gerekli"}` and pages redirect to `/login?next=…`. The web proxy and the API check the cookie the same way, so the API stays protected when reached directly.
+
 ## Ingestion
 
 - `GET /t.js` serves the tracker. The site-specific installation snippet includes an absolute script URL and a `data-site` attribute.
@@ -42,3 +50,59 @@ Session analytics accept a required `site`, optional inclusive `from` and `to` d
 - `POST /api/query` accepts `site`, dates, optional `event`, `measure` (count, visitors or sessions), `granularity` (total or day), optional `breakdown` and `filters`. Available fields are ad/ad_id, campaign/utm_campaign, device, path, source, browser, os and type. Filters use `field`, `op` (eq, neq or in) and `value`; a missing value, or a non-text field or op, returns 422. At most 5000 rows are returned. The response has `columns` (date, breakdown, value), `rows` and an independently computed `total`.
 - `GET /api/saved_reports?site=…` lists reports. `POST /api/saved_reports` accepts `site`, `name` and query `spec`. `DELETE /api/saved_reports/{id}` removes one.
 - `GET /api/heatmap/pages` lists paths and page-view counts. `GET /api/heatmap/clicks` accepts a path and device and returns points, maximum density, dimensions and a snapshot URL. `GET /api/heatmap/scroll` returns scroll-depth bands and snapshot metadata. `GET /api/heatmap/snapshot` serves the page image.
+
+## Meta connection (read-only)
+
+The connection uses Facebook Login for Business with the `ads_read` permission only; nothing is ever written to Meta. Settings come from `.env`: `META_APP_ID`, `META_APP_SECRET`, `META_CONFIG_ID`, `META_REDIRECT_URI` (`{PUBLIC_API_URL}/api/meta/callback`), `META_GRAPH_VERSION`, `TOKEN_ENCRYPTION_KEY` (Fernet) and the optional development token `META_ACCESS_TOKEN`. The access token is stored encrypted and never appears in a response or a log line; Graph calls send it in the `Authorization` header, not the URL, and every Graph request carries `appsecret_proof` (hex HMAC-SHA256 of the token keyed with `META_APP_SECRET`); without `META_APP_SECRET` no request is sent. Sample sites never call Meta.
+
+| Operation | Response |
+| --- | --- |
+| `GET /api/meta/connect?site=…&return=settings\|setup` | 302 to the Meta OAuth dialog with `client_id`, `redirect_uri`, `state`, `config_id`, `response_type=code` and `override_default_response_type=true`. The single-use `state` is stored for 10 minutes. If `META_ACCESS_TOKEN` is set, OAuth is skipped and the connection is created with `source=env`: the token is checked with `debug_token`; a token that never expires (system user) is kept as is, otherwise it is exchanged with `fb_exchange_token` for a long-lived one. The resulting token is stored encrypted like an OAuth token. If the exchange fails the original token is used, its expiry is stored and `token_warning` explains it. Permissions are checked as in the callback. The browser is then redirected straight back. Unknown site 404; missing Meta settings 503. |
+| `GET /api/meta/callback?code=…&state=…` | Validates `state`, exchanges `code` server-side, exchanges again with `fb_exchange_token` for a long-lived token, reads `/me` and `/me/permissions`, then 302 back: `/settings?site=…&tab=meta&meta=connected` (or `/setup?site=…&step=meta&meta=connected`). Failures redirect with `meta_error=state` (invalid, expired or reused state), `denied` (user cancelled, `error=access_denied`), `no_ads_read` (permission not granted) or `exchange` (Meta rejected the code). |
+| `GET /api/meta/status?site=…` | Connection state, below. |
+| `GET /api/meta/ad-accounts?site=…` | Refreshes `/me/adaccounts` from Meta (stored copy for sample sites) and lists accounts. |
+| `POST /api/meta/ad-accounts/select` | Body `{"site":"s1a2b3c4","account_id":"1234567890"}`. Selects one account and starts the first sync in the background. 202. |
+| `POST /api/meta/sync` | Body `{"site":"s1a2b3c4"}`. Starts a sync in the background: 202 `{"sync_running":true}`. 409 when one is already running (the per-site advisory lock is held), 400 when no account is selected or no token. Sample site: 200 `{"skipped":"sample"}` with no request to Meta. |
+| `DELETE /api/meta/connection?site=…` | Deletes the token; synced campaigns, ads and insights stay. 204. |
+| `GET /api/meta/link-check?site=…` | Ad link check, below. |
+| `GET /api/meta/campaigns?site=…` | Campaign tree with spend, below. Accepts the session analytics filters and dates. |
+
+`GET /api/meta/status?site=s1a2b3c4`:
+```json
+{"connected": true, "source": "oauth", "using_dev_token": false,
+ "permissions": [{"permission": "ads_read", "status": "granted"}],
+ "token_expires_at": "2027-02-03T10:00:00Z", "token_warning": null,
+ "account": {"id": "1234567890", "name": "Lina Studio Reklam", "currency": "TRY", "timezone_name": "Europe/Istanbul"},
+ "last_sync_at": "2026-12-05T09:00:12Z", "last_error": null, "sync_running": false}
+```
+Not connected: `{"connected": false, "source": null, "using_dev_token": false, "permissions": [], "token_expires_at": null, "token_warning": null, "account": null, "last_sync_at": null, "last_error": null, "sync_running": false}`. After a disconnect `connected` is false but earlier data is still served by the campaign tree. `sync_running` is read live from the per-site Postgres advisory lock that a sync holds (`pg_try_advisory_lock`), never from a stored flag, so a crash cannot leave it stuck. `token_expires_at` is null for a token that never expires. Example warning for `source=env`: `"token_warning": "Geliştirici token'ı uzun ömürlü token'a çevrilemedi; 2026-12-06 10:00 UTC'de sona erecek."`.
+
+`GET /api/meta/ad-accounts?site=s1a2b3c4`:
+```json
+[{"id": "1234567890", "name": "Lina Studio Reklam", "currency": "TRY", "timezone_name": "Europe/Istanbul", "account_status": 1, "is_selected": true}]
+```
+
+`GET /api/meta/link-check?site=s1a2b3c4` (active ads first, then by campaign and ad name):
+```json
+{"rows": [
+  {"ad_id": "120210000000000001", "ad_name": "Kış kabanı — video", "campaign_name": "Kış 2026", "effective_status": "ACTIVE", "status": "ok", "fix": null},
+  {"ad_id": "120210000000000003", "ad_name": "Triko — görsel", "campaign_name": "Kış 2026", "effective_status": "ACTIVE", "status": "partial", "fix": "&ad_id={{ad.id}}"},
+  {"ad_id": "120210000000000009", "ad_name": "Eski kampanya", "campaign_name": "Sonbahar", "effective_status": "PAUSED", "status": "missing", "fix": "utm_source=facebook&utm_medium=paid_social&utm_campaign={{campaign.name}}&ad_id={{ad.id}}"}],
+ "counts": {"ok": 1, "partial": 1, "missing": 1}}
+```
+
+`GET /api/meta/campaigns?site=demo&from=2026-11-22&to=2026-12-05`:
+```json
+{"connected": true, "currency": "TRY", "timezone_name": "Europe/Istanbul", "cost_available": true,
+ "totals": {"spend": 4120.5, "impressions": 182000, "inline_link_clicks": 1540, "sessions": 1290, "click_to_site": 0.8377,
+            "goal_sessions": 61, "cvr": 0.0473, "cost_per_session": 3.19, "cost_per_goal": 67.55},
+ "campaigns": [{"id": "23850000000000001", "name": "Kış 2026", "status": "ACTIVE", "spend": 4120.5, "impressions": 182000,
+   "inline_link_clicks": 1540, "sessions": 1290, "click_to_site": 0.8377, "goal_sessions": 61, "cvr": 0.0473,
+   "cost_per_session": 3.19, "cost_per_goal": 67.55,
+   "adsets": [{"id": "23851000000000001", "name": "Kaban — mobil", "status": "ACTIVE", "spend": 1500.0, "…": "same metrics",
+     "ads": [{"id": "120210000000000001", "name": "Kış kabanı — video", "status": "ACTIVE", "thumbnail_url": "/store/img/ad1.svg",
+              "link_status": "ok", "spend": 1500.0, "…": "same metrics"}]}]}],
+ "weak": [{"campaign_name": "Kış 2026", "campaign_id": "23850000000000001", "sessions": 12, "goal_sessions": 1, "cvr": 0.0833}],
+ "unmatched": [{"ad_id": "999", "sessions": 3, "goal_sessions": 0, "cvr": 0.0}]}
+```
+Names are null when Meta has none; the panel then shows the raw ID. With no connection and no synced data: `{"connected": false, "currency": null, "timezone_name": null, "cost_available": false, "totals": null, "campaigns": [], "weak": [], "unmatched": []}`.

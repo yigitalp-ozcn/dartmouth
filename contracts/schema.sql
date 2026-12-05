@@ -117,3 +117,104 @@ CREATE TABLE IF NOT EXISTS saved_reports (
   spec       jsonb NOT NULL,                     -- same body as POST /api/query
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- ---------- Meta Ads (read-only, ads_read) ----------
+-- Nothing here is ever written back to Meta. Disconnecting clears the token; synced rows stay.
+
+-- OAuth CSRF state: single use, valid for 10 minutes.
+CREATE TABLE IF NOT EXISTS meta_oauth_states (
+  state       text PRIMARY KEY,
+  site_id     text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  return_to   text NOT NULL DEFAULT 'settings',  -- settings | setup
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS meta_connections (
+  site_id          text PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE,
+  meta_user_id     text,
+  token_encrypted  bytea,                          -- Fernet(TOKEN_ENCRYPTION_KEY); NULL after disconnect and for sample
+  token_expires_at timestamptz,                    -- NULL = never expires (system user) or unknown
+  token_warning    text,                           -- Turkish; e.g. env token could not be made long-lived
+  permissions      jsonb NOT NULL DEFAULT '[]'::jsonb, -- /me/permissions "data" as returned
+  source           text NOT NULL DEFAULT 'oauth',  -- oauth | env (META_ACCESS_TOKEN) | sample
+  connected_at     timestamptz NOT NULL DEFAULT now(),
+  disconnected_at  timestamptz,
+  last_sync_at     timestamptz,
+  last_error       text,                           -- Turkish, shown in the panel
+  last_error_at    timestamptz
+  -- "sync running" is not stored: it is read from the Postgres advisory lock held during a sync,
+  -- so a crash can never leave it stuck.
+);
+
+-- Turkish-aware lowercase used for weak campaign-name matching (same mapping as app.meta.text.tr_lower).
+-- Explicit mapping: lower() alone depends on the database locale and maps I to i.
+CREATE OR REPLACE FUNCTION tr_lower(t text) RETURNS text
+  LANGUAGE sql IMMUTABLE PARALLEL SAFE
+  AS $$ SELECT lower(translate(btrim(t), 'IİŞĞÜÖÇ', 'ıişğüöç')) $$;
+
+CREATE TABLE IF NOT EXISTS meta_ad_accounts (
+  site_id        text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  id             text NOT NULL,                    -- without the act_ prefix
+  name           text,
+  currency       text,
+  timezone_name  text,                             -- e.g. Europe/Istanbul; insights dates use this zone
+  account_status integer,
+  is_selected    boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (site_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS meta_ad_accounts_one_selected ON meta_ad_accounts(site_id) WHERE is_selected;
+
+CREATE TABLE IF NOT EXISTS meta_campaigns (
+  site_id          text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  id               text NOT NULL,
+  account_id       text NOT NULL,
+  name             text,
+  effective_status text,
+  created_time     timestamptz, updated_time timestamptz,
+  synced_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (site_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS meta_adsets (
+  site_id          text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  id               text NOT NULL,
+  account_id       text NOT NULL,
+  campaign_id      text,
+  name             text,
+  effective_status text,
+  created_time     timestamptz, updated_time timestamptz,
+  synced_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (site_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS meta_ads (
+  site_id          text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  id               text NOT NULL,
+  account_id       text NOT NULL,
+  campaign_id      text, adset_id text,
+  name             text,
+  effective_status text,
+  created_time     timestamptz, updated_time timestamptz,
+  creative_title   text, creative_body text,
+  image_url        text, thumbnail_url text,
+  link_url         text,                           -- destination URL from the creative
+  url_tags         text,                           -- creative url_tags, e.g. utm_source=facebook&ad_id={{ad.id}}
+  synced_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (site_id, id)
+);
+
+-- One row per ad per day; date is in the ad account's timezone (not UTC).
+CREATE TABLE IF NOT EXISTS meta_insights_daily (
+  site_id            text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  ad_id              text NOT NULL,
+  date               date NOT NULL,
+  spend              numeric(14,2) NOT NULL DEFAULT 0,
+  impressions        bigint NOT NULL DEFAULT 0,
+  clicks             bigint NOT NULL DEFAULT 0,
+  inline_link_clicks bigint NOT NULL DEFAULT 0,
+  currency           text,
+  actions            jsonb NOT NULL DEFAULT '[]'::jsonb, -- Meta "actions" as returned; not shown yet (future measurement audit)
+  action_values      jsonb NOT NULL DEFAULT '[]'::jsonb, -- Meta "action_values" as returned
+  synced_at          timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (site_id, ad_id, date)
+);

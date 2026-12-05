@@ -16,6 +16,10 @@ The storefront includes home, coat and knitwear products, cart, checkout, thank-
 
 The four tagged profiles have UTM source `facebook`, medium `paid_social` and campaign `Kış 2026`. Sessions also retain the campaign/ad-set identifiers and `fbclid`. Events carry the session's ad ID. Some visitors return for multiple sessions. Total visitors, sessions and conversion rates come from stored data.
 
+## Meta ad account
+
+The seed also creates a sample Meta connection (`source=sample`) without a token: account “Lina Studio Reklam Hesabı” (TRY, Europe/Istanbul), campaign `23850000000000001` “Kış 2026”, one ad set per ad and the four ads “Kış kabanı — video”, “Kış kabanı — carousel”, “Triko — görsel” and “Geri dönen müşteriler — katalog” with sample creatives (`/store/img/ad1.svg` … `ad4.svg`). Daily insights cover the same 28 days and follow each ad's session counts: link clicks are sessions divided by an arrival rate of roughly 0.8–0.9, spend uses a fixed cost per click per ad, and impressions follow from a click-through rate. The knitwear ad's `url_tags` has UTM parameters but no `ad_id`, so the link check shows one partial ad. The sample never sends a request to Meta.
+
 ## Goals and events
 
 The primary sample goal is Satın alma (`purchase`). Additional goals are Sepete ekleme (`add_to_cart`) and Bülten kaydı (`form_submit`). The funnel runs from landing to product view, cart, checkout and purchase.
