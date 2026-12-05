@@ -1,4 +1,6 @@
 "use client";
+import { WhyButton } from "@/components/agent/agent-sheet";
+import { WHY } from "@/lib/copy";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -61,7 +63,7 @@ function Explained({ text, children, className }: { text: string; children: Reac
   );
 }
 
-function LossCell({ m, v, currency, costOk }: { m: MetaMetrics; v: number | null; currency: string | null; costOk: boolean }) {
+function LossCell({ m, v, currency, costOk, why }: { m: MetaMetrics; v: number | null; currency: string | null; costOk: boolean; why?: { name: string; view: Record<string, string> } }) {
   if (v === null) {
     const why = !costOk ? INSIGHTS.costHiddenCell : INSIGHTS.status[m.loss_status ?? ""] ?? INSIGHTS.status.low_data;
     return <Explained text={why} className="text-muted-foreground">—</Explained>;
@@ -70,6 +72,7 @@ function LossCell({ m, v, currency, costOk }: { m: MetaMetrics; v: number | null
     <span className={cn(v > 0 && "font-medium text-red-700 dark:text-red-400")}>
       {money(v, currency)}
       {m.loss_partial && <Explained text={INSIGHTS.partialHint} className="ml-1 text-[11px] font-normal text-muted-foreground">{INSIGHTS.partial}</Explained>}
+      {why && v > 0 && <span className="block"><WhyButton className="-mr-1.5" question={WHY.lost(why.name, money(v, currency))} view={{ column: "lost_money", ...why.view }} /></span>}
     </span>
   );
 }
@@ -79,12 +82,12 @@ const PREV_COLS: Partial<Record<SortKey, { rate?: boolean; invert?: boolean }>> 
   spend: {}, sessions: {}, goal_sessions: {}, cvr: { rate: true }, lost_money: { invert: true },
 };
 
-function Cells({ m, currency, costOk, compare }: { m: MetaMetrics; currency: string | null; costOk: boolean; compare?: boolean }) {
+function Cells({ m, currency, costOk, compare, why }: { m: MetaMetrics; currency: string | null; costOk: boolean; compare?: boolean; why?: { name: string; view: Record<string, string> } }) {
   return <>{COLS.map((c) => {
     const v = m[c.key] as number | null;
     const pc = compare && m.prev ? PREV_COLS[c.key] : undefined;
     return <td key={c.key} className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">
-      {c.kind === "loss" ? <LossCell m={m} v={v} currency={currency} costOk={costOk} />
+      {c.kind === "loss" ? <LossCell m={m} v={v} currency={currency} costOk={costOk} why={c.key === "lost_money" ? why : undefined} />
         : c.key === "cvr" ? <RateCell num={m.goal_sessions} den={m.sessions} rate={m.cvr} lowData={m.low_data} fade={false} />
           : c.kind === "money" ? money(v, currency) : c.kind === "pct" ? pct(v) : int(v)}
       {pc && m.prev && <DeltaLine cur={v} prev={m.prev[c.key as keyof typeof m.prev]} rate={pc.rate} invert={pc.invert} />}
@@ -190,7 +193,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
                       </button>
                       <NameMark m={c} />
                     </td>
-                    <Cells m={c} currency={cur} costOk={data.cost_available} compare={compare} />
+                    <Cells m={c} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: c.name ?? c.id ?? "", view: { campaign_id: c.id ?? "" } }} />
                   </tr>
                   {open.has(ck) && c.adsets.map((s) => {
                     const sk = `s:${c.id}:${s.id}`;
@@ -203,7 +206,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
                             </button>
                             <NameMark m={s} />
                           </td>
-                          <Cells m={s} currency={cur} costOk={data.cost_available} compare={compare} />
+                          <Cells m={s} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: s.name ?? s.id ?? "", view: { adset_id: s.id ?? "" } }} />
                         </tr>
                         {open.has(sk) && s.ads.map((a) => (
                           <tr key={a.id} className={cn("text-[13px]", a.low_data && LOW_ROW)}>
@@ -220,7 +223,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
                                 </div>
                               </div>
                             </td>
-                            <Cells m={a} currency={cur} costOk={data.cost_available} compare={compare} />
+                            <Cells m={a} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: a.name ?? a.id, view: { ad_id: a.id } }} />
                           </tr>
                         ))}
                       </Fragment>
@@ -232,7 +235,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
           </tbody>
           {data.totals && campaigns.length > 0 && (
             <tfoot className="border-t-2 font-semibold">
-              <tr><td className="px-3 py-2">{META.total}<NameMark m={data.totals} /></td><Cells m={data.totals} currency={cur} costOk={data.cost_available} compare={compare} /></tr>
+              <tr><td className="px-3 py-2">{META.total}<NameMark m={data.totals} /></td><Cells m={data.totals} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: "Tüm reklamlar", view: { level: "total" } }} /></tr>
             </tfoot>
           )}
         </table>

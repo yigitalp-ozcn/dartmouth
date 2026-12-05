@@ -1,5 +1,7 @@
 """Genel bakış "Özet": rule-based sentences and next actions (contracts/metrics.md, "Summary"). No model is
 involved; every number comes from the functions the other screens read, so the card always equals them."""
+from concurrent.futures import ThreadPoolExecutor
+
 from .cohort import z_test
 from .core import DEVICE_LABELS, LOW_DATA_MIN, Filters, iso
 from .insights import meta_measurement
@@ -141,12 +143,13 @@ def _trend(o: dict) -> dict | None:
 # ---------------- entry ----------------
 def summary(f: Filters, agent_on: bool = False) -> dict:
     f = f.resolved()
-    tree = meta_campaigns(f)
-    audit = meta_measurement(f)
-    o = overview(f)
+    # independent reads on separate pool connections (the endpoint stays under 500 ms on demo data)
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        jobs = [ex.submit(fn, f) for fn in (meta_campaigns, meta_measurement, overview, _funnel_drop)]
+        tree, audit, o, drop = (j.result() for j in jobs)
     top, ad = _top_loss(tree)
     meas = _measurement(audit)
-    sentences = [s for s in (top, meas, _funnel_drop(f), _trend(o)) if s][:MAX_SENTENCES]
+    sentences = [s for s in (top, meas, drop, _trend(o)) if s][:MAX_SENTENCES]
 
     actions = []
     if ad:

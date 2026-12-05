@@ -2,105 +2,53 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, ArrowUp, CalendarDays, Info, Megaphone, MessageSquare, Plus, Search, Sparkles, Square, Layers } from "lucide-react";
+import { ArrowRight, ArrowUp, CalendarDays, Info, Megaphone, MessageSquare, Plus, Search, Sparkles, Square, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { FindingCard } from "./finding-card";
-import { Steps, type Step } from "./steps";
-import { useAgentStatus, useAgentSuggestions, useAgentThreads, useFindings, useMetaCampaigns, request } from "@/lib/api";
-import { streamSse } from "@/lib/sse";
+import { Conversation } from "./conversation";
+import { useAgentStatus, useAgentSuggestions, useAgentThreads, useFindings, useMetaCampaigns } from "@/lib/api";
+import { useAgentChat } from "@/lib/agent-chat";
+import { screenContext, PAGE_LABELS } from "@/lib/screen-context";
 import { useFilters } from "@/lib/filters";
 import { AGENT, PAGES, T, suggestionsFor } from "@/lib/copy";
 import { dateShort, money } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Finding } from "@/lib/types";
-
-interface Msg { id: number; role: "user" | "assistant"; text: string; steps: Step[]; findings: Finding[]; running?: boolean; error?: string }
-
-const PAGE_LABELS: Record<string, string> = { overview: "Genel bakış", campaigns: "Kampanyalar", funnel: "Huni", sessions: "Oturumlar", compare: "Karşılaştırma", reports: "Raporlar", heatmap: "Isı haritası", agent: "Ajan" };
-
-let uid = 1;
-
-function normalize(raw: unknown): Msg[] {
-  const arr: unknown[] = Array.isArray(raw) ? raw : Array.isArray((raw as { messages?: unknown[] })?.messages) ? (raw as { messages: unknown[] }).messages : [];
-  return arr.map((m) => {
-    const o = m as Record<string, unknown>;
-    const fs = (o.findings ?? (o.finding ? [o.finding] : [])) as Finding[];
-    return { id: uid++, role: o.role === "user" ? "user" : "assistant", text: String(o.content ?? o.text ?? ""), steps: [], findings: Array.isArray(fs) ? fs : [] } as Msg;
-  });
-}
 
 export function AgentView() {
   const f = useFilters();
   const router = useRouter();
   const sp = useSearchParams();
-  const qc = useQueryClient();
   const status = useAgentStatus();
   const suggestionNames = useAgentSuggestions(status.data?.mode === "llm");
   const threads = useAgentThreads();
   const pending = useFindings("pending");
   const meta = useMetaCampaigns();
   const currency = meta.data?.currency ?? null;
-  const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [threadId, setThreadId] = useState<string | number | null>(null);
+  const chat = useAgentChat();
+  const { msgs, threadId, busy, loadingThread } = chat;
   const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [loadingThread, setLoadingThread] = useState(false);
-  const abort = useRef<AbortController | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const sentQ = useRef(false);
-  const threadRef = useRef<string | number | null>(null);
-  useEffect(() => { threadRef.current = threadId; }, [threadId]);
 
   const page = sp.get("page");
   const adName = f.adId
     ? meta.data?.campaigns.flatMap((c) => c.adsets.flatMap((s) => s.ads)).find((a) => a.id === f.adId)?.name ?? null
     : null;
 
-  const patchLast = (fn: (m: Msg) => Msg) => setMsgs((ms) => ms.map((m, i) => (i === ms.length - 1 ? fn(m) : m)));
-
-  const run = useCallback(async (userText: string | null, path: string, body: unknown, params?: Record<string, string | undefined | null>) => {
-    abort.current?.abort();
-    const ac = new AbortController();
-    abort.current = ac;
-    setBusy(true);
-    setMsgs((ms) => [...ms, ...(userText ? [{ id: uid++, role: "user", text: userText, steps: [], findings: [] } as Msg] : []), { id: uid++, role: "assistant", text: "", steps: [], findings: [], running: true }]);
-    try {
-      await streamSse(path, {
-        body, params, signal: ac.signal,
-        onEvent: (e) => {
-          if (e.event === "thread") { setThreadId(e.data.thread_id); }
-          else if (e.event === "step") patchLast((m) => ({ ...m, steps: [...m.steps.map((s) => ({ ...s, done: true })), { id: uid++, tool: e.data.tool, label: e.data.label, done: false }] }));
-          else if (e.event === "text") patchLast((m) => ({ ...m, text: m.text + e.data.delta }));
-          else if (e.event === "finding") patchLast((m) => ({ ...m, findings: [...m.findings, e.data] }));
-          else if (e.event === "done") patchLast((m) => ({ ...m, running: false, steps: m.steps.map((s) => ({ ...s, done: true })) }));
-        },
-      });
-      patchLast((m) => ({ ...m, running: false, steps: m.steps.map((s) => ({ ...s, done: true })) }));
-    } catch (err) {
-      if ((err as Error).name === "AbortError") patchLast((m) => ({ ...m, running: false }));
-      else patchLast((m) => ({ ...m, running: false, error: AGENT.unreachable }));
-    } finally {
-      setBusy(false);
-      qc.invalidateQueries({ queryKey: ["threads"] });
-      qc.invalidateQueries({ queryKey: ["findings"] });
-      qc.invalidateQueries({ queryKey: ["agent-status"] });
-    }
-  }, [qc]);
-
+  const chatSend = chat.send;
   const send = useCallback((text: string) => {
     const t = text.trim();
     if (!t || busy || status.data?.mode === "off") return;
     setInput("");
-    run(t, "/api/agent/chat", { site: f.site, thread_id: threadRef.current, message: t, context: { page: page ?? undefined, from: f.from, to: f.to, ad_id: f.adId } });
-  }, [busy, run, f.site, f.from, f.to, f.adId, page, status.data?.mode]);
+    const ctx = screenContext(page ? (page === "overview" ? "/" : `/${page}`) : "/agent", sp);
+    chatSend(f.site, t, { ...ctx, page: page ?? "agent" });
+  }, [busy, chatSend, f.site, page, sp, status.data?.mode]);
 
   const investigate = () => {
     if (!f.adId || busy) return;
-    run(`${adName ?? AGENT.thisAd} incele`, "/api/agent/investigate", undefined, { site: f.site, ad_id: f.adId });
+    chat.investigate(f.site, f.adId, `${adName ?? AGENT.thisAd} incele`, f.from, f.to);
   };
 
   // ?q= : auto-send once, then drop it from the URL
@@ -116,16 +64,16 @@ export function AgentView() {
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [msgs]);
 
-  const openThread = async (id: string | number) => {
-    abort.current?.abort();
-    setBusy(false);
-    setThreadId(id);
-    setLoadingThread(true);
-    try { setMsgs(normalize(await request<unknown>(`/api/agent/threads/${id}`))); }
-    catch { setMsgs([{ id: uid++, role: "assistant", text: "", steps: [], findings: [], error: AGENT.threadError }]); }
-    finally { setLoadingThread(false); }
-  };
-  const newChat = () => { abort.current?.abort(); setBusy(false); setThreadId(null); setMsgs([]); };
+  // ?thread= : open a thread started in the agent sheet
+  const openedThread = useRef(false);
+  const openThread = chat.openThread;
+  useEffect(() => {
+    const t = sp.get("thread");
+    if (!t || openedThread.current) return;
+    openedThread.current = true;
+    openThread(t);
+  }, [sp, openThread]);
+  const newChat = chat.reset;
 
   const names = suggestionNames.data;
   const sug = suggestionsFor("/agent", { ad: names?.ad?.name, page: names?.page, goal: names?.goal });
@@ -144,7 +92,7 @@ export function AgentView() {
       <div className="flex items-center justify-between px-1">
         <span className="text-[11px] text-muted-foreground">{AGENT.sendHint}</span>
         {busy ? (
-          <button type="button" onClick={() => abort.current?.abort()} aria-label={AGENT.stop} className="flex size-8 items-center justify-center rounded-lg bg-muted text-foreground"><Square className="size-3.5 fill-current" /></button>
+          <button type="button" onClick={chat.stop} aria-label={AGENT.stop} className="flex size-8 items-center justify-center rounded-lg bg-muted text-foreground"><Square className="size-3.5 fill-current" /></button>
         ) : (
           <button type="submit" disabled={off || !input.trim()} aria-label={T.agentSubmit} className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground transition disabled:opacity-30"><ArrowUp className="size-4" /></button>
         )}
@@ -245,21 +193,7 @@ export function AgentView() {
           ) : (
             <div className="flex min-h-[60vh] flex-col">
               <div className="flex-1 space-y-5 pb-4">
-                {loadingThread && <><Skeleton className="h-12" /><Skeleton className="h-32" /></>}
-                {msgs.map((m) => m.role === "user" ? (
-                  <div key={m.id} className="flex justify-end"><div className="max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-sm text-primary-foreground">{m.text}</div></div>
-                ) : (
-                  <div key={m.id} className="flex gap-3">
-                    <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Sparkles className="size-3.5" /></div>
-                    <div className="min-w-0 flex-1 space-y-3">
-                      <Steps steps={m.steps} running={!!m.running} />
-                      {m.text && <p className="whitespace-pre-wrap text-sm leading-relaxed">{m.text}{m.running && <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse bg-primary/60" />}</p>}
-                      {m.running && !m.text && m.steps.length === 0 && <div className="flex gap-1 py-2">{[0, 1, 2].map((i) => <span key={i} className="size-1.5 animate-bounce rounded-full bg-muted-foreground/50" style={{ animationDelay: `${i * 120}ms` }} />)}</div>}
-                      {m.findings.map((fi) => <FindingCard key={fi.id} finding={fi} currency={currency} />)}
-                      {m.error && <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300"><AlertTriangle className="size-4" />{m.error}</div>}
-                    </div>
-                  </div>
-                ))}
+                <Conversation msgs={msgs} loading={loadingThread} currency={currency} />
                 <div ref={endRef} />
               </div>
               <div className="sticky bottom-4 space-y-2">{box(false)}<div className="text-center text-[11px] text-muted-foreground">{AGENT.footer}</div></div>

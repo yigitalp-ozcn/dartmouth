@@ -341,6 +341,30 @@ export const AGENT = {
   evidence: (n: number) => `Kanıt oturumları (${n})`,
   selectedAd: "Seçili reklam",
   fromPage: (p: string) => `${p} sayfasından`,
+  sheetTitle: "Ajan",
+  sheetDescription: "Ekrandaki sayıları yeniden çekip açıklar; kendi sayı üretmez.",
+  sheetEmpty: "Bu ekranla ilgili bir soru sor.",
+  fullScreen: "Tam ekranda aç",
+  sees: (label: string) => `Ajan bu ekranı görüyor: ${label}`,
+  noContext: "Bağlamsız soruluyor: sayfa ve filtreler gönderilmiyor. Geri almak için tıkla.",
+  contextOffHint: "Tıkla: bağlamsız sor (sayfa ve filtreler gönderilmez)",
+  contextOnHint: "Tıkla: bu ekranın bağlamını geri ekle",
+  why: "Neden?",
+};
+
+/** Questions of the "Neden?" buttons; the numbers are the ones on screen (design.md, "Agent panel and Neden?"). */
+export const WHY = {
+  count: (what: string, deltaPct: number | null | undefined) => {
+    if (deltaPct === null || deltaPct === undefined || Math.round(Math.abs(deltaPct) * 100) === 0)
+      return `${what} bu dönemde neden bu seviyede? Önceki dönemle karşılaştır.`;
+    return `${what} öncekine göre neden %${Math.round(Math.abs(deltaPct) * 100)} ${deltaPct < 0 ? "düştü" : "arttı"}?`;
+  },
+  rate: (points: string | null, down: boolean) => points
+    ? `Dönüşüm oranı öncekine göre neden ${points} puan ${down ? "düştü" : "yükseldi"}?`
+    : "Dönüşüm oranı bu dönemde neden bu seviyede?",
+  lost: (ad: string, amount: string) => `'${ad}' bu dönemde neden ${amount} kaybettirdi?`,
+  drop: (from: string, to: string, pct: string) => `${from} → ${to} adımında oturumların neden ${pct} kadarı düşüyor?`,
+  cell: (row: string, col: string, value: string, metric: string) => `${row} · ${col} hücresinde ${metric} neden ${value}?`,
 };
 
 export const NOT_FOUND = {

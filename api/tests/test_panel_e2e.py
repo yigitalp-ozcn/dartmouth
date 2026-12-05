@@ -741,3 +741,109 @@ def test_phase1_data_trust():
 
         browser.close()
     assert not errors, errors
+
+
+def _phase2_page(p):
+    browser = p.chromium.launch()
+    page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+    return browser, page, errors
+
+
+def test_phase2_agent_sheet_and_why():
+    """Faz 2 with the agent on (stand-in model, tests/e2e_stub_agent.py): agent bar opens the sheet with the context
+    label, the label toggles "bağlamsız", a "Neden?" on an overview card sends the on-screen number and shows the
+    answer, Neden? on Meta loss / funnel / compare; the Özet card with Ajanla incele."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample screens")
+    OUT.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser, page, errors = _phase2_page(p)
+        if page.request.get(URL + "/api/agent/status", params={"site": "demo"}).json()["mode"] != "llm":
+            pytest.skip("needs the agent on (run the API with tests/e2e_stub_agent.py)")
+        sent = []
+        page.on("request", lambda r: sent.append(json.loads(r.post_data or "{}")) if r.url.endswith("/api/agent/chat") else None)
+
+        # Kampanyalar on mobile: agent bar -> sheet; context label names page, period and filter
+        open_panel(page, "/campaigns?site=demo&device=mobile")
+        bar = page.get_by_test_id("agent-bar")
+        bar.get_by_role("textbox").fill("Bu ekranda en çok ne dikkat çekiyor?")
+        bar.get_by_role("textbox").press("Enter")
+        sheet = page.get_by_test_id("agent-sheet")
+        expect(sheet).to_be_visible()
+        label = sheet.get_by_test_id("agent-context")
+        expect(label).to_contain_text("Ajan bu ekranı görüyor: Kampanyalar")
+        expect(label).to_contain_text("Mobil")
+        expect(sheet.get_by_test_id("agent-answer").last).to_contain_text("Oturumlar önceki dönemde", timeout=20000)
+        ctx = sent[-1]["context"]
+        assert ctx["page"] == "campaigns" and ctx["filters"] == {"device": "mobile"}
+        page.screenshot(path=str(OUT / "phase2-agent-sheet.png"))
+        label.click()
+        expect(label).to_contain_text("Bağlamsız soruluyor")
+        sheet.get_by_role("textbox").fill("Genel olarak durum ne?")
+        sheet.get_by_role("textbox").press("Enter")
+        page.wait_for_timeout(800)
+        assert sent[-1]["context"] == {}
+        page.keyboard.press("Escape")
+
+        # Genel bakış: Özet card, then "Neden?" on the sessions card with the on-screen change
+        open_panel(page, "/?site=demo")
+        card = page.get_by_test_id("summary-card")
+        expect(card.get_by_test_id("summary-top_loss")).to_contain_text("En çok kaybettiren reklam")
+        expect(card.get_by_test_id("summary-action-investigate")).to_be_visible()
+        card.scroll_into_view_if_needed()
+        page.screenshot(path=str(OUT / "phase2-summary.png"))
+        why = page.locator('[data-testid="why"][title^="Oturum sayısı"]')
+        question = why.get_attribute("title")
+        assert re.search(r"Oturum sayısı öncekine göre neden %\d+ (düştü|arttı)\?", question), question
+        why.click()
+        expect(sheet).to_be_visible()
+        expect(sheet.get_by_text(question)).to_be_visible()
+        expect(sheet.get_by_test_id("agent-answer").last).to_contain_text("Oturumlar önceki dönemde", timeout=20000)
+        assert sent[-1]["message"] == question and sent[-1]["context"]["view"] == {"card": "sessions"}
+        assert sent[-1]["context"]["page"] == "overview"
+        page.screenshot(path=str(OUT / "phase2-why-flow.png"))
+        page.keyboard.press("Escape")
+
+        # Neden? on the Meta loss cell, a funnel drop and a comparison cell
+        open_panel(page, "/campaigns?site=demo")
+        expect(page.get_by_test_id("why").first).to_be_visible()
+        assert "kaybettirdi?" in page.get_by_test_id("why").first.get_attribute("title")
+        open_panel(page, "/funnel?site=demo")
+        assert "adımında oturumların neden" in page.get_by_test_id("why").first.get_attribute("title")
+        open_panel(page, "/compare?site=demo")
+        cell = page.locator("td.group\/cell").first
+        cell.hover()
+        assert "hücresinde" in cell.get_by_test_id("why").get_attribute("title")
+        browser.close()
+    assert not [e for e in errors if "/api/agent/chat" not in e], errors
+
+
+def test_phase2_agent_off_and_summary():
+    """Faz 2 with the agent off: no agent bar, no sheet, no Neden?, no Ajanla incele; the Özet card still works."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample screens")
+    OUT.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser, page, errors = _phase2_page(p)
+        if page.request.get(URL + "/api/agent/status", params={"site": "demo"}).json()["mode"] != "off":
+            pytest.skip("needs the agent off")
+        open_panel(page, "/?site=demo")
+        card = page.get_by_test_id("summary-card")
+        expect(card.get_by_test_id("summary-top_loss")).to_be_visible()
+        expect(card.locator("strong").first).to_contain_text("En çok kaybettiren reklam")
+        assert card.get_by_test_id("summary-action-investigate").count() == 0
+        assert page.get_by_test_id("why").count() == 0 and page.get_by_test_id("agent-bar").count() == 0
+        page.screenshot(path=str(OUT / "phase2-agent-off.png"), full_page=True)
+        for path in ["/campaigns?site=demo", "/funnel?site=demo", "/compare?site=demo"]:
+            open_panel(page, path)
+            assert page.get_by_test_id("why").count() == 0
+        # the source link keeps site and dates
+        open_panel(page, "/?site=demo")
+        href = page.get_by_test_id("summary-top_loss").get_by_role("link").get_attribute("href")
+        assert href.startswith("/campaigns?") and "site=demo" in href and "ad_id=" in href
+        browser.close()
+    assert not errors, errors

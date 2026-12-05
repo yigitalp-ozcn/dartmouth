@@ -19,7 +19,9 @@ export function biggestDrop(steps: FunnelStep[]) {
 }
 
 /** Horizontal step bars; the drop between two steps is a link to the sessions that fell off there. */
-export function FunnelBars({ steps, hrefFor, highlightKey }: { steps: FunnelStep[]; hrefFor?: (prev: FunnelStep, step: FunnelStep) => string; highlightKey?: string }) {
+export function FunnelBars({ steps, hrefFor, highlightKey, whyFor }: { steps: FunnelStep[]; hrefFor?: (prev: FunnelStep, step: FunnelStep) => string; highlightKey?: string;
+  /** a control after the drop line, e.g. the "Neden?" button */
+  whyFor?: (prev: FunnelStep, step: FunnelStep, drop: number) => React.ReactNode }) {
   const max = Math.max(steps[0]?.count ?? 1, 1);
   return (
     <div>
@@ -29,17 +31,17 @@ export function FunnelBars({ steps, hrefFor, highlightKey }: { steps: FunnelStep
         const worst = highlightKey === s.key;
         return (
           <div key={s.key}>
-            {prev && (
+            {prev && <div className="my-1 ml-[7.5rem] flex items-center gap-1">{(
               hrefFor ? (
-                <Link href={hrefFor(prev, s)} title="Bu adımda düşen oturumlar" className={cn("group my-1 ml-[7.5rem] flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition hover:bg-accent", worst ? "font-semibold text-primary" : "text-muted-foreground")}>
+                <Link href={hrefFor(prev, s)} title="Bu adımda düşen oturumlar" className={cn("group flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition hover:bg-accent", worst ? "font-semibold text-primary" : "text-muted-foreground")}>
                   <ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span>
                   {s.low_data && <LowDataMark />}
                   <span className="hidden items-center gap-1 text-primary group-hover:flex">· düşen oturumlar<ArrowRight className="size-3" /></span>
                 </Link>
               ) : (
-                <div className={cn("my-1 ml-[7.5rem] flex items-center gap-1.5 px-2 py-1 text-xs", worst ? "font-semibold text-primary" : "text-muted-foreground")}><ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span>{s.low_data && <LowDataMark />}</div>
+                <div className={cn("flex items-center gap-1.5 px-2 py-1 text-xs", worst ? "font-semibold text-primary" : "text-muted-foreground")}><ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span>{s.low_data && <LowDataMark />}</div>
               )
-            )}
+            )}{whyFor && s.prev_count > 0 && !s.low_data && whyFor(prev, s, drop)}</div>}
             <div className="flex items-center gap-4">
               <div className="w-[6.5rem] shrink-0 text-sm font-medium">{s.name}</div>
               <div className="relative h-11 flex-1 rounded-lg bg-muted/60">

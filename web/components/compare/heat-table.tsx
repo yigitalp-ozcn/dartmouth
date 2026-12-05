@@ -17,8 +17,10 @@ function main(c: Cell, metric: CompareMetric) {
 }
 
 /** Heat table: accent-scale background by value, low_data cells faded. */
-export function HeatTable({ data, metric, rowLabel, colLabel, onCell }: {
+export function HeatTable({ data, metric, rowLabel, colLabel, onCell, whyFor }: {
   data: Compare; metric: CompareMetric; rowLabel: string; colLabel: string; onCell: (row: string, col: string) => void;
+  /** a control shown on hover in a cell with enough data, e.g. the "Neden?" button */
+  whyFor?: (row: { key: string; label: string }, col: { key: string; label: string }, value: string) => React.ReactNode;
 }) {
   const cells = new Map(data.cells.map((c) => [`${c.row}\u0000${c.col}`, c as Cell & { row: string; col: string }]));
   const vals = data.cells.filter((c) => !c.low_data).map((c) => main(c as Cell, metric).v);
@@ -57,7 +59,10 @@ export function HeatTable({ data, metric, rowLabel, colLabel, onCell }: {
                   </button>
                 );
                 return (
-                  <td key={c.key} className="border-t p-1.5">
+                  <td key={c.key} className="group/cell relative border-t p-1.5">
+                    {whyFor && !cell.low_data && cell.sessions > 0 && (
+                      <span className="absolute right-2 top-2 z-10 rounded-md bg-card/90 opacity-0 shadow-sm transition group-hover/cell:opacity-100 focus-within:opacity-100">{whyFor(r, c, m.big)}</span>
+                    )}
                     {cell.low_data
                       ? <Tooltip><TooltipTrigger render={<div />}>{body}</TooltipTrigger><TooltipContent>{T.lowDataTip}</TooltipContent></Tooltip>
                       : body}

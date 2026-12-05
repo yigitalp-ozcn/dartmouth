@@ -406,3 +406,23 @@ export type AgentSseEvent =
   | { event: "text"; data: { delta: string } }
   | { event: "finding"; data: Finding }
   | { event: "done"; data: Record<string, unknown> };
+
+/** GET /api/summary (api.md, "Summary card") */
+export interface SummarySentence {
+  kind: "top_loss" | "measurement" | "funnel_drop" | "trend";
+  lead: string;
+  text: string;
+  numbers: Record<string, number | string>;
+  link: string | null;
+  link_label: string;
+}
+export interface SummaryAction {
+  kind: "watch_sessions" | "review_finding" | "investigate" | "fix_measurement";
+  title: string;
+  detail: string;
+  link: string | null;
+  requires_agent: boolean;
+  ad_id?: string;
+  finding_id?: number;
+}
+export interface Summary { sentences: SummarySentence[]; empty: string | null; actions: SummaryAction[]; currency: string | null; as_of: string }

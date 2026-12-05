@@ -9,8 +9,11 @@ import { LowDataNote } from "@/components/low-data-note";
 import { useOverview } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { T, PAGES } from "@/lib/copy";
-import { int, pct } from "@/lib/format";
+import { int, pct, deltaPoints } from "@/lib/format";
 import { LowDataMark } from "@/components/rate-cell";
+import { SummaryCard } from "@/components/overview/summary-card";
+import { WhyButton } from "@/components/agent/agent-sheet";
+import { WHY } from "@/lib/copy";
 
 export default function OverviewPage() {
   const f = useFilters();
@@ -30,13 +33,17 @@ export default function OverviewPage() {
         ? <EmptyState title={empty.title} body={empty.body} cta={empty.cta} href={f.siteObj?.is_sample ? "/setup" : f.href("/setup")} />
         : <>
           {overview.low_data && <LowDataNote sessions={overview.cards.sessions.value} />}
+          <SummaryCard />
           {c && (
             <section aria-label={T.trafficCards} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard label={T.visitors} value={int(c.visitors.value)} delta={c.visitors.delta_pct} prev={int(c.visitors.prev)} />
-              <KpiCard label={T.sessions} value={int(c.sessions.value)} delta={c.sessions.delta_pct} prev={int(c.sessions.prev)} />
+              <KpiCard label={T.visitors} value={int(c.visitors.value)} delta={c.visitors.delta_pct} prev={int(c.visitors.prev)}
+                action={<WhyButton question={WHY.count("Ziyaretçi sayısı", c.visitors.delta_pct)} view={{ card: "visitors" }} />} />
+              <KpiCard label={T.sessions} value={int(c.sessions.value)} delta={c.sessions.delta_pct} prev={int(c.sessions.prev)}
+                action={<WhyButton question={WHY.count("Oturum sayısı", c.sessions.delta_pct)} view={{ card: "sessions" }} />} />
               <KpiCard label={overview.goal ? `${T.cvr} · ${overview.goal.name}` : T.cvr} value={overview.goal ? pct(c.cvr.value) : "—"}
                 base={overview.goal ? `${int(c.goal_sessions.value)} / ${int(c.sessions.value)}` : undefined}
-                deltaPp={overview.goal ? c.cvr.delta_pp ?? null : undefined} prev={pct(c.cvr.prev)} />
+                deltaPp={overview.goal ? c.cvr.delta_pp ?? null : undefined} prev={pct(c.cvr.prev)}
+                action={overview.goal ? <WhyButton question={WHY.rate(c.cvr.delta_pp ? deltaPoints(Math.abs(c.cvr.delta_pp)).replace("+", "") : null, (c.cvr.delta_pp ?? 0) < 0)} view={{ card: "cvr" }} /> : undefined} />
               <KpiCard label={T.recordingRate} value={pct(overview.recording_rate)} hint={T.recordingRateHint} />
             </section>
           )}

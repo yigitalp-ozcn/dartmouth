@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@ta
 import { request, useSites, apiUrl, ApiError } from "./client";
 import { useFilters } from "./filters";
 import type {
+  Summary,
   CampaignDimension, CampaignRow, Compare, CompareMetric, EventCatalogItem, Funnel, Goal, GoalInput,
   HeatmapClicks, HeatmapPage, HeatmapScroll, Overview, QueryResult, QuerySpec, Recording, SavedReport,
   SessionDetail, SessionsResponse, SetupInfo, Site,
@@ -72,6 +73,7 @@ export function useCreateSite() {
 }
 // ---- Analysis
 export const useOverview = () => useFiltered<Overview>("overview", "/api/overview");
+export const useSummary = () => useFiltered<Summary>("summary", "/api/summary");
 export function useCampaigns(groupBy: CampaignDimension, allAdIds = false) {
   return useFiltered<{ rows: CampaignRow[] }>("campaigns", "/api/campaigns", { group_by: groupBy },
     { omit: allAdIds ? ["ad_id"] : [] });

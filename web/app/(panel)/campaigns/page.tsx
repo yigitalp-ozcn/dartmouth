@@ -38,7 +38,7 @@ export default function CampaignsPage() {
   const meta = useMetaCampaigns(compare);
   const hasMeta = !!status.data?.connected || (meta.data?.campaigns.length ?? 0) > 0;
   const [picked, setPicked] = useState<View | null>(null);
-  const [metaTab, setMetaTab] = useState<"spend" | "audit">("spend");
+  const [metaTab, setMetaTab] = useState<"spend" | "audit">(useSearchParams().get("meta_tab") === "audit" ? "audit" : "spend");
   const view: View = picked ?? (hasMeta ? "meta" : "utm_campaign");
   const dimension: CampaignDimension = view === "meta" ? "utm_campaign" : view;
   const query = useCampaigns(dimension);

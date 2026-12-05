@@ -1,4 +1,6 @@
 "use client";
+import { WhyButton } from "@/components/agent/agent-sheet";
+import { WHY } from "@/lib/copy";
 import { useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PageFrame } from "@/components/page-frame";
@@ -87,7 +89,8 @@ export default function ComparePage() {
       {d && d.rows.length > 0 && d.total.sessions > 0 && (
         <>
           {d.total.low_data && <LowDataNote sessions={d.total.sessions} />}
-          <HeatTable data={d} metric={metric} rowLabel={DIMS[rows]} colLabel={DIMS[cols]} onCell={open} />
+          <HeatTable data={d} metric={metric} rowLabel={DIMS[rows]} colLabel={DIMS[cols]} onCell={open}
+            whyFor={(r, c, value) => <WhyButton question={WHY.cell(r.label, c.label, value, METRICS[metric].toLocaleLowerCase("tr-TR"))} view={{ rows, cols, metric, row: r.key, col: c.key }} />} />
           <HeatLegend metric={metric} />
           <p className="text-xs text-muted-foreground">Hücreye tıklayınca o gruptaki oturumlar açılır.</p>
         </>

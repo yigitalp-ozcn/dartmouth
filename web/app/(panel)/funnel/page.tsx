@@ -1,4 +1,6 @@
 "use client";
+import { WhyButton } from "@/components/agent/agent-sheet";
+import { WHY } from "@/lib/copy";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight } from "lucide-react";
@@ -96,7 +98,8 @@ export default function FunnelPage() {
             </div>
           )}
           <section className="rounded-xl border bg-card p-5 shadow-sm">
-            <FunnelBars steps={steps} hrefFor={sessionsHref} highlightKey={worst?.to.key} />
+            <FunnelBars steps={steps} hrefFor={sessionsHref} highlightKey={worst?.to.key}
+              whyFor={(p, s, drop) => <WhyButton question={WHY.drop(p.name, s.name, `%${Math.round(drop * 100)}`)} view={{ step: s.key, from_step: p.key }} />} />
           </section>
           {byDevice.isLoading && <TableSkeleton rows={3} />}
           <BreakdownTable title="Cihaza göre" rows={byDevice.data?.breakdown ?? []} />
