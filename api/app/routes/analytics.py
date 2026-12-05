@@ -13,14 +13,16 @@ router = APIRouter()
 def filters(site: str, date_from: date | None = Query(None, alias="from"), date_to: date | None = Query(None, alias="to"),
             ad_id: str | None = None, device: str | None = None, goal: int | None = None,
             source: str | None = None, utm_campaign: str | None = None, browser: str | None = None,
-            missing: str | None = None) -> q.Filters:
+            missing: str | None = None, attribution: str = "last") -> q.Filters:
     if not q.site_exists(site):
         raise HTTPException(404, f"site '{site}' not found")
     fields = tuple(missing.split(",")) if missing else ()
     if set(fields) - {"ad_id", "utm_campaign", "source", "browser"}:
         raise HTTPException(400, "unknown missing dimension")
+    if attribution not in ("last", "first"):
+        raise HTTPException(400, "attribution must be last|first")
     return q.Filters(site=site, date_from=date_from, date_to=date_to, ad_id=ad_id, device=device, goal_id=goal,
-                     source=source, utm_campaign=utm_campaign, browser=browser, missing=fields)
+                     source=source, utm_campaign=utm_campaign, browser=browser, missing=fields, attribution=attribution)
 
 
 def run(fn, *a, **kw):
@@ -72,7 +74,7 @@ def recording(session_id: str, site: str | None = None):
 
 @router.get("/api/compare")
 def compare(rows: str = "ad", cols: str = "device", metric: str = "conversion", f: q.Filters = Depends(filters)):
-    return run(q.compare, f, rows, cols, metric)
+    return run(q.compare, f, rows, cols, metric, f.attribution)
 
 
 class QueryIn(BaseModel):

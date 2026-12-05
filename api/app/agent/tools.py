@@ -499,6 +499,36 @@ def compare_cohorts(site: str, rule: dict, date_from=None, date_to=None) -> dict
             "direction_ok": v["direction_ok"]}
 
 
+def compare_matrix(site: str, rows: str = "ad", cols: str = "funnel_step", metric: str = "reach",
+                   attribution: str = "last", date_from=None, date_to=None, **flt) -> dict:
+    """The Karşılaştırma matrix (app.query.compare) in compact form for the model."""
+    f = base_filters(site, date_from, date_to, **flt)
+    try:
+        r = q.compare(f, rows, cols, metric, attribution)
+    except ValueError as e:
+        return {"error": str(e)}
+    rate = metric in ("conversion", "reach")
+    rlab = {x["key"]: x["label"] for x in r["rows"]}
+    clab = {x["key"]: x["label"] for x in r["cols"]}
+    keep = {x["key"] for x in r["rows"][:8]}
+    out = []
+    for c in r["cells"]:
+        if c["row"] not in keep:
+            continue
+        cell = {"row": rlab.get(c["row"], c["row"]), "col": clab.get(c["col"], c["col"]), "low_data": c["low_data"]}
+        if rate:
+            cell.update(rate_pct=round(c["rate"] * 100, 1), numerator=c["numerator"], denominator=c["denominator"],
+                        flag=c["flag"])
+        else:
+            cell.update(value=c["value"], sessions=c["sessions"])
+        out.append(cell)
+    flagged = [f"{c['row']} / {c['col']}" for c in out if c.get("flag")]
+    return {"rows": [rlab[k] for k in rlab if k in keep], "cols": list(clab.values()), "metric": metric,
+            "attribution": attribution, "cells": out, "below": flagged,
+            "note": ("Kırmızılar (below) bir satırda toplanıyorsa reklam, bir sütunda toplanıyorsa sitedeki adım "
+                     "sorunludur. low_data hücreleri yorumlama.")}
+
+
 def run_query(site: str, spec: dict, date_from=None, date_to=None) -> dict:
     base = base_filters(site, date_from, date_to)
     try:
@@ -517,6 +547,7 @@ TOOL_LABELS = {
     "compare_cohorts": "Hipotez sınanıyor", "query": "Olay sorgusu çalıştırılıyor",
     "draft_action": "Bulgu taslağı hazırlanıyor", "list_event_types": "Olay türleri okunuyor",
     "get_findings": "Önceki bulgular okunuyor", "get_overview": "Genel bakış ve önceki dönem okunuyor",
+    "compare": "Karşılaştırma tablosu okunuyor",
 }
 MAX_TOOL_OUTPUT = 7000
 
@@ -595,6 +626,21 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
         return emit(lambda: get_overview(site, date_from, date_to, ad_id=opt(ad_id, "ad_id"),
                                          device=opt(device, "device"), source=opt(source, "source"),
                                          **rest("ad_id", "device", "source")))
+
+    @tool("compare", parse_docstring=True)
+    def t_compare_matrix(rows: str = "ad", cols: str = "funnel_step", metric: str = "reach",
+                         attribution: str = "last") -> str:
+        """Karşılaştırma matrisi: satır × sütun hücrelerinde oran, pay/payda, low_data ve desen işareti (flag="below":
+        aynı sütundaki diğer satırlardan anlamlı düşük, p<0.05). "Kayıp reklamdan mı, siteden mi?" sorusunda
+        rows="ad", cols="funnel_step", metric="reach" kullan.
+
+        Args:
+            rows: ad, adset, campaign, utm_campaign, device, source, browser, landing_path, funnel_step.
+            cols: rows ile aynı boyutlardan biri.
+            metric: conversion, reach (yalnızca cols=funnel_step), visitors, events.
+            attribution: last (oturumun reklamı) veya first (ziyaretçinin ilk reklamı).
+        """
+        return emit(lambda: compare_matrix(site, rows, cols, metric, attribution, date_from, date_to, **dflt))
 
     @tool("get_funnel", parse_docstring=True)
     def t_funnel(ad_id: str | None = None, device: str | None = None, breakdown: str | None = None) -> str:
@@ -700,5 +746,5 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
                     "evidence_sessions": [e["session_id"] for e in r["evidence"][:3]]}
         return emit(run)
 
-    return [t_overview, t_ad_metrics, t_funnel, t_sessions, t_timeline, t_event_types, t_findings, t_compare, t_query,
-            t_draft]
+    return [t_overview, t_ad_metrics, t_funnel, t_compare_matrix, t_sessions, t_timeline, t_event_types, t_findings,
+            t_compare, t_query, t_draft]

@@ -70,6 +70,7 @@ class Filters:
     missing: tuple[str, ...] = ()
     exclude_ad_id: str | None = None   # agent cohort tests: only ad sessions of OTHER ads
     exclude_browser: str | None = None
+    attribution: str = "last"          # "first": the ad_id filter matches the visitor's first ad (metrics.md)
     tz: str | None = None              # site timezone; filled by resolved()
     cut: dtime | None = None           # last day ends at this local time (fair previous period, metrics.md)
     now: datetime | None = None        # the clock (tests inject it); None = server time
@@ -152,7 +153,11 @@ def where(f: Filters, params: dict, a: str = "s", pfx: str = "", skip: tuple = (
         value = getattr(f, field)
         if value is not None:
             params[pfx + field] = value
-            p.append(f"{a}.{field}=%({pfx}{field})s")
+            if field == "ad_id" and f.attribution == "first":
+                p.append(f"EXISTS (SELECT 1 FROM visitors fv WHERE fv.id={a}.visitor_id AND fv.site_id={a}.site_id "
+                         f"AND fv.first_ad_id=%({pfx}ad_id)s)")
+            else:
+                p.append(f"{a}.{field}=%({pfx}{field})s")
         if field in f.missing:
             p.append(f"NULLIF({a}.{field}, '') IS NULL")
     if f.exclude_ad_id:

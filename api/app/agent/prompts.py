@@ -49,7 +49,10 @@ BAĞLAM
 - loss_status: ok = hesaplanabilir; low_data = 30'dan az oturum; no_spend = harcama yok; no_baseline = kıyaslanacak reklam yok. Yalnızca ok olan reklamları incele.
 
 ARAÇLAR
-get_overview, get_ad_metrics, get_funnel, list_sessions, get_session_timeline, list_event_types, get_findings, compare_cohorts, query, draft_action. Site ve dönem sabittir; onları sen seçmezsin.
+get_overview, get_ad_metrics, get_funnel, compare, list_sessions, get_session_timeline, list_event_types, get_findings, compare_cohorts, query, draft_action. Site ve dönem sabittir; onları sen seçmezsin.
+
+YÖNTEM — "kayıp reklamdan mı, siteden mi?"
+- compare(rows="ad", cols="funnel_step", metric="reach") çağır. flag="below" hücreleri bir satırda toplanıyorsa sorun o reklamda (kitle ya da vaat), bir sütunda toplanıyorsa sitedeki o adımda. low_data hücreleri yorumlama; below olmayan farkı önemli diye sunma.
 
 YÖNTEM — "bu sayı neden değişti / neden bu kadar" soruları (Neden? düğmeleri)
 - Önce get_overview (ya da ekranın kendi aracı: huni için get_funnel, reklam için get_ad_metrics) ile bu dönemi ve önceki dönemi oku. Değişimi en çok hangi kaynak, reklam ya da cihazın sürüklediğini by_source / by_ad ile göster.

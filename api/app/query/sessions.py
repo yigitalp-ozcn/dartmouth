@@ -2,6 +2,7 @@
 import gzip
 import json
 import re
+from dataclasses import replace
 from pathlib import Path
 from ..config import DATA_DIR
 from ..db import fetchall, fetchone
@@ -157,57 +158,153 @@ def recording(session_id: str, site: str | None = None) -> dict | None:
 
 
 # ---------------- compare ----------------
-DIM_SQL = {"ad": "NULLIF(s.ad_id, '')", "ad_id": "NULLIF(s.ad_id, '')", "device": "s.device",
-           "campaign": "NULLIF(s.utm_campaign, '')", "utm_campaign": "NULLIF(s.utm_campaign, '')",
-           "source": "NULLIF(s.source, '')", "browser": "NULLIF(s.browser, '')"}
+COMPARE_DIMS = ("ad", "adset", "campaign", "utm_campaign", "device", "source", "browser", "landing_path", "funnel_step")
+DIM_ALIAS = {"ad_id": "ad"}
+METRICS = ("conversion", "visitors", "events", "reach")
+NO_AD = "Reklamsız / bilinmiyor"
 
 
-def _label(dim, value):
+def _label(dim, value, names: dict | None = None):
     if value is None:
-        return "Belirtilmemiş"
-    return DEVICE_LABELS.get(value, value) if dim == "device" else value
+        return NO_AD if dim in ("ad", "adset", "campaign") else "Belirtilmemiş"
+    if dim == "device":
+        return DEVICE_LABELS.get(value, value)
+    return (names or {}).get(value) or value
 
 
-def compare(f: Filters, rows: str, cols: str, metric: str = "conversion") -> dict:
-    if rows not in DIM_SQL or cols not in DIM_SQL:
-        raise ValueError("unknown comparison dimension")
-    if metric not in ("conversion", "visitors", "events"):
-        raise ValueError("metric must be conversion|visitors|events")
-    f = f.resolved()
-    goal = primary_goal(f.site, f.goal_id)
-    params: dict = {}
+def _meta_names(site: str, dim: str) -> dict:
+    table = {"ad": "meta_ads", "adset": "meta_adsets", "campaign": "meta_campaigns"}.get(dim)
+    if not table:
+        return {}
+    return {r["id"]: r["name"] for r in fetchall(f"SELECT id, name FROM {table} WHERE site_id=%(s)s", {"s": site})}
+
+
+def _compare_inner(f: Filters, attribution: str, goal, steps: list[dict], with_steps: bool, params: dict) -> str:
+    """One row per countable session with every comparison dimension as d_<dim> (and r<idx> when needed)."""
     w = where(f, params)
-    gs = goal_sql(goal, params)
-    r_e, c_e = DIM_SQL[rows], DIM_SQL[cols]
+    ad = "NULLIF(fv.first_ad_id, '')" if attribution == "first" else "NULLIF(s.ad_id, '')"
+    adset = "ma.adset_id" if attribution == "first" else "COALESCE(ma.adset_id, NULLIF(s.adset_id, ''))"
+    camp = "ma.campaign_id" if attribution == "first" else "COALESCE(ma.campaign_id, NULLIF(s.campaign_id, ''))"
+    cols = ["s.visitor_id", "s.event_count", f"({goal_sql(goal, params)}) AS g", f"{ad} AS d_ad", f"{adset} AS d_adset",
+            f"{camp} AS d_campaign", "NULLIF(s.utm_campaign, '') AS d_utm_campaign", "s.device AS d_device",
+            "NULLIF(s.source, '') AS d_source", "NULLIF(s.browser, '') AS d_browser",
+            "NULLIF(s.landing_path, '') AS d_landing_path"]
+    if with_steps:
+        cols += step_selects(steps, params)
+    joins = "LEFT JOIN visitors fv ON fv.id=s.visitor_id AND fv.site_id=s.site_id " if attribution == "first" else ""
+    joins += f"LEFT JOIN meta_ads ma ON ma.site_id=s.site_id AND ma.id={ad}"
+    inner = f"SELECT {', '.join(cols)} FROM sessions s {joins} WHERE {w}"
+    if not with_steps:
+        return inner
+    # furthest step reached (the last configured step present in the session); the landing step counts every session
+    case = " ".join(f"WHEN r{st['idx']} THEN %(stk{st['idx']})s" for st in reversed(steps))
+    for st in steps:
+        params[f"stk{st['idx']}"] = st["key"]
+    return f"SELECT q.*, CASE {case} ELSE NULL END AS d_funnel_step FROM ({inner}) q"
+
+
+def _flag(num, den, onum, oden) -> str | None:
+    """Pattern test (metrics.md, "Comparison pattern"): below the other rows of the column, p < 0.05."""
+    from .cohort import z_test
+    if den < LOW_DATA_MIN or oden < LOW_DATA_MIN or not den or not oden:
+        return None
+    if num / den >= onum / oden:
+        return None
+    return "below" if z_test(num, den, onum, oden)[1] < 0.05 else None
+
+
+def compare(f: Filters, rows: str, cols: str, metric: str = "conversion", attribution: str = "last") -> dict:
+    rows, cols = DIM_ALIAS.get(rows, rows), DIM_ALIAS.get(cols, cols)
+    if rows not in COMPARE_DIMS or cols not in COMPARE_DIMS:
+        raise ValueError("unknown comparison dimension")
+    if metric not in METRICS:
+        raise ValueError("metric must be conversion|visitors|events|reach")
+    if attribution not in ("last", "first"):
+        raise ValueError("attribution must be last|first")
+    if metric == "reach" and (cols != "funnel_step" or rows == "funnel_step"):
+        raise ValueError("reach needs cols=funnel_step and other rows")
+    f = replace(f.resolved(), attribution=attribution)
+    goal = primary_goal(f.site, f.goal_id)
+    steps = get_steps(f.site)
+    if "funnel_step" in (rows, cols) and not steps:
+        raise ValueError("no funnel steps configured")
+    params: dict = {}
+    inner = _compare_inner(f, attribution, goal, steps, "funnel_step" in (rows, cols), params)
+    r_e, c_e = f"d_{rows}", f"d_{cols}"
+    step_sums = "".join(f", count(*) FILTER (WHERE r{st['idx']}) AS r{st['idx']}" for st in steps) if metric == "reach" else ""
 
     def run(keys: list[str]):
         sel = ", ".join(f"{k} AS k{i}" for i, k in enumerate(keys))
         grp = f"GROUP BY {', '.join(str(i + 1) for i in range(len(keys)))}" if keys else ""
         return fetchall(f"SELECT {sel + ', ' if sel else ''}count(*) AS sessions, "
                         f"count(*) FILTER (WHERE g) AS goal_sessions, count(DISTINCT visitor_id) AS visitors, "
-                        f"coalesce(sum(event_count),0)::int AS events FROM "
-                        f"(SELECT s.*, ({gs}) AS g FROM sessions s WHERE {w}) s {grp}", params)
+                        f"coalesce(sum(event_count),0)::int AS events{step_sums} FROM ({inner}) s {grp}", params)
 
-    def val(r):
+    def val(r, num=None, den=None):
+        if metric == "conversion":
+            num, den = r["goal_sessions"], r["sessions"]
+        rate = round(ratio(num, den), 4) if den is not None else round(ratio(r["goal_sessions"], r["sessions"]), 4)
+        value = {"conversion": rate, "reach": rate, "visitors": r["visitors"], "events": r["events"]}[metric]
+        base = den if den is not None else r["sessions"]
         return {"goal_sessions": r["goal_sessions"], "sessions": r["sessions"],
-                "rate": round(ratio(r["goal_sessions"], r["sessions"]), 4),
-                "visitors": r["visitors"], "events": r["events"],
-                "value": {"conversion": round(ratio(r["goal_sessions"], r["sessions"]), 4),
-                          "visitors": r["visitors"], "events": r["events"]}[metric]}
+                "rate": rate if metric in ("conversion", "reach") else round(ratio(r["goal_sessions"], r["sessions"]), 4),
+                "visitors": r["visitors"], "events": r["events"], "value": value,
+                "numerator": num, "denominator": den, "low_data": low(base)}
 
-    cells = run([r_e, c_e])
-    rt, ct, tt = run([r_e]), run([c_e]), run([])
-    rkeys = [r["k0"] for r in sorted(rt, key=lambda r: -r["sessions"])]
-    ckeys = [r["k0"] for r in sorted(ct, key=lambda r: -r["sessions"])]
+    names_r, names_c = _meta_names(f.site, rows), _meta_names(f.site, cols)
+    step_order = {st["key"]: i for i, st in enumerate(steps)}
+    step_names = {st["key"]: st["name"] for st in steps}
+
+    def order(dim, rs):
+        if dim == "funnel_step":
+            return sorted(rs, key=lambda r: step_order.get(r["k0"], 1e9))
+        return sorted(rs, key=lambda r: (-r["sessions"], r["k0"] is None, str(r["k0"])))
+
+    def label(dim, k, names):
+        return step_names.get(k, k) if dim == "funnel_step" and k is not None else _label(dim, k, names)
+
+    rt, tt = run([r_e]), run([])
+    tot = tt[0] if tt else None
+    rkeys = [r["k0"] for r in order(rows, rt)]
+    if metric == "reach":
+        ckeys = [st["key"] for st in steps]
+        cells, col_tot = [], []
+        for r in rt:
+            for st in steps:
+                cells.append({"row": r["k0"], "col": st["key"], **val(r, r[f"r{st['idx']}"], r["sessions"])})
+        for st in steps:
+            n = tot[f"r{st['idx']}"] if tot else 0
+            col_tot.append({"key": st["key"], **val(tot, n, tot["sessions"])} if tot else
+                           {"key": st["key"], **_empty()})
+        row_tot = [{"key": r["k0"], **val(r, r["sessions"], r["sessions"])} for r in rt]
+        total = {**val(tot, tot["sessions"], tot["sessions"])} if tot and tot["sessions"] else _empty()
+    else:
+        ct = run([c_e])
+        ckeys = [r["k0"] for r in order(cols, ct)]
+        cells = [{"row": r["k0"], "col": r["k1"], **val(r)} for r in run([r_e, c_e])]
+        col_tot = [{"key": r["k0"], **val(r)} for r in ct]
+        row_tot = [{"key": r["k0"], **val(r)} for r in rt]
+        total = {**val(tot)} if tot and tot["sessions"] else _empty()
+    if metric in ("conversion", "reach"):
+        cmap = {c["key"]: c for c in col_tot}
+        for c in cells:
+            t = cmap.get(c["col"])
+            c["flag"] = _flag(c["numerator"], c["denominator"], t["numerator"] - c["numerator"],
+                              t["denominator"] - c["denominator"]) if t else None
+    else:
+        for c in cells:
+            c["flag"] = None
     return {
-        "rows": [{"key": k, "label": _label(rows, k)} for k in rkeys],
-        "cols": [{"key": k, "label": _label(cols, k)} for k in ckeys],
-        "cells": [{"row": r["k0"], "col": r["k1"], **val(r), "low_data": low(r["sessions"])} for r in cells],
-        "row_totals": [{"key": r["k0"], **val(r), "low_data": low(r["sessions"])} for r in rt],
-        "col_totals": [{"key": r["k0"], **val(r), "low_data": low(r["sessions"])} for r in ct],
-        "total": ({**val(tt[0]), "low_data": low(tt[0]["sessions"])} if tt else
-                  {"goal_sessions": 0, "sessions": 0, "rate": 0.0, "low_data": True}),
+        "metric": metric, "attribution": attribution,
+        "rows": [{"key": k, "label": label(rows, k, names_r)} for k in rkeys],
+        "cols": [{"key": k, "label": label(cols, k, names_c)} for k in ckeys],
+        "cells": cells, "row_totals": row_tot, "col_totals": col_tot, "total": total,
     }
+
+
+def _empty() -> dict:
+    return {"goal_sessions": 0, "sessions": 0, "rate": 0.0, "visitors": 0, "events": 0, "value": 0,
+            "numerator": 0, "denominator": 0, "low_data": True}
 
 
 # ---------------- free-form query (POST /api/query) ----------------

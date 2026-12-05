@@ -139,7 +139,7 @@ def test_query_rows_carry_sessions_and_low_data():
 
 
 def test_compare_totals_carry_low_data():
-    res = q.compare(F(D, D), "campaign", "device")
+    res = q.compare(F(D, D), "utm_campaign", "device")
     rt = {r["key"]: r for r in res["row_totals"]}
     assert rt["c29"]["low_data"] is True and rt["c30"]["low_data"] is False
 
