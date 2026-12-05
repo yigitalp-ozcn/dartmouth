@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@ta
 import { request, useSites, apiUrl, ApiError } from "./client";
 import { useFilters } from "./filters";
 import type {
-  Summary,
+  Summary, Attribution,
   CampaignDimension, CampaignRow, Compare, CompareMetric, EventCatalogItem, Funnel, Goal, GoalInput,
   HeatmapClicks, HeatmapPage, HeatmapScroll, Overview, QueryResult, QuerySpec, Recording, SavedReport,
   SessionDetail, SessionsResponse, SetupInfo, Site,
@@ -82,7 +82,7 @@ export const useFunnel = (breakdown?: "device" | "ad") => useFiltered<Funnel>("f
 export interface SessionsQuery {
   source?: string | null; utm_campaign?: string | null; browser?: string | null; missing?: string | null;
   goal_reached?: boolean; reached?: string; not_reached?: string; has_rage_click?: boolean; has_error?: boolean;
-  recording?: "missing" | "ok" | null; limit?: number; offset?: number;
+  recording?: "missing" | "ok" | null; limit?: number; offset?: number; attribution?: "first";
 }
 export const useSessions = (q: SessionsQuery = {}) => useFiltered<SessionsResponse>("sessions", "/api/sessions", q as Extra);
 export function useSession(id: string | undefined) {
@@ -91,8 +91,8 @@ export function useSession(id: string | undefined) {
 export function useRecording(id: string | undefined, enabled = true) {
   return useQuery({ queryKey: ["recording", id], queryFn: () => request<Recording>(`/api/sessions/${id}/recording`), enabled: !!id && enabled, retry: false });
 }
-export const useCompare = (rows: string, cols: string, metric: CompareMetric = "conversion") =>
-  useFiltered<Compare<string | null>>("compare", "/api/compare", { rows, cols, metric });
+export const useCompare = (rows: string, cols: string, metric: CompareMetric = "conversion", attribution: Attribution = "last") =>
+  useFiltered<Compare<string | null>>("compare", "/api/compare", { rows, cols, metric, attribution: attribution === "first" ? "first" : undefined });
 export const useHeatmapPages = () => useFiltered<HeatmapPage[]>("hm-pages", "/api/heatmap/pages");
 export const useHeatmapClicks = (path: string | undefined, device: string | undefined) => useFiltered<HeatmapClicks>("hm-clicks", "/api/heatmap/clicks", { path, device }, { enabled: !!path && !!device });
 export const useHeatmapScroll = (path: string | undefined, device: string | undefined) => useFiltered<HeatmapScroll>("hm-scroll", "/api/heatmap/scroll", { path, device }, { enabled: !!path && !!device });

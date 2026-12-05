@@ -847,3 +847,66 @@ def test_phase2_agent_off_and_summary():
         assert href.startswith("/campaigns?") and "site=demo" in href and "ad_id=" in href
         browser.close()
     assert not errors, errors
+
+
+def test_phase3_ad_funnel_compare():
+    """Faz 3.1: Reklam × huni preset (Meta names, steps in order, x / n), red frames from the pattern test, faded
+    low-data cells never framed, the pattern sentence, first-touch switch, and a cell opening the sessions behind it."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample screens")
+    OUT.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser, page, errors = _phase2_page(p)
+        open_panel(page, "/compare?site=demo")
+        page.get_by_test_id("preset-ad-funnel").click()
+        page.wait_for_url(re.compile(r"rows=ad.*cols=funnel_step.*metric=reach|metric=reach"))
+        table = page.locator("table").first
+        expect(table.get_by_text("Kış kabanı — video").first).to_be_visible()
+        expect(table.get_by_text("Reklamsız / bilinmiyor").first).to_be_visible()
+        heads = [t.strip() for t in table.locator("thead th").all_inner_texts()]
+        assert heads[1:6] == ["İniş", "Ürün", "Sepet", "Ödeme", "Satın alma"], heads
+        api = page.request.get(URL + "/api/compare", params={"site": "demo", "rows": "ad", "cols": "funnel_step", "metric": "reach"}).json()
+        flagged = [c for c in api["cells"] if c["flag"] == "below"]
+        assert flagged and all(not c["low_data"] for c in flagged)
+        expect(page.locator('[data-flag="below"]')).to_have_count(len(flagged))
+        assert page.locator('.opacity-45[data-flag="below"]').count() == 0
+        expect(page.get_by_test_id("compare-pattern")).to_contain_text("Bir satırda toplanan kırmızılar reklamı")
+        # the video ad's purchase cell reads rate and x / n from the API
+        video = next(r["key"] for r in api["rows"] if r["label"] == "Kış kabanı — video")
+        cell = next(c for c in api["cells"] if c["row"] == video and c["col"] == "purchase")
+        row = table.locator("tbody tr").filter(has_text="Kış kabanı — video")
+        expect(row).to_contain_text(f"{cell['numerator']} / {cell['denominator']:,}".replace(",", "."))
+        page.screenshot(path=str(OUT / "phase3-ad-funnel.png"), full_page=True)
+
+        # a two-day range: framed cells and faded low-data cells side by side; low-data cells are never framed
+        from datetime import date as _d, timedelta as _td
+        to = _d.fromisoformat(page.request.get(URL + "/api/overview", params={"site": "demo"}).json()["period"]["to"])
+        d0, d1 = str(to - _td(days=2)), str(to - _td(days=1))
+        open_panel(page, f"/compare?site=demo&rows=ad&cols=funnel_step&metric=reach&from={d0}&to={d1}")
+        short = page.request.get(URL + "/api/compare", params={"site": "demo", "rows": "ad", "cols": "funnel_step",
+                                                                "metric": "reach", "from": d0, "to": d1}).json()
+        if any(c["low_data"] for c in short["cells"]) and any(c["flag"] for c in short["cells"]):
+            expect(page.locator('[data-flag="below"]')).to_have_count(sum(1 for c in short["cells"] if c["flag"]))
+            assert page.locator("td .opacity-45").count() >= 1
+            assert page.locator('.opacity-45[data-flag="below"]').count() == 0
+            page.screenshot(path=str(OUT / "phase3-ad-funnel-short.png"), full_page=True)
+        open_panel(page, "/compare?site=demo&rows=ad&cols=funnel_step&metric=reach")
+
+        # first-touch switch changes the request
+        page.get_by_role("combobox", name="Atıf").click()
+        page.get_by_role("option", name="İlk tıklama").click()
+        page.wait_for_url(re.compile(r"attribution=first"))
+        expect(page.get_by_text("İlk tıklama: oturum, ziyaretçinin")).to_be_visible()
+        page.get_by_role("combobox", name="Atıf").click()
+        page.get_by_role("option", name="Son tıklama").click()
+        page.wait_for_timeout(800)
+
+        # click the video ad's purchase cell -> Oturumlar for that ad and step, same count as the cell
+        row = page.locator("table").first.locator("tbody tr").filter(has_text="Kış kabanı — video")
+        row.locator("td").nth(4).locator('[data-flag="below"]').click()
+        page.wait_for_url(re.compile(r"/sessions\?.*reached=purchase"))
+        assert f"ad_id={video}" in page.url
+        expect(page.get_by_text(re.compile(rf"^{cell['numerator']} oturum"))).to_be_visible()
+        page.screenshot(path=str(OUT / "phase3-cell-sessions.png"))
+        browser.close()
+    assert not errors, errors

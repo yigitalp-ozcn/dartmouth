@@ -134,7 +134,8 @@ export interface Recording {
   events: unknown[];
 }
 
-export type CompareMetric = "conversion" | "visitors" | "events";
+export type CompareMetric = "conversion" | "visitors" | "events" | "reach";
+export type Attribution = "last" | "first";
 export interface CompareKey<K> {
   key: K;
   label: string;
@@ -148,12 +149,23 @@ export interface CompareCell<K> {
   sessions: number;
   rate: number;
   low_data: boolean;
+  value?: number;
+  /** rate metrics: x / n behind the rate; null for visitors / events */
+  numerator?: number | null;
+  denominator?: number | null;
+  /** pattern test (metrics.md, "Comparison pattern") */
+  flag?: "below" | null;
 }
 export interface CompareTotal {
   goal_sessions: number;
   sessions: number;
   rate: number;
   low_data?: boolean;
+  visitors?: number;
+  events?: number;
+  value?: number;
+  numerator?: number | null;
+  denominator?: number | null;
 }
 export interface Compare<K extends string | null = string> {
   rows: CompareKey<K>[];
@@ -162,6 +174,8 @@ export interface Compare<K extends string | null = string> {
   row_totals: (CompareTotal & { key: K })[];
   col_totals: (CompareTotal & { key: K })[];
   total: CompareTotal;
+  metric?: CompareMetric;
+  attribution?: Attribution;
 }
 
 export interface HeatmapPage {

@@ -6,19 +6,21 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { T } from "@/lib/copy";
 import { LowDataMark } from "@/components/rate-cell";
 
-type Cell = { goal_sessions: number; sessions: number; rate: number; visitors?: number; events?: number; value?: number; low_data?: boolean };
+type Cell = { goal_sessions: number; sessions: number; rate: number; visitors?: number; events?: number; value?: number; low_data?: boolean;
+  numerator?: number | null; denominator?: number | null; flag?: "below" | null };
 // Totals are faded like cells when their own sessions are below 30 (`low_data` from the API).
 
 function main(c: Cell, metric: CompareMetric) {
   if (metric === "visitors") return { big: int(c.visitors ?? 0), small: `${int(c.sessions)} oturum`, v: c.visitors ?? 0 };
   if (metric === "events") return { big: int(c.events ?? 0), small: `${int(c.sessions)} oturum`, v: c.events ?? 0 };
   // an empty population has rate 0 in the API; shown as "—" (metrics.md, "Rates carry their base")
-  return { big: c.sessions ? pct(c.rate) : "—", small: `${int(c.goal_sessions)} / ${int(c.sessions)}`, v: c.rate };
+  const num = c.numerator ?? c.goal_sessions, den = c.denominator ?? c.sessions;
+  return { big: den ? pct(c.rate) : "—", small: `${int(num)} / ${int(den)}`, v: c.rate };
 }
 
 /** Heat table: accent-scale background by value, low_data cells faded. */
 export function HeatTable({ data, metric, rowLabel, colLabel, onCell, whyFor }: {
-  data: Compare; metric: CompareMetric; rowLabel: string; colLabel: string; onCell: (row: string, col: string) => void;
+  data: Compare; metric: CompareMetric; rowLabel: string; colLabel: string; onCell: ((row: string, col: string) => void) | null;
   /** a control shown on hover in a cell with enough data, e.g. the "Neden?" button */
   whyFor?: (row: { key: string; label: string }, col: { key: string; label: string }, value: string) => React.ReactNode;
 }) {
@@ -49,14 +51,19 @@ export function HeatTable({ data, metric, rowLabel, colLabel, onCell, whyFor }: 
                 const cell = cells.get(`${r.key}\u0000${c.key}`);
                 if (!cell) return <td key={c.key} className="border-t p-1.5"><div className="rounded-lg p-3 text-center text-muted-foreground">—</div></td>;
                 const m = main(cell, metric);
+                const below = cell.flag === "below";
+                const Tag = onCell ? "button" : "div";
                 const body = (
-                  <button type="button" onClick={() => onCell(r.key, c.key)}
-                    className={cn("w-full rounded-lg p-3 text-center transition hover:ring-2 hover:ring-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                      cell.low_data && "opacity-45")}
+                  <Tag type={onCell ? "button" : undefined} onClick={onCell ? () => onCell(r.key, c.key) : undefined}
+                    data-flag={below ? "below" : undefined}
+                    className={cn("w-full rounded-lg p-3 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                      onCell && "hover:ring-2 hover:ring-primary/50",
+                      cell.low_data && "opacity-45",
+                      below && "ring-2 ring-red-600 ring-offset-1 ring-offset-card dark:ring-red-400")}
                     style={{ background: cell.low_data ? "var(--muted)" : bg(m.v) }}>
                     <span className="flex items-center justify-center gap-1 text-lg font-semibold leading-tight tabular-nums">{cell.low_data && <LowDataMark />}{m.big}</span>
                     <span className="block text-xs text-foreground/70 tabular-nums">{m.small}</span>
-                  </button>
+                  </Tag>
                 );
                 return (
                   <td key={c.key} className="group/cell relative border-t p-1.5">
@@ -65,6 +72,7 @@ export function HeatTable({ data, metric, rowLabel, colLabel, onCell, whyFor }: 
                     )}
                     {cell.low_data
                       ? <Tooltip><TooltipTrigger render={<div />}>{body}</TooltipTrigger><TooltipContent>{T.lowDataTip}</TooltipContent></Tooltip>
+                      : below ? <Tooltip><TooltipTrigger render={<div />}>{body}</TooltipTrigger><TooltipContent>{T.compareBelowTip}</TooltipContent></Tooltip>
                       : body}
                   </td>
                 );
@@ -96,10 +104,12 @@ export function HeatLegend({ metric }: { metric: CompareMetric }) {
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
         <span className="inline-flex items-center gap-2">
           <span className="h-2.5 w-24 rounded-sm" style={{ background: "linear-gradient(90deg, color-mix(in oklab, var(--primary) 8%, var(--card)), color-mix(in oklab, var(--primary) 70%, var(--card)))" }} />
-          {metric === "conversion" ? T.compareLegendScale : "Renk: değer, açıktan koyuya artar."}
+          {metric === "conversion" ? T.compareLegendScale : metric === "reach" ? T.compareLegendReach : "Renk: değer, açıktan koyuya artar."}
         </span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-muted opacity-60" /><LowDataMark />{T.compareLegendLow}</span>
+        {(metric === "conversion" || metric === "reach") && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm ring-2 ring-red-600" />{T.compareLegendBelow}</span>}
       </div>
+      {(metric === "conversion" || metric === "reach") && <p data-testid="compare-pattern" className="font-medium text-foreground/80">{T.comparePattern}</p>}
       <p>{T.compareLegendCells}</p>
     </div>
   );

@@ -26,7 +26,7 @@ export function screenContext(pathname: string, sp: URLSearchParams | { get(k: s
   const missing = g("missing");
   if (missing) filters.missing = missing.split(",").filter(Boolean);
   const view: View = {};
-  if (page === "compare") { view.rows = g("rows") ?? "ad"; view.cols = g("cols") ?? "device"; view.metric = g("metric") ?? "conversion"; }
+  if (page === "compare") { view.rows = g("rows") ?? "ad"; view.cols = g("cols") ?? "device"; view.metric = g("metric") ?? "conversion"; view.attribution = g("attribution") ?? "last"; }
   if (page === "campaigns" && g("compare")) view.compare = "previous";
   if (page === "sessions") {
     const id = pathname.split("/")[2];

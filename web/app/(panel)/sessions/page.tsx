@@ -52,6 +52,7 @@ export default function SessionsPage() {
   const browser = sp.get("browser");
   const missing = sp.get("missing");
   const recMissing = sp.get("recording") === "missing";
+  const firstTouch = sp.get("attribution") === "first";
   const page = Math.max(1, Number(sp.get("page") || 1));
 
   const q = useSessions({
@@ -59,6 +60,7 @@ export default function SessionsPage() {
     has_rage_click: rage || undefined, has_error: err || undefined,
     reached: reached || undefined, not_reached: notReached || undefined,
     source, utm_campaign: campaign, browser, missing, recording: recMissing ? "missing" : undefined,
+    attribution: firstTouch ? "first" : undefined,
     limit: PAGE, offset: (page - 1) * PAGE,
   });
   const d = q.data;
@@ -82,7 +84,7 @@ export default function SessionsPage() {
       : <span title={T.recordingMissingHint} className="inline-flex"><VideoOff className="size-4 text-muted-foreground/70" aria-label={T.recordingMissing} /></span> },
   ];
 
-  const hasFilters = !!(recMissing || source || campaign || browser || missing || f.adId || f.device || goal || rage || err || reached || notReached);
+  const hasFilters = !!(recMissing || firstTouch || source || campaign || browser || missing || f.adId || f.device || goal || rage || err || reached || notReached);
   const chip = (label: string, onX: () => void) => (
     <span key={label} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/30 bg-accent pl-2.5 pr-1 text-sm text-accent-foreground">
       {label}
@@ -115,7 +117,10 @@ export default function SessionsPage() {
         <Toggle on={rage} icon={<Flame />} onClick={() => go({ has_rage_click: rage ? null : "true" })}>Öfkeli tıklama</Toggle>
         <Toggle on={err} icon={<AlertTriangle />} onClick={() => go({ has_error: err ? null : "true" })}>Hata</Toggle>
         <Toggle on={recMissing} icon={<VideoOff />} onClick={() => go({ recording: recMissing ? null : "missing" })}>{T.recordingMissing}</Toggle>
-        {reached && notReached
+        {firstTouch && chip("Atıf · ilk tıklama (ziyaretçinin ilk reklamı)", () => go({ attribution: null }))}
+        {reached && notReached?.includes(",")
+          ? chip(`En ileri adımı ${stepName(reached)} olanlar`, () => go({ reached: null, not_reached: null }))
+          : reached && notReached
           ? chip(`${stepName(reached)}'${dat(reached)} ulaşıp ${stepName(notReached)}'${dat(notReached)} geçmeyenler`, () => go({ reached: null, not_reached: null }))
           : <>
               {reached && chip(`${stepName(reached)}'${dat(reached)} ulaşanlar`, () => go({ reached: null }))}
