@@ -20,7 +20,9 @@ Source is fixed when the session is created. The only later change allowed is fr
 
 Every session metric (overview, campaigns, compare, funnel, sessions list, heatmaps, reports, event catalogue, lost money, cohort tests) counts only countable sessions: at least one `page_view` (`page_count > 0`), not a bot (`is_bot`) and not test traffic (`is_test`). A session is a bot when its user agent is a known crawler or tool (the ua-parser bot flag, or curl, wget, python-requests, httpx, aiohttp, Go-http-client, okhttp, axios, node-fetch, HeadlessChrome, Playwright, Puppeteer, PhantomJS, Selenium, "bot", "spider", "crawl"). A session is test traffic when the tracker was opened with `?pc_test=1` (kept for the browser tab) or a request carries `X-Postclick-Test: 1`. Bot and test sessions are stored but excluded. Seeded demo sessions (`is_synthetic`) are countable. Session detail and recording endpoints still open any session by ID.
 
-Low data: a population with fewer than 30 sessions has `low_data=true`. One constant serves every screen.
+Low data: a population with fewer than 30 sessions has `low_data=true`. One constant serves every screen: `LOW_DATA_MIN = 30` in `app.query.core`; lost money, cohort tests and every `low_data` flag import it.
+
+**Rates carry their base.** Every rate the API returns comes with its numerator and denominator on the same row (`goal_sessions` / `sessions`, a funnel step's `count` / `prev_count`, a report row's `value` / `sessions`), and every row with a rate carries its own `low_data` (its denominator below `LOW_DATA_MIN`). On Meta rows `low_data` looks only at matched sessions and is independent of `loss_status`. An empty population still returns a rate of 0 (see `cvr` below); the panel shows a rate with a zero denominator as “—” with a tooltip, never as %0.
 
 Recording rate: playable recordings divided by countable sessions. A recording is playable when its chunks contain an rrweb full snapshot (event type 2); otherwise the session's `recording` is `missing`.
 
@@ -39,17 +41,25 @@ A campaign row groups by the classified session source, the captured `utm_campai
 
 ## Overview and comparison
 
-Overview cards compare current values with the previous period. Relative change equals (current − previous) / previous, or null when the previous value is zero. The series includes every day in the selected period, including days with zero sessions.
+Overview cards compare current values with the previous period. The series includes every day in the selected period, including days with zero sessions.
+
+## Today and the previous period
+
+**Unfinished day.** When the last day of the selected period is today in the site's timezone, that day is unfinished: its series point has `partial=true`, `period.partial_today=true`, and `period.as_of` gives the server time (UTC ISO). Meta spend days use the ad account's timezone, so the Meta tree's period is unfinished when its last day is today in the account's timezone (`partial_today` on that response); lost money is computed unchanged.
+
+**Previous period.** The previous period has the same number of days and ends the day before the selected period starts. While today is unfinished, the previous period's last day is cut at the current local time of day: at 14:30 the previous period's last day counts 00:00–14:30. Every `prev`, `delta_pct` and `delta_pp` uses the cut value. Series entries carry `prev_sessions` and `prev_goal_sessions`, aligned by position (day 1 ↔ the previous period's day 1).
+
+**Change.** Counts and money use the relative change `delta_pct` = (current − previous) / previous. Rates use the point difference `delta_pp` = current − previous (both are 0–1 rates, so 0.004 reads “+0,4 puan”). When the previous value is missing or zero the change is null; for a rate, when the previous denominator is zero. The panel then says “önceki dönemde veri yok”.
 
 The comparison matrix intersects two session dimensions and displays either conversion, distinct visitors or event count. Each cell, row total, column total and grand total is calculated over its own matching sessions. A cell with fewer than 30 sessions has `low_data=true`.
 
 ## Funnel and reports
 
-Each configured funnel step counts sessions reaching its matching event or page. The landing step counts all sessions. Step counts use presence within a session. `rate_prev` and `rate_first` divide by the previous and first step counts respectively. The landing step uses 1 for both rates. Later steps with an empty denominator return zero. A funnel with no configured steps returns empty `steps` and `breakdown`.
+Each configured funnel step counts sessions reaching its matching event or page and also returns the previous step's count as `prev_count` (the landing step returns its own count). The landing step counts all sessions. Step counts use presence within a session. `rate_prev` and `rate_first` divide by the previous and first step counts respectively. The landing step uses 1 for both rates. Later steps with an empty denominator return zero. A funnel with no configured steps returns empty `steps` and `breakdown`.
 
 The biggest drop is chosen only among transitions whose previous step has at least 30 sessions; the funnel and each step carry `low_data`.
 
-Free-form reports count events in the period (site timezone), or distinct visitors or sessions that emitted those events. Goal conversion uses session start time. Report day grouping uses event time.
+Free-form reports count events in the period (site timezone), or distinct visitors or sessions that emitted those events. Every result row also carries the distinct sessions behind it (`sessions`) and its `low_data`. Goal conversion uses session start time. Report day grouping uses event time.
 
 ## Heatmaps
 
@@ -102,7 +112,7 @@ Answers: “if this ad had converted as well as the other ads, how much of its s
 `loss_status`, checked in this order (the first that applies wins):
 1. `no_spend`: spend is 0.
 2. `no_baseline`: no other in-scope ad, or the other ads have 0 goal sessions.
-3. `low_data`: the ad has fewer than 30 matched sessions, or the other ads together have fewer than 30.
+3. `low_data`: the ad has fewer than 30 (`LOW_DATA_MIN`) matched sessions, or the other ads together have fewer than 30.
 4. `ok`.
 
 Unless the status is `ok`, `lost_money` and `lost_per_day` are null (`baseline_cvr` and `expected_goals` are still given when they can be computed). Calculations use unrounded values; only the output is rounded.
@@ -116,6 +126,8 @@ Unless the status is `ok`, `lost_money` and `lost_per_day` are null (`baseline_c
 - `loss_status`: `ok` if any child is `ok`; otherwise the children's common status; `low_data` if they differ.
 
 The overview's lost-money card reads the totals row of the same response, so its total always equals the sum of the ad rows.
+
+**Previous period (`compare=previous`).** The tree is computed a second time for the previous period (“Today and the previous period”) and each node gets `prev` = `{spend, sessions, goal_sessions, cvr, lost_money}`; the previous lost money comes from the same `compute_losses` over every ad of the previous period. Spend is stored per account-local day, so a cut previous day keeps its whole-day spend while its sessions are cut. Without the parameter `prev` is not computed.
 
 ## Measurement audit
 
@@ -149,7 +161,7 @@ Because `consistent` is checked first, a row is `over` only from about 1.33 × o
 Our number counts **sessions** that reached the goal; Meta's counts **events** (including view-through conversions and other attribution windows). They are not the same thing; the panel shows this note next to the table. Rows: ads of the account with spend, a matched session or a non-zero `meta_count` in the period; the ad and campaign filters narrow them. While a session-only filter is active the audit is unavailable (`available=false`, numbers and statuses null), because Meta's counts cannot be split by device, browser or source.
 
 ## Cohort test (agent, `app.query.cohort.compare_cohorts`)
-Two-proportion z-test (p from `math.erfc`, no scipy). Pass iff `p < 0.05` AND `n_ad ≥ 30` AND `n_cmp ≥ 30` AND the effect direction matches the hypothesis. Comparison group = sessions of **other ads** with the same device filter, same period.
+Two-proportion z-test (p from `math.erfc`, no scipy). Pass iff `p < 0.05` AND `n_ad ≥ 30` AND `n_cmp ≥ 30` (`LOW_DATA_MIN`) AND the effect direction matches the hypothesis. Comparison group = sessions of **other ads** with the same device filter, same period.
 
 ## Rules (measurable hypothesis, JSON in `findings.rule`)
 ```json
