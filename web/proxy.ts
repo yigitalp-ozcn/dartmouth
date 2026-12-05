@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 // Optional single-password panel access. Mirrors api/app/auth.py (same cookie format and key).
 // PANEL_PASSWORD empty = protection off (local development).
 const COOKIE = "pc_session";
-const OPEN = ["/t.js", "/collect", "/record", "/health", "/login", "/api/auth/", "/api/meta/callback"];
+const OPEN = ["/t.js", "/t-config", "/collect", "/record", "/health", "/login", "/api/auth/", "/api/meta/callback"];
 
 function isOpen(path: string) {
   if (path === "/store" || path.startsWith("/store/")) return true;

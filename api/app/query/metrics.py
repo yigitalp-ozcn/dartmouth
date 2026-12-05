@@ -2,6 +2,7 @@
 from ..db import fetchall, fetchone
 from .core import (DEVICE_LABELS, LOW_DATA_MIN, Filters, day_bucket, delta, delta_pp, get_goals, get_steps, goal_sql,
                    iso, low, num, period_days, primary_goal, ratio, step_selects, where)
+from .privacy import privacy_info
 
 
 # ---------------- findings (agent output; read) ----------------
@@ -17,18 +18,31 @@ def _finding(r: dict) -> dict:
             "evidence": r["evidence"], "action": r["action"], "status": r["status"], "origin": r["origin"]}
 
 
+def _mark_deleted(out: list[dict]) -> list[dict]:
+    """Evidence sessions removed by retention or a visitor deletion are marked `deleted` (metrics.md, "Retention")."""
+    ids = {e.get("session_id") for f in out for e in (f["evidence"] or []) if isinstance(e, dict)}
+    if not ids:
+        return out
+    alive = {r["id"] for r in fetchall("SELECT id FROM sessions WHERE id = ANY(%(i)s)", {"i": list(ids)})}
+    for f in out:
+        for e in f["evidence"] or []:
+            if isinstance(e, dict):
+                e["deleted"] = e.get("session_id") not in alive
+    return out
+
+
 def findings(site: str, status: str | None = None, ad_id: str | None = None, limit: int | None = None) -> list[dict]:
     p = {"s": site, "st": status, "ad": ad_id, "lim": limit}
     rows = fetchall(
         _FINDING_SELECT + "WHERE f.site_id=%(s)s AND (%(st)s::text IS NULL OR f.status=%(st)s) "
         "AND (%(ad)s::text IS NULL OR f.ad_id=%(ad)s) "
         "ORDER BY (f.status='pending') DESC, f.lost_per_day DESC, f.id LIMIT %(lim)s", p)
-    return [_finding(r) for r in rows]
+    return _mark_deleted([_finding(r) for r in rows])
 
 
 def get_finding(fid: int) -> dict | None:
     r = fetchone(_FINDING_SELECT + "WHERE f.id=%(i)s", {"i": fid})
-    return _finding(r) if r else None
+    return _mark_deleted([_finding(r)])[0] if r else None
 
 
 def set_finding_status(fid: int, status: str) -> dict | None:
@@ -155,4 +169,4 @@ def overview(f: Filters) -> dict:
                        "sessions": cur["sessions"], "low_data": low(cur["sessions"])}
                       for g in goals],
             "cards": cards, "series": series, "sources": campaigns(f, "source")["rows"],
-            "campaigns": campaigns(f, "utm_campaign")["rows"]}
+            "campaigns": campaigns(f, "utm_campaign")["rows"], "privacy": privacy_info(f.site)}

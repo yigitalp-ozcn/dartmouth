@@ -15,7 +15,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/store", destination: api + "/store/index.html" },
       { source: "/store/:path*/", destination: api + "/store/:path*/index.html" },
-      ...["/api/:path*", "/store/:path*", "/t.js", "/collect", "/record", "/health"].map(
+      ...["/api/:path*", "/store/:path*", "/t.js", "/t-config", "/collect", "/record", "/health"].map(
         (source) => ({ source, destination: api + source })
       ),
     ];

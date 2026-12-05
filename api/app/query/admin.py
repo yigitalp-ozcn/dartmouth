@@ -18,7 +18,9 @@ DEFAULT_STEPS = [(0, "landing", "İniş", "session", None), (1, "product", "Ür�
 def _site(r: dict) -> dict:
     return {"id": r["id"], "name": r["name"], "domain": r["domain"], "extra_domains": list(r["extra_domains"] or []),
             "timezone": r["timezone"], "is_sample": r["is_sample"], "first_event_at": iso(r["first_event_at"]),
-            "rejected_count": r["rejected_count"], "rejected_last_at": iso(r["rejected_last_at"])}
+            "rejected_count": r["rejected_count"], "rejected_last_at": iso(r["rejected_last_at"]),
+            "consent_mode": r["consent_mode"], "consent_mode_changed_at": iso(r["consent_mode_changed_at"]),
+            "retention_days": r["retention_days"], "recording_retention_days": r["recording_retention_days"]}
 
 
 def list_sites() -> list[dict]:
@@ -42,10 +44,39 @@ def clean_domain(value: str) -> str:
     return h
 
 
-def update_site(site_id: str, extra_domains: list[str] | None = None, timezone: str | None = None) -> dict | None:
-    if not fetchone("SELECT 1 FROM sites WHERE id=%(i)s", {"i": site_id}):
+class NeedsConfirm(ValueError):
+    """Shorter retention periods would delete data now: the caller must confirm (HTTP 409 with the preview)."""
+    def __init__(self, preview: dict):
+        super().__init__("confirm_delete required")
+        self.preview = preview
+
+
+def update_site(site_id: str, extra_domains: list[str] | None = None, timezone: str | None = None,
+                consent_mode: str | None = None, retention_days: int | None = None,
+                recording_retention_days: int | None = None, confirm_delete: bool = False) -> dict | None:
+    from . import privacy
+    cur = fetchone("SELECT consent_mode FROM sites WHERE id=%(i)s", {"i": site_id})
+    if not cur:
         return None
     sets, params = [], {"i": site_id}
+    if consent_mode is not None:
+        if consent_mode not in privacy.CONSENT_MODES:
+            raise ValueError("consent_mode must be persistent|ask_first|daily")
+        if consent_mode != cur["consent_mode"]:
+            params["cm"] = consent_mode
+            sets += ["consent_mode=%(cm)s", "consent_mode_changed_at=now()"]
+    deleted = None
+    if retention_days is not None or recording_retention_days is not None:
+        preview = privacy.retention_preview(site_id, retention_days, recording_retention_days)
+        if (preview["sessions"] or preview["recordings"]) and not confirm_delete:
+            raise NeedsConfirm(preview)
+        if retention_days is not None:
+            params["rd"] = retention_days
+            sets.append("retention_days=%(rd)s")
+        if recording_retention_days is not None:
+            params["rrd"] = recording_retention_days
+            sets.append("recording_retention_days=%(rrd)s")
+        deleted = True
     if extra_domains is not None:
         if len(extra_domains) > 20:
             raise ValueError("at most 20 extra domains")
@@ -61,7 +92,10 @@ def update_site(site_id: str, extra_domains: list[str] | None = None, timezone: 
     if sets:
         fetchone(f"UPDATE sites SET {', '.join(sets)} WHERE id=%(i)s RETURNING id", params)
         forget_site_tz(site_id)
-    return get_site(site_id)
+    out = get_site(site_id)
+    if deleted:
+        out["deleted"] = privacy.apply_retention(site_id)
+    return out
 
 
 def create_site(name: str, domain: str) -> dict:

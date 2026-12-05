@@ -120,3 +120,95 @@ def test_bad_track_payload_does_not_wedge(captured):
     page.wait_for_timeout(3500)  # periodic 3s flush
     names = {e["type"] for c in collects(reqs) for e in c["events"]}
     assert "later_evt" in names
+
+
+# ---------------- consent modes (contracts/metrics.md, "Consent mode") ----------------
+def _mode_page(p, mode, seed_storage=None):
+    """A store tab whose /t-config answers `mode` (None: the request fails) and whose /collect bodies are captured."""
+    browser = p.chromium.launch()
+    context = browser.new_context()
+    context.add_init_script("navigator.sendBeacon = function () { return false; };")
+    if seed_storage:
+        context.add_init_script("if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1');"
+                                + "".join(f"localStorage.setItem('{k}', '{v}');" for k, v in seed_storage.items()) + "}")
+
+    def cfg(route):
+        if mode is None:
+            route.abort()
+        else:
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"consent_mode": mode}))
+    context.route("**/t-config*", cfg)
+    page = context.new_page()
+    reqs = []
+    page.on("request", lambda r: reqs.append(json.loads(body_of(r))) if r.method == "POST" and r.url.endswith("/collect") else None)
+    return browser, context, page, reqs
+
+
+def _local_keys(page):
+    return page.evaluate("Object.keys(localStorage).filter(k => k.startsWith('pc_')).sort()")
+
+
+def _cookie(context, name):
+    return next((c for c in context.cookies() if c["name"] == name), None)
+
+
+def test_persistent_mode_keeps_the_id():
+    with sync_playwright() as p:
+        browser, context, page, reqs = _mode_page(p, "persistent")
+        page.goto(URL + "/store/?ad_id=modeP")
+        assert wait_for(page, lambda: page.evaluate("window.postclick && window.postclick.visitorId()") is not None)
+        vid = page.evaluate("window.postclick.visitorId()")
+        assert page.evaluate("localStorage.getItem('pc_v')") == vid and not vid.startswith("d-")
+        assert "pc_first" in _local_keys(page) and _cookie(context, "pc_vd") is None
+        flush_now(page)
+        assert wait_for(page, lambda: any(b["visitor_id"] == vid for b in reqs))
+        page.goto(URL + "/store/products/kaban/")
+        assert wait_for(page, lambda: page.evaluate("window.postclick && window.postclick.visitorId()") == vid)
+        browser.close()
+
+
+def test_daily_mode_keeps_nothing_in_local_storage():
+    with sync_playwright() as p:
+        browser, context, page, reqs = _mode_page(p, "daily", {"pc_v": "old-id", "pc_first": "{}", "pc_consent": "1"})
+        page.goto(URL + "/store/?ad_id=modeD&utm_source=facebook")
+        assert wait_for(page, lambda: page.evaluate("window.postclick && window.postclick.visitorId()") is not None)
+        vid = page.evaluate("window.postclick.visitorId()")
+        assert vid.startswith("d-") and _local_keys(page) == []          # left-over keys removed too
+        ck = _cookie(context, "pc_vd")
+        assert ck and ck["expires"] > 0 and json.loads(__import__("urllib.parse").parse.unquote(ck["value"]))["id"] == vid
+        flush_now(page)
+        assert wait_for(page, lambda: any(b["visitor_id"] == vid for b in reqs))
+        body = next(b for b in reqs if b["visitor_id"] == vid)
+        assert body["attribution"]["ad_id"] == "modeD" and "first_ad_id" not in body["attribution"]
+        page.goto(URL + "/store/products/kaban/")                        # same day, same id
+        assert wait_for(page, lambda: page.evaluate("window.postclick && window.postclick.visitorId()") == vid)
+        assert _local_keys(page) == []
+        browser.close()
+
+
+def test_ask_first_then_consent_and_withdraw():
+    with sync_playwright() as p:
+        browser, context, page, reqs = _mode_page(p, "ask_first")
+        page.goto(URL + "/store/")
+        assert wait_for(page, lambda: page.evaluate("window.postclick && window.postclick.visitorId()") is not None)
+        day = page.evaluate("window.postclick.visitorId()")
+        assert day.startswith("d-") and _local_keys(page) == []
+        page.evaluate("window.postclick.consent(true)")
+        assert page.evaluate("window.postclick.visitorId()") == day        # the day's id becomes persistent
+        assert page.evaluate("[localStorage.getItem('pc_v'), localStorage.getItem('pc_consent')]") == [day, "1"]
+        page.goto(URL + "/store/products/kaban/")
+        assert wait_for(page, lambda: page.evaluate("window.postclick && window.postclick.visitorId()") == day)
+        page.evaluate("window.postclick.consent(false)")
+        assert _local_keys(page) == [] and page.evaluate("window.postclick.visitorId()").startswith("d-")
+        browser.close()
+
+
+def test_without_config_the_page_uses_daily():
+    with sync_playwright() as p:
+        browser, context, page, reqs = _mode_page(p, None)
+        page.goto(URL + "/store/")
+        assert wait_for(page, lambda: page.evaluate("window.postclick && window.postclick.visitorId()") is not None, 6000)
+        assert page.evaluate("window.postclick.visitorId()").startswith("d-") and _local_keys(page) == []
+        flush_now(page)
+        assert wait_for(page, lambda: len(reqs) > 0)
+        browser.close()

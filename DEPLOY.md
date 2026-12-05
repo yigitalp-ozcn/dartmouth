@@ -1,6 +1,6 @@
 # Coolify'da kurulum
 
-Uygulama üç servisten oluşur: `db` (Postgres 16), `api` (FastAPI, takip kodu, toplama, demo mağaza) ve `web` (Next.js panel). Dışarıya yalnızca `web:3000` açılır. `/api/*`, `/t.js`, `/collect`, `/record`, `/store/*` ve `/health` istekleri `web` üzerinden `api`'ye iletilir, böylece her şey tek alan adında çalışır.
+Uygulama üç servisten oluşur: `db` (Postgres 16), `api` (FastAPI, takip kodu, toplama, demo mağaza) ve `web` (Next.js panel). Dışarıya yalnızca `web:3000` açılır. `/api/*`, `/t.js`, `/t-config`, `/collect`, `/record`, `/store/*` ve `/health` istekleri `web` üzerinden `api`'ye iletilir, böylece her şey tek alan adında çalışır.
 
 ## 1. Kaynağı oluştur
 1. Coolify'da **New Resource → Docker Compose** seç, repoyu bağla, dalı `core-analytics` yap.

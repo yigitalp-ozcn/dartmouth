@@ -12,13 +12,14 @@ from .config import WEB_ORIGINS
 from .db import init_schema
 from .heatmap.routes import router as heatmap_router
 from .meta import scheduler as meta_scheduler
+from .maintenance import retention
 from .meta.routes import router as meta_router
 from .query.admin import ensure_demo_site
 from .routes.analytics import router as analytics_router
 from .routes.sites import router as sites_router
 
 
-OPEN_CORS_PATHS = {"/collect", "/record", "/t.js"}
+OPEN_CORS_PATHS = {"/collect", "/record", "/t.js", "/t-config"}
 
 
 class OpenCollectCORS:
@@ -54,9 +55,9 @@ class OpenCollectCORS:
 async def lifespan(app: FastAPI):
     init_schema()
     ensure_demo_site()
-    task = meta_scheduler.start()
+    tasks = [t for t in (meta_scheduler.start(), retention.start()) if t]
     yield
-    if task:
+    for task in tasks:
         task.cancel()
         try:
             await task

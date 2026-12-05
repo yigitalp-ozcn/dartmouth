@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, ValidationError
 from user_agents import parse as parse_ua
@@ -306,6 +306,16 @@ def _ensure_session(c, site, sid, vid, started, ua_str, referrer=None, attr: Att
 
 
 # ---------- endpoints ----------
+@router.get("/t-config")
+def tracker_config(site: str):
+    """The site's consent mode for the tracker (metrics.md, "Consent mode"); browsers cache it for at most an hour."""
+    from ..query.privacy import consent_mode
+    mode = consent_mode(site) if SAFE_ID.match(site or "") else None
+    if mode is None:
+        raise HTTPException(404, "unknown site")
+    return JSONResponse({"consent_mode": mode}, headers={"Cache-Control": "public, max-age=3600"})
+
+
 @router.get("/t.js")
 def tracker_js():
     if not TRACKER_JS.exists():

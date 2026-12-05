@@ -21,7 +21,8 @@ def _row(r: dict, steps: list[dict]) -> dict:
             "ad_id": r["ad_id"], "utm_source": r["utm_source"], "utm_campaign": r["utm_campaign"], "source": r["source"],
             "landing_path": r["landing_path"], "furthest_step": furthest, "goal_reached": bool(r["goal_hit"]),
             "has_rage_click": r["has_rage_click"], "has_error": r["has_error"], "has_recording": r["has_recording"],
-            "recording": "ok" if r["has_recording"] and r.get("has_full_snapshot") else "missing"}
+            "recording": ("ok" if r["has_recording"] and r.get("has_full_snapshot")
+                          else "expired" if r.get("recording_deleted_at") else "missing")}
 
 
 def _session_select(goal, steps, params: dict) -> str:

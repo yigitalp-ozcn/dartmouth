@@ -26,22 +26,49 @@ import { record } from 'rrweb';
     var mem = {};
     return {
       get: function (k) { try { var v = get().getItem(k); return v === null ? (mem[k] || null) : v; } catch (e) { return mem[k] || null; } },
-      set: function (k, v) { mem[k] = v; try { get().setItem(k, v); } catch (e) {} }
+      set: function (k, v) { mem[k] = v; try { get().setItem(k, v); } catch (e) {} },
+      del: function (k) { delete mem[k]; try { get().removeItem(k); } catch (e) {} }
     };
   }
   function getCookie(n) {
     var m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]*)'));
     return m ? decodeURIComponent(m[1]) : null;
   }
-  function setCookie(n, v) {
-    try { document.cookie = n + '=' + encodeURIComponent(v) + '; path=/; max-age=1800; SameSite=Lax'; } catch (e) {}
+  function setCookie(n, v, expires) {
+    var life = expires ? '; expires=' + expires.toUTCString() : '; max-age=1800';
+    try { document.cookie = n + '=' + encodeURIComponent(v) + '; path=/' + life + '; SameSite=Lax'; } catch (e) {}
   }
+  function delCookie(n) { try { document.cookie = n + '=; path=/; max-age=0; SameSite=Lax'; } catch (e) {} }
+
   function parse(s) { try { return JSON.parse(s); } catch (e) { return null; } }
   function now() { return Date.now(); }
 
-  // ---- visitor ----
-  var visitorId = LS.get('pc_v');
-  if (!visitorId) { visitorId = uuid(); LS.set('pc_v', visitorId); }
+  // ---- visitor: decided by the site's consent mode (contracts/metrics.md, "Consent mode") ----
+  // persistent: localStorage pc_v; daily: cookie pc_vd until the next local midnight, nothing in localStorage;
+  // ask_first: daily until postclick.consent(true), then persistent (pc_consent remembers it)
+  var MODE = null, visitorId = null, persistentId = false;
+  function midnight() { var d = new Date(); d.setHours(24, 0, 0, 0); return d; }
+  function dailyId() {
+    var day = new Date().toDateString(), c = parse(getCookie('pc_vd'));
+    if (c && c.d === day && c.id) return c.id;
+    var id = 'd-' + uuid();
+    setCookie('pc_vd', JSON.stringify({ d: day, id: id }), midnight());
+    return id;
+  }
+  function forgetPersistent() { ['pc_v', 'pc_first', 'pc_sess', 'pc_consent'].forEach(LS.del); }
+  function resolveVisitor() {
+    persistentId = MODE === 'persistent' || (MODE === 'ask_first' && LS.get('pc_consent') === '1');
+    if (persistentId) {
+      visitorId = LS.get('pc_v');
+      if (!visitorId) { visitorId = uuid(); LS.set('pc_v', visitorId); }
+      delCookie('pc_vd');
+    } else {
+      forgetPersistent();
+      visitorId = dailyId();
+    }
+  }
+  // session state: localStorage with a persistent id, else only the 30-minute cookie
+  function getSess() { return parse(persistentId ? LS.get('pc_sess') : getCookie('pc_sid')); }
 
   // ---- attribution from URL ----
   function readUrlAttr() {
@@ -53,7 +80,7 @@ import { record } from 'rrweb';
   // ---- session ----
   var sess = null, isNewSession = false;
   function loadSession() {
-    var s = parse(LS.get('pc_sess'));
+    var s = getSess();
     var t = now();
     if (s && s.id && t - s.last < SESSION_MS) { sess = s; sess.last = t; isNewSession = false; }
     else {
@@ -69,18 +96,18 @@ import { record } from 'rrweb';
         isNewSession = true;
       }
     }
-    if (!LS.get('pc_first') && sess.attr && sess.attr.ad_id) LS.set('pc_first', JSON.stringify(sess.attr));
+    if (persistentId && !LS.get('pc_first') && sess.attr && sess.attr.ad_id) LS.set('pc_first', JSON.stringify(sess.attr));
     saveSession();
   }
   function saveSession() {
     var j = JSON.stringify(sess);
-    LS.set('pc_sess', j);
+    if (persistentId) LS.set('pc_sess', j);
     setCookie('pc_sid', j);
     if (sess.attr && Object.keys(sess.attr).length) setCookie('pc_attr', JSON.stringify(sess.attr));
   }
   var rotated = false;
   function touch() {
-    var s = parse(LS.get('pc_sess'));
+    var s = getSess();
     var t = now();
     if (s && s.id) {
       if (s.id === sess.id) {
@@ -100,9 +127,8 @@ import { record } from 'rrweb';
     } else { sess.last = t; }
     saveSession();
   }
-  loadSession();
   function sharedLast() {
-    var s = parse(LS.get('pc_sess'));
+    var s = getSess();
     return Math.max(sess.last || 0, (s && s.id === sess.id && s.last) || 0);
   }
 
@@ -176,8 +202,9 @@ import { record } from 'rrweb';
   }
 
   // ---- event queue ----
-  var queue = [];
+  var queue = [], pending = [], started = false;
   function push(ev) {
+    if (!started) { pending.push(ev); return; }
     touch();
     if (rotated) { rotated = false; queue.push(mk('page_view', { title: document.title })); try { record.takeFullSnapshot(true); } catch (e) {} }
     queue.push(ev);
@@ -190,8 +217,9 @@ import { record } from 'rrweb';
   function emit(type, extra) { push(mk(type, extra)); }
 
   function flush(beacon) {
+    if (!started) { if (!beacon) return; start('daily'); }
     if (!queue.length) return;
-    var attribution = {}, first = parse(LS.get('pc_first'));
+    var attribution = {}, first = persistentId ? parse(LS.get('pc_first')) : null;
     for (var ak in (sess.attr || {})) attribution[ak] = sess.attr[ak];
     if (first && first.ad_id) attribution.first_ad_id = String(first.ad_id).slice(0, 200);
     var body;
@@ -274,7 +302,18 @@ import { record } from 'rrweb';
   // ---- custom API ----
   window.postclick = {
     track: function (name, props) { emit(String(name), { props: cleanProps(props) }); },
-    site: SITE, visitor_id: visitorId
+    site: SITE,
+    /** the id the site may show to the visitor (data requests); null until the mode is known */
+    visitorId: function () { return visitorId; },
+    /** ask_first: true keeps a persistent id from now on (starting from today's id); false forgets it */
+    consent: function (yes) {
+      if (yes) {
+        LS.set('pc_consent', '1');
+        if (MODE === 'ask_first' && !persistentId) { if (!LS.get('pc_v') && visitorId) LS.set('pc_v', visitorId); }
+      } else { forgetPersistent(); }
+      if (started) { resolveVisitor(); window.postclick.visitor_id = visitorId; saveSession(); }
+    },
+    visitor_id: null
   };
 
   (window.__pcq || []).forEach(function (a) { window.postclick.track(a[0], a[1]); });
@@ -295,6 +334,7 @@ import { record } from 'rrweb';
     });
   } catch (e) {}
   function flushRecord(beacon) {
+    if (!started) { if (!beacon) return; start('daily'); }
     if (!recBuf.length) return;
     var events = recBuf; recBuf = [];
     // split into <=~55KB pieces for beacons
@@ -316,12 +356,31 @@ import { record } from 'rrweb';
     });
   }
 
+  // ---- start once the consent mode is known ----
+  function start(mode) {
+    if (started) return;
+    MODE = mode === 'ask_first' || mode === 'persistent' ? mode : 'daily';
+    resolveVisitor();
+    window.postclick.visitor_id = visitorId;
+    loadSession();
+    started = true;
+    var evs = pending; pending = [];
+    evs.forEach(push);
+  }
+  try {
+    fetch(BASE + '/t-config?site=' + encodeURIComponent(SITE), { credentials: 'omit', mode: 'cors' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (c) { start(c && c.consent_mode); }, function () { start('daily'); });
+  } catch (e) { start('daily'); }
+  setTimeout(function () { start('daily'); }, 3000);
+
   // ---- timers + pagehide ----
   setInterval(function () { flush(false); }, 3000);
   setInterval(function () { flushRecord(false); }, 5000);
   var ended = false;
   function end() {
     if (ended) return; ended = true;
+    if (!started) start('daily');
     // an idle tab whose session expired must not rotate into a ghost session
     if (now() - sharedLast() >= SESSION_MS) { flush(true); flushRecord(true); return; }
     emit('scroll', { scroll_pct: maxScroll });
