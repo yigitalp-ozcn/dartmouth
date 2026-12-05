@@ -125,7 +125,7 @@ def test_panel_navigation_and_real_recording():
             page.get_by_text("URL parametrelerini kopyala", exact=True).wait_for()
             page.keyboard.press("Escape")
             (OUT / "attribution-masking.json").write_text(json.dumps(evidence, indent=2), encoding="utf8")
-        sessions = page.request.get(URL + "/api/sessions", params={"site": "demo" if os.getenv("E2E_MODE", "sample") == "sample" else site, "limit":50}).json()
+        sessions = page.request.get(URL + "/api/sessions", params={"site": "demo" if os.getenv("E2E_MODE", "sample") == "sample" else site, "limit":500}).json()
         replay_rows = [next(r for r in sessions["rows"] if r["has_recording"])]
         if os.getenv("E2E_MODE", "sample") == "live":
             replay_rows = [r for r in sessions["rows"] if r["has_recording"]]
@@ -393,10 +393,132 @@ def _meta_copy_of_demo(source):
                       (META_E2E_SITE,))
 
 
+def _ad_order(page):
+    """Ad names in the Meta tree, top to bottom (all sets expanded)."""
+    return [t.strip() for t in page.locator("tbody tr td:first-child button.truncate").all_inner_texts()]
+
+
+def _insights_screens(page):
+    """Lost money and measurement audit on the sample site (contracts/design.md)."""
+    from app import query as q
+    tree = q.meta_campaigns(q.Filters(site="demo"))
+    lost = {a["name"]: a["lost_money"] for c in tree["campaigns"] for s in c["adsets"] for a in s["ads"]}
+    expected_order = sorted(lost, key=lambda n: -lost[n])
+
+    # Genel bakış: lost money card with the tree's total and the top loser
+    open_panel(page, "/?site=demo")
+    card = page.get_by_role("region", name="Kaybedilen para")
+    card.wait_for()
+    expect(card).to_contain_text("En çok kaybettiren")
+    expect(card).to_contain_text("Kış kabanı — video")
+    total_text = card.get_by_test_id("lost-money-total").inner_text()
+    assert "₺" in total_text
+    card.get_by_role("button", name="Kaybedilen para nasıl hesaplanır?").hover()
+    expect(page.locator("[data-slot=tooltip-content]").last).to_contain_text("diğer reklamların ortalama dönüşümüyle")
+    page.screenshot(path=str(OUT / "insights-overview.png"), full_page=True)
+    card.get_by_role("link", name="Reklamları gör").click()
+    page.wait_for_url(re.compile(r"/campaigns"))
+
+    # Kampanyalar > Meta reklamları > Harcama: loss columns, default sort, info icon, no false cost note
+    open_panel(page, "/campaigns?site=demo")
+    expect(page.get_by_role("tab", name="Harcama")).to_have_attribute("aria-selected", "true")
+    assert page.get_by_text("filtresi açıkken Meta harcaması bölünemez", exact=False).count() == 0
+    for name in ["Kaban — mobil", "Kaban — geniş kitle", "Triko — ilgi alanı", "Yeniden pazarlama"]:
+        page.get_by_role("button", name=name).click()
+    assert _ad_order(page) == expected_order, (_ad_order(page), expected_order)
+    tfoot = page.locator("tfoot").inner_text()
+    assert total_text in tfoot, (total_text, tfoot)  # overview card total = tree total
+    head = page.get_by_role("columnheader", name=re.compile("Kaybedilen para"))
+    expect(head).to_have_attribute("aria-sort", "descending")
+    page.locator("thead").get_by_role("button", name="Kaybedilen para nasıl hesaplanır?").hover()
+    expect(page.locator("[data-slot=tooltip-content]").last).to_contain_text("Reklamların ortalama dönüşümü: %")
+    page.screenshot(path=str(OUT / "insights-campaigns.png"), full_page=True)
+    # sorting: ascending lost money, then by spend
+    page.get_by_role("button", name="Kaybedilen para sütununa göre sırala").click()
+    expect(head).to_have_attribute("aria-sort", "ascending")
+    assert _ad_order(page)[-1] == expected_order[0]
+    page.get_by_role("button", name="Harcama sütununa göre sırala").click()
+    expect(page.get_by_role("columnheader", name=re.compile("^Harcama"))).to_have_attribute("aria-sort", "descending")
+    page.get_by_role("button", name="Günlük kayıp sütununa göre sırala").click()
+    page.get_by_role("button", name="Kaybedilen para sütununa göre sırala").click()
+    expect(head).to_have_attribute("aria-sort", "descending")
+    # step-by-step sheet
+    page.get_by_role("button", name="Kış kabanı — video").click()
+    sheet = page.get_by_role("dialog")
+    for label in ["Oturum", "Gerçek hedef", "Kıyas oranı", "Beklenen hedef", "Harcama", "Kaybedilen para"]:
+        expect(sheet).to_contain_text(label)
+    page.wait_for_timeout(400)  # let the sheet finish sliding in
+    page.screenshot(path=str(OUT / "insights-ad-sheet.png"), full_page=True)
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+
+    # a device filter: cost note appears, loss cells are "—" with an explanation
+    open_panel(page, "/campaigns?site=demo&device=mobile")
+    page.get_by_text("filtresi açıkken Meta harcaması bölünemez", exact=False).wait_for()
+    page.get_by_role("button", name="Kış 2026").wait_for()
+
+    # Ölçüm denetimi
+    open_panel(page, "/campaigns?site=demo")
+    page.get_by_role("tab", name="Ölçüm denetimi").click()
+    page.get_by_text("görüntüleme sonrası dönüşümleri", exact=False).wait_for()
+    page.get_by_text("hedefe ulaşan oturum", exact=False).wait_for()
+    rows = page.locator("table tbody tr")
+    expect(rows.first).to_contain_text("Geri dönen müşteriler")
+    expect(rows.first).to_contain_text("Meta fazla sayıyor")
+    expect(rows.nth(1)).to_contain_text("Triko")
+    expect(rows.nth(1)).to_contain_text("Meta az sayıyor")
+    expect(rows.nth(2)).to_contain_text("Tutarlı")
+    page.get_by_text("Meta fazla sayıyor", exact=True).first.hover()
+    expect(page.locator("[data-slot=tooltip-content]").last).to_contain_text("Events Manager")
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(400)
+    page.get_by_text("Meta az sayıyor", exact=True).first.hover()
+    expect(page.locator("[data-slot=tooltip-content]").last).to_contain_text("Pixel")
+    page.wait_for_timeout(400)
+    page.screenshot(path=str(OUT / "insights-audit.png"), full_page=True)
+    page.get_by_role("tab", name="Harcama").click()
+    page.get_by_role("tab", name="Ölçüm denetimi").click()
+
+    # Ayarlar > Hedefler: Meta mapping, change and restore; audit follows
+    page.get_by_role("link", name="Eşlemeyi değiştir").first.click()
+    page.wait_for_url(re.compile(r"/settings\?.*tab=goals"))
+    picker = page.get_by_role("button", name="Satın alma: Meta'daki karşılığı")
+    expect(picker).to_contain_text("offsite_conversion.fb_pixel_purchase")
+    picker.click()
+    expect(page.get_by_role("option", name="omni_purchase")).to_be_visible()
+    page.wait_for_timeout(400)
+    page.screenshot(path=str(OUT / "insights-goal-mapping.png"), full_page=True)
+    page.get_by_role("option", name="Eşleme yok").click()
+    expect(picker).to_contain_text("Eşleme yok")
+    page.get_by_text("Kaydedildi").first.wait_for()
+    open_panel(page, "/campaigns?site=demo")
+    page.get_by_role("tab", name="Ölçüm denetimi").click()
+    page.get_by_text("Meta'daki karşılığı seçilmemiş", exact=False).wait_for()
+    open_panel(page, "/settings?site=demo&tab=goals")
+    picker = page.get_by_role("button", name="Satın alma: Meta'daki karşılığı")
+    picker.click()
+    page.get_by_placeholder("Olay türü seç ya da yaz").fill("purchase_custom_test")
+    page.get_by_role("option", name="“purchase_custom_test” kullan").click()
+    expect(picker).to_contain_text("purchase_custom_test")
+    picker.click()
+    page.get_by_role("option", name="offsite_conversion.fb_pixel_purchase").click()
+    expect(picker).to_contain_text("offsite_conversion.fb_pixel_purchase")
+    page.get_by_role("link", name=re.compile("Olaylar ve hedefler sayfasına git")).click()
+    page.wait_for_url(re.compile(r"/events"))
+
+    # OAuth error_code=200 is explained in Turkish
+    open_panel(page, "/settings?site=demo&tab=meta&meta_error=permissions")
+    page.get_by_text("Meta izin vermedi", exact=False).first.wait_for()
+
+
 def test_meta_screens():
     """Every Meta button on the sample site, the wizard's Meta step and disconnect; no browser errors."""
     if os.getenv("E2E_MODE", "sample") != "sample":
         pytest.skip("Sample interaction matrix")
+    from app.seed.gen import run as reseed
+    from app.seed.record import attach
+    reseed(verbose=False)  # earlier sweeps edit the demo goals; the Meta story needs the seeded state
+    attach(verbose=False)  # as `python -m app.seed` does, so later runs still find recordings
     OUT.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
         browser = p.chromium.launch()
@@ -430,7 +552,7 @@ def test_meta_screens():
         assert page.get_by_role("link", name="Meta hesabını bağla").count() == 0
         for name in ["Kaban — mobil", "Kaban — geniş kitle", "Triko — ilgi alanı", "Yeniden pazarlama"]:
             page.get_by_role("button", name=name).click()
-        page.get_by_role("link", name="Kış kabanı — video").wait_for()
+        page.get_by_role("button", name="Kış kabanı — video").wait_for()
         expect(page.get_by_text("Kısmi", exact=True).first).to_be_visible()
         assert "₺" in page.locator("tfoot").inner_text()
         page.get_by_text("Europe/Istanbul", exact=False).first.wait_for()
@@ -441,8 +563,13 @@ def test_meta_screens():
             page.get_by_role("tab", name=tab, exact=True).click()
             page.wait_for_timeout(500)
         page.get_by_role("button", name="Kaban — mobil").click()
-        page.get_by_role("link", name="Kış kabanı — video").click()
+        page.get_by_role("button", name="Kış kabanı — video").click()
+        sheet = page.get_by_role("dialog")
+        expect(sheet).to_contain_text("Kaybedilen para hesabı")
+        sheet.get_by_role("link", name="Bu reklamın oturumları").click()
         page.wait_for_url(re.compile(r"/sessions\?.*ad_id=120210000000000001"))
+
+        _insights_screens(page)
 
         # Not connected: page works as before, spend hidden, CTA shown
         _meta_copy_of_demo(None)

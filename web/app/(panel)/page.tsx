@@ -6,6 +6,7 @@ import { PageFrame } from "@/components/page-frame";
 import { KpiCard } from "@/components/kpi-card";
 import { EmptyState, ErrorState, KpiSkeletons, CardSkeleton, TableSkeleton } from "@/components/states";
 import { OverviewChart } from "@/components/overview-chart";
+import { LostMoneyCard } from "@/components/overview/lost-money-card";
 import { useOverview, request } from "@/lib/api";
 import { iso, useFilters } from "@/lib/filters";
 import { T, PAGES } from "@/lib/copy";
@@ -46,6 +47,7 @@ export default function OverviewPage() {
                 onClick={() => f.set({ goal: String(goal.id) })} />)}
             </section>
           ) : <EmptyState title="Henüz hedef seçilmedi" body="Dönüşümleri ölçmek için bir hedef tanımla." cta="Hedef seç" href={f.href("/setup")} />}
+          <LostMoneyCard />
           <section className="rounded-xl border bg-card p-4 shadow-sm">
             <h2 className="mb-3 text-sm font-semibold">{overview.goal?.name ?? "Oturumlar"} · Günlük oturum sayısı</h2>
             <OverviewChart data={chart} label={overview.goal?.name ?? T.sessions} />

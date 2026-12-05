@@ -2,13 +2,14 @@
 import { useState } from "react";
 import { Link2, Megaphone } from "lucide-react";
 import { CampaignTable, dimensionLabels } from "@/components/ad-filter";
+import { MeasurementAudit } from "@/components/campaigns/measurement-audit";
 import { MetaTree } from "@/components/campaigns/meta-tree";
 import { PageFrame } from "@/components/page-frame";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { metaConnectUrl, useCampaigns, useMetaCampaigns, useMetaStatus } from "@/lib/api";
-import { META, PAGES } from "@/lib/copy";
+import { INSIGHTS, META, PAGES } from "@/lib/copy";
 import { useFilters } from "@/lib/filters";
 import type { CampaignDimension } from "@/lib/types";
 
@@ -35,6 +36,7 @@ export default function CampaignsPage() {
   const meta = useMetaCampaigns();
   const hasMeta = !!status.data?.connected || (meta.data?.campaigns.length ?? 0) > 0;
   const [picked, setPicked] = useState<View | null>(null);
+  const [metaTab, setMetaTab] = useState<"spend" | "audit">("spend");
   const view: View = picked ?? (hasMeta ? "meta" : "utm_campaign");
   const dimension: CampaignDimension = view === "meta" ? "utm_campaign" : view;
   const query = useCampaigns(dimension);
@@ -50,11 +52,18 @@ export default function CampaignsPage() {
         </TabsList>
       </Tabs>
       {view === "meta" ? (
-        <>
-          {meta.isLoading && <TableSkeleton />}
-          {meta.isError && <ErrorState error={meta.error} onRetry={() => meta.refetch()} />}
-          {meta.data && <MetaTree data={meta.data} />}
-        </>
+        <Tabs value={metaTab} onValueChange={(v) => setMetaTab(v as "spend" | "audit")}>
+          <TabsList variant="line" aria-label={META.viewMeta}>
+            <TabsTrigger value="spend">{INSIGHTS.tabSpend}</TabsTrigger>
+            <TabsTrigger value="audit">{INSIGHTS.tabAudit}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="spend" className="pt-3">
+            {meta.isLoading && <TableSkeleton />}
+            {meta.isError && <ErrorState error={meta.error} onRetry={() => meta.refetch()} />}
+            {meta.data && <MetaTree data={meta.data} />}
+          </TabsContent>
+          <TabsContent value="audit" className="pt-3"><MeasurementAudit /></TabsContent>
+        </Tabs>
       ) : (
         <>
           {query.isLoading && <TableSkeleton />}

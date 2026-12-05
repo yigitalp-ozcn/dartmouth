@@ -1,15 +1,42 @@
 "use client";
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, ChevronRight, Info, ImageOff } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Info, ImageOff } from "lucide-react";
+import { AdLossSheet } from "@/components/campaigns/ad-loss-sheet";
 import { LinkStatusBadge } from "@/components/meta/link-check";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFilters } from "@/lib/filters";
-import { META } from "@/lib/copy";
+import { INSIGHTS, META } from "@/lib/copy";
 import { int, money, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { MetaCampaigns, MetaMetrics } from "@/lib/types";
+import type { MetaAdRow, MetaCampaigns, MetaMetrics } from "@/lib/types";
 
-const COLS: { key: keyof MetaMetrics; label: string; kind: "money" | "int" | "pct" }[] = [
+type SortKey = "spend" | "impressions" | "inline_link_clicks" | "sessions" | "click_to_site" | "goal_sessions" | "cvr"
+  | "cost_per_session" | "cost_per_goal" | "lost_money" | "lost_per_day";
+type Sort = { key: SortKey; dir: "asc" | "desc" };
+const DEFAULT_SORT: Sort = { key: "lost_money", dir: "desc" };
+
+/** True while a filter Meta cannot split (device, browser, source, missing attribution) is selected. */
+export function useSessionOnlyFilter() {
+  const f = useFilters();
+  const sp = useSearchParams();
+  return !!(f.device || sp.get("source") || sp.get("browser") || sp.get("missing"));
+}
+
+/** Sort rows by a metric; null values always last, ties by name. */
+function sortRows<T extends MetaMetrics & { name: string | null; id: string | null }>(rows: T[], s: Sort): T[] {
+  return [...rows].sort((a, b) => {
+    const x = a[s.key], y = b[s.key];
+    if (x === null && y === null) return (a.name ?? a.id ?? "").localeCompare(b.name ?? b.id ?? "", "tr");
+    if (x === null) return 1;
+    if (y === null) return -1;
+    if (x !== y) return s.dir === "desc" ? y - x : x - y;
+    return (a.name ?? a.id ?? "").localeCompare(b.name ?? b.id ?? "", "tr");
+  });
+}
+
+const COLS: { key: SortKey; label: string; kind: "money" | "int" | "pct" | "loss" }[] = [
   { key: "spend", label: META.colSpend, kind: "money" },
   { key: "impressions", label: META.colImpressions, kind: "int" },
   { key: "inline_link_clicks", label: META.colLinkClicks, kind: "int" },
@@ -19,15 +46,69 @@ const COLS: { key: keyof MetaMetrics; label: string; kind: "money" | "int" | "pc
   { key: "cvr", label: META.colCvr, kind: "pct" },
   { key: "cost_per_session", label: META.colCps, kind: "money" },
   { key: "cost_per_goal", label: META.colCpg, kind: "money" },
+  { key: "lost_money", label: INSIGHTS.colLost, kind: "loss" },
+  { key: "lost_per_day", label: INSIGHTS.colLostPerDay, kind: "loss" },
 ];
 
-function Cells({ m, currency }: { m: MetaMetrics; currency: string | null }) {
+function Explained({ text, children, className }: { text: string; children: React.ReactNode; className?: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span tabIndex={0} className={cn("cursor-help underline decoration-dotted underline-offset-4", className)} />}>{children}</TooltipTrigger>
+      <TooltipContent>{text}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function LossCell({ m, v, currency, costOk }: { m: MetaMetrics; v: number | null; currency: string | null; costOk: boolean }) {
+  if (v === null) {
+    const why = !costOk ? INSIGHTS.costHiddenCell : INSIGHTS.status[m.loss_status ?? ""] ?? INSIGHTS.status.low_data;
+    return <Explained text={why} className="text-muted-foreground">—</Explained>;
+  }
+  return (
+    <span className={cn(v > 0 && "font-medium text-red-700 dark:text-red-400")}>
+      {money(v, currency)}
+      {m.loss_partial && <Explained text={INSIGHTS.partialHint} className="ml-1 text-[11px] font-normal text-muted-foreground">{INSIGHTS.partial}</Explained>}
+    </span>
+  );
+}
+
+function Cells({ m, currency, costOk }: { m: MetaMetrics; currency: string | null; costOk: boolean }) {
   return <>{COLS.map((c) => {
     const v = m[c.key] as number | null;
     return <td key={c.key} className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
-      {c.kind === "money" ? money(v, currency) : c.kind === "pct" ? pct(v) : int(v)}
+      {c.kind === "loss" ? <LossCell m={m} v={v} currency={currency} costOk={costOk} />
+        : c.kind === "money" ? money(v, currency) : c.kind === "pct" ? pct(v) : int(v)}
     </td>;
   })}</>;
+}
+
+function HeaderCell({ col, sort, onSort, baseline }: {
+  col: (typeof COLS)[number]; sort: Sort; onSort: (k: SortKey) => void; baseline: number | null | undefined;
+}) {
+  const active = sort.key === col.key;
+  const Arrow = sort.dir === "desc" ? ArrowDown : ArrowUp;
+  return (
+    <th className="px-3 py-2.5 text-right font-medium" aria-sort={active ? (sort.dir === "desc" ? "descending" : "ascending") : "none"}>
+      <span className="inline-flex items-center justify-end gap-1">
+        {col.key === "lost_money" && (
+          <Tooltip>
+            <TooltipTrigger render={<button type="button" aria-label={INSIGHTS.lossInfoLabel} className="text-muted-foreground hover:text-foreground" />}>
+              <Info className="size-3.5" />
+            </TooltipTrigger>
+            <TooltipContent className="block max-w-sm space-y-1.5 text-left">
+              <p>{INSIGHTS.oneLiner}</p>
+              <p className="opacity-80">{INSIGHTS.formula}</p>
+              {baseline !== null && baseline !== undefined && <p className="font-medium">{INSIGHTS.baselineNow(pct(baseline, 1))}</p>}
+            </TooltipContent>
+          </Tooltip>
+        )}
+        <button type="button" onClick={() => onSort(col.key)} aria-label={INSIGHTS.sortBy(col.label)}
+          className={cn("inline-flex items-center gap-1 whitespace-nowrap hover:text-foreground", active && "text-foreground")}>
+          {col.label}{active && <Arrow className="size-3" />}
+        </button>
+      </span>
+    </th>
+  );
 }
 
 function Thumb({ src }: { src: string | null }) {
@@ -42,7 +123,14 @@ function Note({ children }: { children: React.ReactNode }) {
 
 export function MetaTree({ data }: { data: MetaCampaigns }) {
   const f = useFilters();
-  const [open, setOpen] = useState<Set<string>>(() => new Set(data.campaigns.slice(0, 1).map((c) => `c:${c.id}`)));
+  const filtered = useSessionOnlyFilter();
+  const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
+  const [detail, setDetail] = useState<MetaAdRow | null>(null);
+  const campaigns = useMemo(() => sortRows(data.campaigns, sort).map((c) => ({
+    ...c, adsets: sortRows(c.adsets, sort).map((s) => ({ ...s, ads: sortRows(s.ads, sort) })),
+  })), [data.campaigns, sort]);
+  const onSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === "desc" ? "asc" : "desc" } : { key, dir: "desc" }));
+  const [open, setOpen] = useState<Set<string>>(() => new Set(campaigns.slice(0, 1).map((c) => `c:${c.id}`)));
   const toggle = (k: string) => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const cur = data.currency;
   const label = (name: string | null, id: string | null) => name ?? id ?? "—";
@@ -50,7 +138,7 @@ export function MetaTree({ data }: { data: MetaCampaigns }) {
   return (
     <div className="space-y-4">
       {!data.connected && <Note>{META.disconnectedNote}</Note>}
-      {!data.cost_available && <Note>{META.costHidden}</Note>}
+      {!data.cost_available && filtered && <Note>{META.costHidden}</Note>}
       {data.timezone_name && <Note>{META.tzNote(data.timezone_name)}</Note>}
 
       <div className="overflow-auto rounded-xl border bg-card shadow-sm">
@@ -58,12 +146,12 @@ export function MetaTree({ data }: { data: MetaCampaigns }) {
           <thead className="sticky top-0 z-10 bg-card text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
             <tr>
               <th className="min-w-64 px-3 py-2.5 text-left font-medium">{META.colName}</th>
-              {COLS.map((c) => <th key={c.key} className="px-3 py-2.5 text-right font-medium">{c.label}</th>)}
+              {COLS.map((c) => <HeaderCell key={c.key} col={c} sort={sort} onSort={onSort} baseline={data.totals?.baseline_cvr} />)}
             </tr>
           </thead>
           <tbody className="divide-y">
-            {data.campaigns.length === 0 && <tr><td colSpan={COLS.length + 1} className="py-10 text-center text-muted-foreground">{META.noRows}</td></tr>}
-            {data.campaigns.map((c) => {
+            {campaigns.length === 0 && <tr><td colSpan={COLS.length + 1} className="py-10 text-center text-muted-foreground">{META.noRows}</td></tr>}
+            {campaigns.map((c) => {
               const ck = `c:${c.id}`;
               return (
                 <Fragment key={ck}>
@@ -73,7 +161,7 @@ export function MetaTree({ data }: { data: MetaCampaigns }) {
                         {open.has(ck) ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}{label(c.name, c.id)}
                       </button>
                     </td>
-                    <Cells m={c} currency={cur} />
+                    <Cells m={c} currency={cur} costOk={data.cost_available} />
                   </tr>
                   {open.has(ck) && c.adsets.map((s) => {
                     const sk = `s:${c.id}:${s.id}`;
@@ -85,7 +173,7 @@ export function MetaTree({ data }: { data: MetaCampaigns }) {
                               {open.has(sk) ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}{label(s.name, s.id)}
                             </button>
                           </td>
-                          <Cells m={s} currency={cur} />
+                          <Cells m={s} currency={cur} costOk={data.cost_available} />
                         </tr>
                         {open.has(sk) && s.ads.map((a) => (
                           <tr key={a.id} className="text-[13px]">
@@ -93,7 +181,7 @@ export function MetaTree({ data }: { data: MetaCampaigns }) {
                               <div className="flex items-center gap-2">
                                 <Thumb src={a.thumbnail_url} />
                                 <div className="min-w-0">
-                                  <Link href={f.href("/sessions", { ad_id: a.id })} className="block truncate font-medium hover:text-primary hover:underline">{label(a.name, a.id)}</Link>
+                                  <button type="button" onClick={() => setDetail(a)} title={INSIGHTS.openDetail} className="block max-w-full truncate text-left font-medium hover:text-primary hover:underline">{label(a.name, a.id)}</button>
                                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                                     <span className="font-mono">{a.id}</span>
                                     {a.link_status !== "ok" && <LinkStatusBadge status={a.link_status} />}
@@ -101,7 +189,7 @@ export function MetaTree({ data }: { data: MetaCampaigns }) {
                                 </div>
                               </div>
                             </td>
-                            <Cells m={a} currency={cur} />
+                            <Cells m={a} currency={cur} costOk={data.cost_available} />
                           </tr>
                         ))}
                       </Fragment>
@@ -111,13 +199,16 @@ export function MetaTree({ data }: { data: MetaCampaigns }) {
               );
             })}
           </tbody>
-          {data.totals && data.campaigns.length > 0 && (
+          {data.totals && campaigns.length > 0 && (
             <tfoot className="border-t-2 font-semibold">
-              <tr><td className="px-3 py-2">{META.total}</td><Cells m={data.totals} currency={cur} /></tr>
+              <tr><td className="px-3 py-2">{META.total}</td><Cells m={data.totals} currency={cur} costOk={data.cost_available} /></tr>
             </tfoot>
           )}
         </table>
       </div>
+
+      <AdLossSheet ad={detail} days={data.days} currency={cur} costOk={data.cost_available}
+        sessionsHref={detail ? f.href("/sessions", { ad_id: detail.id }) : ""} onClose={() => setDetail(null)} />
 
       {data.weak.length > 0 && (
         <SmallTable title={META.weakTitle} hint={META.weakHint} head={META.colCampaign}

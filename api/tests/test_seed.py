@@ -8,7 +8,9 @@ import pytest
 def seeded():
     init_schema()
     from app.seed.gen import run
+    from app.seed.record import attach
     run(verbose=False)
+    attach(verbose=False)  # keep the sample recordings the browser tests replay
 
 
 def test_sample_volume_and_campaigns():

@@ -7,7 +7,7 @@ import type {
   CampaignDimension, CampaignRow, Compare, CompareMetric, EventCatalogItem, Funnel, Goal, GoalInput,
   HeatmapClicks, HeatmapPage, HeatmapScroll, Overview, QueryResult, QuerySpec, Recording, SavedReport,
   SessionDetail, SessionsResponse, SetupInfo, Site,
-  AuthStatus, LinkCheck, MetaAdAccount, MetaCampaigns, MetaStatus,
+  AuthStatus, LinkCheck, MetaActionType, MetaAdAccount, MetaCampaigns, MetaMeasurement, MetaStatus,
 } from "./types";
 
 export { useSites, apiUrl, ApiError, request };
@@ -169,12 +169,22 @@ export function useMetaLinkCheck(siteId: string | undefined, enabled = true) {
   });
 }
 export const useMetaCampaigns = () => useFiltered<MetaCampaigns>("meta-campaigns", "/api/meta/campaigns");
+export const useMetaMeasurement = () => useFiltered<MetaMeasurement>("meta-measurement", "/api/meta/measurement");
+export function useMetaActionTypes(siteId?: string) {
+  const f = useFilters();
+  const site = siteId ?? f.site;
+  return useQuery({
+    queryKey: ["meta-action-types", site],
+    queryFn: () => request<MetaActionType[]>("/api/meta/action-types", { params: { site } }),
+    enabled: !!site,
+  });
+}
 export function useMetaMutations(siteId?: string) {
   const qc = useQueryClient();
   const f = useFilters();
   const site = siteId ?? f.site;
   const inv = () => {
-    for (const k of ["meta-status", "meta-accounts", "meta-link-check", "meta-campaigns"]) qc.invalidateQueries({ queryKey: [k] });
+    for (const k of ["meta-status", "meta-accounts", "meta-link-check", "meta-campaigns", "meta-measurement", "meta-action-types"]) qc.invalidateQueries({ queryKey: [k] });
   };
   return {
     sync: useMutation({ mutationFn: () => request<{ sync_running?: boolean; skipped?: string }>("/api/meta/sync", { method: "POST", body: JSON.stringify({ site }) }), onSettled: inv }),

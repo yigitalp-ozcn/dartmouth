@@ -195,8 +195,9 @@ export interface Goal {
   kind: string;
   match: string;
   is_primary: boolean;
+  meta_action_type: string | null;
 }
-export type GoalInput = Omit<Goal, "id">;
+export type GoalInput = Omit<Goal, "id" | "meta_action_type"> & { meta_action_type?: string | null };
 
 // ---- Meta (read-only)
 export interface MetaStatus {
@@ -242,7 +243,15 @@ export interface MetaMetrics {
   click_to_site: number | null;
   cost_per_session: number | null;
   cost_per_goal: number | null;
+  baseline_cvr: number | null;
+  expected_goals: number | null;
+  lost_money: number | null;
+  lost_per_day: number | null;
+  loss_status: LossStatus | null;
+  /** ad set / campaign / totals rows only */
+  loss_partial?: boolean | null;
 }
+export type LossStatus = "ok" | "low_data" | "no_baseline" | "no_spend";
 export interface MetaAdRow extends MetaMetrics {
   id: string;
   name: string | null;
@@ -267,10 +276,33 @@ export interface MetaCampaigns {
   currency: string | null;
   timezone_name: string | null;
   cost_available: boolean;
+  days: number;
   totals: MetaMetrics | null;
+  top_loss_ad: { id: string; name: string | null; lost_money: number } | null;
   campaigns: MetaCampaignRow[];
   weak: { campaign_name: string; campaign_id: string; sessions: number; goal_sessions: number; cvr: number }[];
   unmatched: { ad_id: string; sessions: number; goal_sessions: number; cvr: number }[];
+}
+export type AuditStatus = "consistent" | "over" | "under" | "insufficient" | "no_mapping";
+export interface MetaMeasurementRow {
+  ad_id: string;
+  ad_name: string | null;
+  campaign_name: string | null;
+  meta_count: number | null;
+  our_goal_sessions: number | null;
+  diff: number | null;
+  ratio: number | null;
+  status: AuditStatus | null;
+}
+export interface MetaMeasurement {
+  available: boolean;
+  goal: { id: number; name: string; meta_action_type: string | null } | null;
+  rows: MetaMeasurementRow[];
+  counts: Record<AuditStatus, number>;
+}
+export interface MetaActionType {
+  action_type: string;
+  days: number;
 }
 export interface AuthStatus {
   required: boolean;
