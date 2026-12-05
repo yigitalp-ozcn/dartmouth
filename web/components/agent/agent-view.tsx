@@ -83,7 +83,7 @@ export function AgentView() {
 
   const box = (big: boolean) => (
     <form onSubmit={(e) => { e.preventDefault(); send(input); }}
-      className={cn("rounded-2xl border bg-card shadow-sm transition focus-within:border-primary/50 focus-within:ring-3 focus-within:ring-primary/10", big ? "p-3" : "p-2")}>
+      className={cn("rounded-2xl border bg-card shadow-sm transition focus-within:border-border-strong focus-within:ring-0", big ? "p-3" : "p-2")}>
       <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={big ? 3 : 1} autoFocus={big && !off} disabled={off}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }}
         placeholder={T.agentPlaceholder} aria-label={T.agentPlaceholder}
@@ -114,7 +114,7 @@ export function AgentView() {
           {f.adId && <Button variant="outline" size="sm" disabled={busy || notReady || off} onClick={investigate}><Search />{AGENT.investigateAd}</Button>}
           {st && (st.mode === "llm" ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">
-              <span className="size-1.5 rounded-full bg-emerald-500" />{AGENT.model(st.model)}</span>
+              <span className="size-1.5 rounded-full bg-success" />{AGENT.model(st.model)}</span>
           ) : (
             <Tooltip>
               <TooltipTrigger render={<span tabIndex={0} data-testid="agent-off"
@@ -136,7 +136,7 @@ export function AgentView() {
               {threads.data?.map((t) => (
                 <li key={t.id}>
                   <button type="button" onClick={() => openThread(t.id)}
-                    className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition hover:bg-accent", String(t.id) === String(threadId) && "bg-accent font-medium")}>
+                    className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition hover:bg-muted", String(t.id) === String(threadId) && "bg-muted font-medium")}>
                     <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" /><span className="truncate">{t.title}</span>
                   </button>
                 </li>
@@ -149,9 +149,9 @@ export function AgentView() {
             <ul className="space-y-1.5">
               {pending.data?.slice(0, 5).map((p) => (
                 <li key={p.id}>
-                  <Link href={f.href("/campaigns", undefined, { keepAd: false })} className="block rounded-lg border bg-card p-2.5 text-sm shadow-sm transition hover:border-primary/40">
+                  <Link href={f.href("/campaigns", undefined, { keepAd: false })} className="block rounded-lg border bg-card p-2.5 text-sm shadow-sm transition hover:border-border-strong">
                     <span className="line-clamp-2 font-medium leading-snug">{p.title}</span>
-                    <span className="mt-1 block text-xs text-primary tabular-nums">{p.lost_per_day < 1 ? AGENT.lessThan(money(1, currency)) : AGENT.perDay(money(p.lost_per_day, currency))}</span>
+                    <span className="mt-1 block text-xs text-accent-text tabular-nums">{p.lost_per_day < 1 ? AGENT.lessThan(money(1, currency)) : AGENT.perDay(money(p.lost_per_day, currency))}</span>
                   </Link>
                 </li>
               ))}
@@ -162,7 +162,7 @@ export function AgentView() {
         <div className="min-w-0">
           {empty ? (
             <div className="mx-auto flex max-w-2xl flex-col items-center gap-5 py-10 text-center">
-              <div className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Sparkles className="size-6" /></div>
+              <div className="flex size-12 items-center justify-center rounded-2xl bg-accent-subtle text-accent-text"><Sparkles className="size-6" /></div>
               {off ? (
                 <div data-testid="agent-off-panel" className="w-full rounded-xl border border-dashed bg-card px-5 py-4 text-left">
                   <h2 className="text-base font-semibold">{AGENT.offTitle}</h2>
@@ -173,8 +173,8 @@ export function AgentView() {
                   <h2 className="text-base font-semibold">{(st?.reason_code && AGENT.reasons[st.reason_code]?.title) || AGENT.notReadyTitle}</h2>
                   <p className="mt-1 text-sm text-muted-foreground">{(st?.reason_code && AGENT.reasons[st.reason_code]?.body) || AGENT.notReadyBody}</p>
                   <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
-                    <Link href={f.href("/campaigns")} className="inline-flex items-center gap-1 text-primary hover:underline">{AGENT.notReadyCampaigns}<ArrowRight className="size-4" /></Link>
-                    <Link href={f.href("/settings", { tab: "meta" })} className="inline-flex items-center gap-1 text-primary hover:underline">{AGENT.notReadyMeta}<ArrowRight className="size-4" /></Link>
+                    <Link href={f.href("/campaigns")} className="inline-flex items-center gap-1 text-accent-text hover:underline">{AGENT.notReadyCampaigns}<ArrowRight className="size-4" /></Link>
+                    <Link href={f.href("/settings", { tab: "meta" })} className="inline-flex items-center gap-1 text-accent-text hover:underline">{AGENT.notReadyMeta}<ArrowRight className="size-4" /></Link>
                   </div>
                 </div>
               ) : (
@@ -185,7 +185,7 @@ export function AgentView() {
               )}
               <div className="w-full text-left">{box(true)}</div>
               <div className="flex flex-wrap justify-center gap-2">
-                {!off && sug.map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-full border bg-card px-3.5 py-1.5 text-sm text-muted-foreground shadow-sm transition hover:border-primary/40 hover:text-foreground">{s}</button>)}
+                {!off && sug.map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-full border bg-card px-3.5 py-1.5 text-sm text-muted-foreground shadow-sm transition hover:border-border-strong hover:text-foreground">{s}</button>)}
               </div>
               {chips}
             </div>

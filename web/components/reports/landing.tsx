@@ -20,18 +20,18 @@ export function ReportsLanding() {
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">Hazır raporlar</h2>
-          <Link href={f.href("/reports", { r: encodeSpec(DEFAULT_SPEC) })} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"><Plus className="size-4" />Boş rapor</Link>
+          <Link href={f.href("/reports", { r: encodeSpec(DEFAULT_SPEC) })} className="inline-flex items-center gap-1 text-sm font-medium text-accent-text hover:underline"><Plus className="size-4" />Boş rapor</Link>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           {PRESETS.map((p, i) => {
             const Icon = ICONS[i] ?? BarChart3;
             return (
               <Link key={p.title} href={f.href("/reports", { r: encodeSpec(p.spec) })}
-                className="group flex flex-col gap-2 rounded-xl border bg-card p-4 shadow-sm transition hover:border-primary/40 hover:shadow">
-                <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground"><Icon className="size-4.5" /></span>
+                className="group flex flex-col gap-2 rounded-xl border bg-card p-4 shadow-sm transition hover:border-border-strong hover:shadow">
+                <span className="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground"><Icon className="size-4.5" /></span>
                 <span className="text-sm font-semibold leading-snug">{p.title}</span>
                 <span className="text-xs text-muted-foreground">{p.body}</span>
-                <span className="mt-auto flex items-center gap-1 pt-1 text-xs font-medium text-primary opacity-0 transition group-hover:opacity-100">Raporu aç<ArrowRight className="size-3" /></span>
+                <span className="mt-auto flex items-center gap-1 pt-1 text-xs font-medium text-accent-text opacity-0 transition group-hover:opacity-100">Raporu aç<ArrowRight className="size-3" /></span>
               </Link>
             );
           })}
@@ -47,7 +47,7 @@ export function ReportsLanding() {
             return (
               <div key={r.id} className="flex items-center gap-3 px-4 py-3">
                 <Link href={f.href("/reports", { r: encodeSpec(s) })} className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium hover:text-primary">{r.name}</span>
+                  <span className="block truncate text-sm font-medium hover:text-accent-text">{r.name}</span>
                   <span className="text-xs text-muted-foreground">{s.event ? eventLabel(s.event) : "Tüm olaylar"} · {s.measures.map(measureLabel).join(", ")}
                     {s.breakdown.length ? ` · ${s.breakdown.map(fieldLabel).join(" × ")}` : ""}{s.granularity === "day" ? " · günlük" : s.granularity === "week" ? " · haftalık" : ""}</span>
                 </Link>

@@ -38,7 +38,7 @@ function LoginForm() {
       <label className="block text-sm font-medium">{AUTH.password}
         <Input type="password" autoFocus autoComplete="current-password" className="mt-1.5 h-9" value={password} onChange={(e) => setPassword(e.target.value)} />
       </label>
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <Button type="submit" className="w-full" disabled={!password || busy}>{busy && <Loader2 className="animate-spin" />}{AUTH.submit}</Button>
     </form>
   );
@@ -46,7 +46,7 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-zinc-50 p-6 dark:bg-background">
+    <main className="flex min-h-screen items-center justify-center bg-background p-6">
       <Suspense><LoginForm /></Suspense>
     </main>
   );

@@ -38,7 +38,7 @@ export function CampaignTable({ dimension, rows }: { dimension: CampaignDimensio
   const f = useFilters();
   const columns: Column<CampaignRow>[] = [
     { key: "group", header: dimensionLabels[dimension], sortValue: (r) => r.key, cell: (r) =>
-      <Link className="font-medium hover:text-primary hover:underline" href={f.href("/sessions",
+      <Link className="font-medium hover:text-accent-text hover:underline" href={f.href("/sessions",
         r.key === null ? { [dimension]: null, missing: dimension } : { [dimension]: r.key })}>
         {dimension === "source" ? sourceLabel(r.key) : r.key ?? missingDimensionLabel(dimension)}
       </Link> },

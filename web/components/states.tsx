@@ -11,7 +11,7 @@ export function EmptyState({ title, body, cta, href, onClick, icon, className }:
 }) {
   return (
     <div className={cn("flex flex-col items-center justify-center rounded-xl border border-dashed bg-card px-6 py-14 text-center", className)}>
-      <div className="mb-3 flex size-10 items-center justify-center rounded-full bg-accent text-accent-foreground">{icon ?? <Inbox className="size-5" />}</div>
+      <div className="mb-3 flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">{icon ?? <Inbox className="size-5" />}</div>
       <h3 className="text-base font-semibold">{title}</h3>
       {body && <p className="mt-1 max-w-md text-sm text-muted-foreground">{body}</p>}
       {cta && href && <Link href={href} className={cn(buttonVariants(), "mt-4")}>{cta}</Link>}
@@ -24,7 +24,7 @@ export function ErrorState({ error, onRetry, className }: { error?: unknown; onR
   const msg = error instanceof Error && error.message ? error.message : T.errorBody;
   return (
     <div className={cn("flex flex-col items-center justify-center rounded-xl border bg-card px-6 py-12 text-center", className)}>
-      <div className="mb-3 flex size-10 items-center justify-center rounded-full bg-red-50 text-red-600 dark:bg-red-500/15"><AlertTriangle className="size-5" /></div>
+      <div className="mb-3 flex size-10 items-center justify-center rounded-full bg-danger-subtle text-danger"><AlertTriangle className="size-5" /></div>
       <h3 className="text-base font-semibold">{T.errorTitle}</h3>
       <p className="mt-1 max-w-md text-sm text-muted-foreground">{msg}</p>
       {onRetry && <Button variant="outline" className="mt-4" onClick={onRetry}>{T.retry}</Button>}

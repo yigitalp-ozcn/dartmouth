@@ -14,6 +14,7 @@ import { LinkCheckTable } from "@/components/meta/link-check";
 import { cn } from "@/lib/utils";
 import { eventLabel } from "@/components/reports/spec";
 import type { EventCatalogItem, SetupInfo } from "@/lib/types";
+import { NATIVE_SELECT } from "@/components/field-classes";
 
 const STEPS = ["Takip kodu", "Hedef", META.stepLabel, "URL parametreleri"];
 
@@ -49,12 +50,12 @@ function Progress({ step }: { step: number }) {
         <li key={s} className={cn("flex items-center", i < STEPS.length - 1 && "flex-1")}>
           <div className="flex items-center gap-2">
             <span className={cn("flex size-7 items-center justify-center rounded-full border text-xs font-semibold tabular-nums transition",
-              i < step ? "border-primary bg-primary text-primary-foreground" : i === step ? "border-primary text-primary ring-4 ring-primary/15" : "text-muted-foreground")}>
+              i < step ? "border-accent bg-accent text-accent-foreground" : i === step ? "border-accent text-accent-text" : "text-muted-foreground")}>
               {i < step ? <Check className="size-3.5" /> : i + 1}
             </span>
             <span className={cn("hidden text-sm sm:inline", i === step ? "font-medium" : "text-muted-foreground")}>{s}</span>
           </div>
-          {i < STEPS.length - 1 && <div className={cn("mx-3 h-px flex-1", i < step ? "bg-primary" : "bg-border")} />}
+          {i < STEPS.length - 1 && <div className={cn("mx-3 h-px flex-1", i < step ? "bg-accent" : "bg-border")} />}
         </li>
       ))}
     </ol>
@@ -90,7 +91,7 @@ export function SetupWizard() {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-50 dark:bg-background">
+    <div className="min-h-screen bg-background">
       <header className="mx-auto flex max-w-3xl items-center justify-between px-6 pt-6">
         <Link href="/" className="flex items-center gap-2 text-sm font-semibold">
           <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground"><Sparkles className="size-4" /></span>{BRAND}
@@ -120,7 +121,7 @@ export function SetupWizard() {
                     <form onSubmit={submit} className="space-y-3">
                       <label className="block text-sm font-medium">Site adı<Input className="mt-1.5 h-9" value={name} onChange={(e) => setName(e.target.value)} placeholder="Lina Studio" /></label>
                       <label className="block text-sm font-medium">Alan adı<Input className="mt-1.5 h-9" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="linastudio.com" /></label>
-                      {create.isError && <p className="text-sm text-red-600">Site oluşturulamadı: {(create.error as Error).message}</p>}
+                      {create.isError && <p className="text-sm text-danger">Site oluşturulamadı: {(create.error as Error).message}</p>}
                       <Button type="submit" className="w-full" disabled={!name.trim() || !domain.trim() || create.isPending}>
                         {create.isPending && <Loader2 className="animate-spin" />}Devam et
                       </Button>
@@ -128,7 +129,7 @@ export function SetupWizard() {
                   ) : (
                     <ul className="space-y-1.5">
                       {real.map((s) => (
-                        <li key={s.id}><button type="button" onClick={() => setSiteId(s.id)} className="flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-left text-sm transition hover:border-primary/40">
+                        <li key={s.id}><button type="button" onClick={() => setSiteId(s.id)} className="flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-left text-sm transition hover:border-border-strong">
                           <span><b className="font-medium">{s.name}</b><span className="ml-2 text-muted-foreground">{s.domain}</span></span><ArrowRight className="size-4 text-muted-foreground" />
                         </button></li>
                       ))}
@@ -144,7 +145,7 @@ export function SetupWizard() {
                     {<button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setSiteId("")}>Değiştir</button>}
                   </div>
                   {setup.isLoading && <div className="h-20 animate-pulse rounded-lg bg-muted" />}
-                  {setup.isError && <p className="text-sm text-red-600">Kurulum bilgisi alınamadı. Sunucu çalışıyor mu?</p>}
+                  {setup.isError && <p className="text-sm text-danger">Kurulum bilgisi alınamadı. Sunucu çalışıyor mu?</p>}
                   {setup.data && (
                     <Tabs defaultValue="self">
                       <TabsList>
@@ -175,13 +176,13 @@ export function SetupWizard() {
                   )}
 
                   {setup.data && (
-                    <div className={cn("flex items-center gap-3 rounded-xl border px-4 py-3 transition", got ? "border-emerald-200 bg-emerald-50 dark:border-emerald-500/30 dark:bg-emerald-500/10" : "bg-muted/30")}>
-                      {got ? <CheckCircle2 className="size-5 text-emerald-600" /> : <span className="relative flex size-3"><span className="absolute inline-flex size-full animate-ping rounded-full bg-primary/60" /><span className="relative inline-flex size-3 rounded-full bg-primary" /></span>}
+                    <div className={cn("flex items-center gap-3 rounded-xl border px-4 py-3 transition", got ? "border-transparent bg-success-subtle" : "bg-muted/40")}>
+                      {got ? <CheckCircle2 className="size-5 text-success" /> : <span className="relative flex size-3"><span className="absolute inline-flex size-full animate-ping rounded-full bg-accent/60" /><span className="relative inline-flex size-3 rounded-full bg-accent" /></span>}
                       <div className="flex-1 text-sm">
                         <div className="font-medium">{got ? "İlk olay geldi!" : "İlk olay bekleniyor…"}</div>
                         {!got && <div className="text-xs text-muted-foreground">Kodu ekleyip sitede bir sayfa aç; burada otomatik algılanır.</div>}
                       </div>
-                      {!got && <a href={`/store/?site=${encodeURIComponent(siteId)}`} target="_blank" rel="noreferrer" className="text-xs font-medium text-primary hover:underline">Demo mağazada dene</a>}
+                      {!got && <a href={`/store/?site=${encodeURIComponent(siteId)}`} target="_blank" rel="noreferrer" className="text-xs font-medium text-accent-text hover:underline">Demo mağazada dene</a>}
                     </div>
                   )}
 
@@ -225,7 +226,7 @@ function GoalStep({ siteId, onBack, onNext }: { siteId: string; onBack: () => vo
     <div className="space-y-5">
       <h1 className="text-xl font-semibold">Hedefi seç</h1>
       <label className="block text-sm font-medium">Birincil hedef
-        <select className="mt-2 w-full rounded-lg border bg-background px-3 py-2" value={selected} onChange={(e) => setChoice(e.target.value)}>
+        <select className={cn(NATIVE_SELECT, "mt-2 w-full")} value={selected} onChange={(e) => setChoice(e.target.value)}>
           {known.map((g) => <option key={g.id} value={`goal:${g.id}`}>{g.name}</option>)}
           {available.map((event) => <option key={event} value={`event:${event}`}>{eventLabel(event)}</option>)}
         </select>

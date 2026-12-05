@@ -34,14 +34,14 @@ export function TrackingTab() {
 
       <section className="rounded-xl border bg-card p-5 shadow-sm">
         <h2 className="text-base font-semibold">Kurulum durumu</h2>
-        <p className={cn("mt-1 flex items-center gap-2 text-sm", s.first_event_at ? "text-emerald-600" : "text-muted-foreground")}>
+        <p className={cn("mt-1 flex items-center gap-2 text-sm", s.first_event_at ? "text-success" : "text-muted-foreground")}>
           {s.first_event_at ? <><CheckCircle2 className="size-4" />Kod çalışıyor. İlk ziyaret {dateTime(s.first_event_at)} tarihinde geldi.</> : <><Circle className="size-4" />Henüz ziyaret gelmedi. Kodu ekleyip siteni bir kez aç; bu sayfa kendiliğinden güncellenir.</>}
         </p>
         <ul className="mt-3 divide-y text-sm">
           {s.checklist.map((c) => (
             <li key={c.key} className="flex items-center gap-2 py-2">
-              {c.done ? <CheckCircle2 className="size-4 text-emerald-600" /> : <Circle className="size-4 text-muted-foreground" />}
-              {c.key === "meta" && !c.done ? <Link href={f.href("/settings", { tab: "meta" })} className="text-primary hover:underline">{c.label}</Link>
+              {c.done ? <CheckCircle2 className="size-4 text-success" /> : <Circle className="size-4 text-muted-foreground" />}
+              {c.key === "meta" && !c.done ? <Link href={f.href("/settings", { tab: "meta" })} className="text-accent-text hover:underline">{c.label}</Link>
                 : <span className={c.done ? "" : "text-muted-foreground"}>{c.label}</span>}
             </li>
           ))}

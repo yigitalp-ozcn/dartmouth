@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import simpleheat from "simpleheat";
 import type { HeatmapClicks } from "@/lib/types";
+import { heatGradientStops } from "@/lib/chart-colors";
 
 export const ELEMENT_LABELS: Record<string, string> = {
   "button#add-to-cart": "Sepete ekle düğmesi", "a.size-chart-link": "Beden tablosu bağlantısı", "div.gallery img": "Ürün görseli",
@@ -35,19 +36,19 @@ export function ClickMap({ src, data, highlight }: { src: string; data: HeatmapC
     heat.data(data.points.map((p) => [p.x * scale, p.y * scale, p.v] as [number, number, number]));
     heat.max(Math.max(1, data.max * 0.55));
     heat.radius(Math.max(9, 15 * scale), Math.max(8, 13 * scale));
-    heat.gradient({ 0.2: "#38bdf8", 0.45: "#4ade80", 0.65: "#facc15", 0.85: "#fb923c", 1: "#ef4444" });
+    heat.gradient(heatGradientStops());
     heat.draw(0.05);
   }, [data, w, h, scale]);
 
   return (
-    <div ref={wrap} className="relative w-full select-none overflow-hidden bg-white">
+    <div ref={wrap} className="relative w-full select-none overflow-hidden bg-snapshot-bg">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt="Sayfa görüntüsü" className="block w-full" draggable={false} />
-      <div className="pointer-events-none absolute inset-0 bg-slate-950/10" />
+      <div className="pointer-events-none absolute inset-0 bg-snapshot-scrim" />
       <canvas ref={canvas} className="pointer-events-none absolute left-0 top-0 mix-blend-multiply dark:mix-blend-normal" style={{ width: w, height: h, opacity: 0.9 }} />
       {(data.elements ?? []).slice(0, 5).map((e, i) => (
         <span key={e.key ?? JSON.stringify([e.selector, e.text.trim(), e.href ?? ""])} style={{ left: Math.min(Math.max(e.x * scale, 12), w - 12), top: e.y * scale }}
-          className={`pointer-events-none absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[10px] font-bold text-slate-900 shadow-md ring-2 transition-transform ${highlight === i ? "scale-125 ring-primary" : "ring-slate-900/70"}`}>{i + 1}</span>
+          className={`pointer-events-none absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-snapshot-bg text-[10px] font-bold text-snapshot-ink shadow-md ring-2 transition-transform ${highlight === i ? "scale-125 ring-accent" : "ring-snapshot-ink/70"}`}>{i + 1}</span>
       ))}
     </div>
   );

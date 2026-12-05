@@ -17,8 +17,9 @@ import { cn } from "@/lib/utils";
 import type { ReportField, ReportFilter, ReportMeasure, ReportResult, ReportRow } from "@/lib/types";
 import { ReportChart, fmtMeasure } from "./report-chart";
 import { FIELDS, GRANULARITIES, MEASURES, OPS, TOPS, activeFilters, encodeSpec, eventLabel, measureLabel, reportTitle, toQuery, type RSpec } from "./spec";
+import { NATIVE_SELECT } from "@/components/field-classes";
 
-const sel = "h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30";
+const sel = cn(NATIVE_SELECT, "w-full");
 const CITY: Record<string, string> = { Istanbul: "İstanbul", Izmir: "İzmir" };
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -182,7 +183,7 @@ export function ReportView({ spec, title }: { spec: RSpec; title?: string }) {
               {MEASURES.map((m) => {
                 const on = spec.measures.includes(m.v);
                 return <button key={m.v} type="button" aria-pressed={on} onClick={() => toggleMeasure(m.v)}
-                  className={cn("rounded-full border px-2.5 py-1 text-xs transition", on ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground")}>{m.label}</button>;
+                  className={cn("rounded-full border px-2.5 py-1 text-xs transition", on ? "border-accent bg-accent-subtle text-foreground" : "bg-background text-muted-foreground hover:border-border-strong hover:text-foreground")}>{m.label}</button>;
               })}
             </div>
             {needsProp && <Input aria-label="Özellik adı" className="mt-1.5 h-8" value={spec.prop ?? "value"} placeholder="value"
@@ -227,7 +228,7 @@ export function ReportView({ spec, title }: { spec: RSpec; title?: string }) {
                     <select aria-label="Filtre alanı" className={sel} value={fl.field} onChange={(e) => setFilter(i, { field: e.target.value as ReportField })}>
                       {FIELDS.map((x) => <option key={x.v} value={x.v}>{x.label}</option>)}
                     </select>
-                    <button type="button" aria-label="Filtreyi sil" onClick={() => set({ filters: spec.filters.filter((_, j) => j !== i) })} className="rounded-md px-1.5 text-muted-foreground hover:bg-accent"><X className="size-3.5" /></button>
+                    <button type="button" aria-label="Filtreyi sil" onClick={() => set({ filters: spec.filters.filter((_, j) => j !== i) })} className="rounded-md px-1.5 text-muted-foreground hover:bg-muted"><X className="size-3.5" /></button>
                   </div>
                   <select aria-label="Koşul" className={sel} value={fl.op} onChange={(e) => {
                     const op = e.target.value as ReportFilter["op"];
@@ -242,7 +243,7 @@ export function ReportView({ spec, title }: { spec: RSpec; title?: string }) {
                 </div>
               ))}
               <button type="button" onClick={() => set({ filters: [...spec.filters, { field: "device", op: "eq", value: "" }] })}
-                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"><Plus className="size-3.5" />Filtre ekle</button>
+                className="inline-flex items-center gap-1 text-xs font-medium text-accent-text hover:underline"><Plus className="size-3.5" />Filtre ekle</button>
               {spec.filters.length > activeFilters(spec.filters).length && <p className="text-[11px] text-muted-foreground">Değeri boş filtreler uygulanmaz.</p>}
             </div>
           </Field>
@@ -257,7 +258,7 @@ export function ReportView({ spec, title }: { spec: RSpec; title?: string }) {
             <DialogDescription>Kaydedilen raporlar Raporlar sayfasında listelenir.</DialogDescription>
           </DialogHeader>
           <Input autoFocus placeholder="Rapor adı" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doSave()} />
-          {save.isError && <p className="text-sm text-red-600">Kaydedilemedi. Tekrar dene.</p>}
+          {save.isError && <p className="text-sm text-danger">Kaydedilemedi. Tekrar dene.</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setSaveOpen(false)}>Vazgeç</Button>
             <Button onClick={doSave} disabled={!name.trim() || save.isPending}>Kaydet</Button>

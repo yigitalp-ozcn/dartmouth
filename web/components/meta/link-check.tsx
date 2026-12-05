@@ -5,23 +5,15 @@ import { CopyButton } from "@/components/settings/copy-button";
 import { ErrorState, TableSkeleton } from "@/components/states";
 import { useMetaLinkCheck } from "@/lib/api";
 import { META } from "@/lib/copy";
-import { cn } from "@/lib/utils";
+import { StatusBadge, type StatusTone } from "@/components/status-badge";
 import type { LinkStatus } from "@/lib/types";
 
 const ICON = { ok: CheckCircle2, partial: AlertTriangle, missing: XCircle } as const;
-const TONE: Record<LinkStatus, string> = {
-  ok: "text-emerald-600 dark:text-emerald-400",
-  partial: "text-amber-600 dark:text-amber-400",
-  missing: "text-red-600 dark:text-red-400",
-};
+const TONE: Record<LinkStatus, StatusTone> = { ok: "success", partial: "warning", missing: "danger" };
 
 export function LinkStatusBadge({ status }: { status: LinkStatus }) {
   const Icon = ICON[status];
-  return (
-    <span className={cn("inline-flex items-center gap-1 text-xs font-medium", TONE[status])} title={META.linkStatusHint[status]}>
-      <Icon className="size-3.5" />{META.linkStatus[status]}
-    </span>
-  );
+  return <StatusBadge tone={TONE[status]} icon={<Icon />} title={META.linkStatusHint[status]}>{META.linkStatus[status]}</StatusBadge>;
 }
 
 /** Ads whose links lack ad_id={{ad.id}}, active ads first. `compact` shows only problems (wizard). */

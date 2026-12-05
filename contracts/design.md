@@ -105,6 +105,159 @@ Every unknown URL renders a Turkish 404 inside the root layout: "Sayfa bulunamad
 
 When `PANEL_PASSWORD` is set, `/login` shows a single password field (“Panel şifresi”) and a “Giriş yap” button; a wrong password shows “Şifre yanlış.”. After login the user returns to the requested page. The sidebar offers “Çıkış yap” only while protection is on.
 
+## Görsel dil
+
+The panel's visual language. Where code and this section disagree, this section wins.
+Tokens live in `web/app/globals.css` as a single set: `:root` is the light theme and `.dark`
+overrides the primitives. Every colour comes from a token; no component carries a `#hex`,
+`rgb()` or Tailwind palette class (`text-red-600`, `bg-emerald-50`, `bg-slate-900`).
+
+### Colour tokens
+
+| Token | Dark (default) | Light | Used for |
+| --- | --- | --- | --- |
+| `--background` | `#000000` | `#F4F4F2` | Page ground |
+| `--card` | `#0D0D0D` | `#FFFFFF` | Cards, tables, sidebar |
+| `--raised` (= `--popover`) | `#151515` | `#FFFFFF` | Dropdown, dialog, sheet, tooltip |
+| `--muted` | `#1A1A1A` | `#EDEDEB` | Selected row, input fill, tab track, hover surface |
+| `--border` | `rgb(255 255 255 / 0.08)` | `rgb(0 0 0 / 0.08)` | Dividers and card hairlines |
+| `--border-strong` (= `--input`) | `rgb(255 255 255 / 0.16)` | `rgb(0 0 0 / 0.16)` | Inputs, card border on hover |
+| `--foreground` | `#FFFFFF` | `#0A0A0A` | Body text, large numbers |
+| `--muted-foreground` | `#9B9B9B` | `#6B6B6B` | Secondary text, labels, axis text |
+| `--subtle-foreground` | `#5C5C5C` | `#A3A3A3` | Disabled and decorative only — never readable information |
+| `--accent` | `#FF4A00` | `#FF4A00` | Attention and brand: active nav dot, focus ring, main series, live marker |
+| `--accent-text` | `#FF6A2B` | `#C53900` | Orange **text**; plain `--accent` fails 4.5:1 on light surfaces |
+| `--accent-subtle` | `rgb(255 74 0 / 0.12)` | `rgb(255 74 0 / 0.10)` | Accent grounds: sample band, selected tab, active filter chip |
+| `--primary` / `--primary-foreground` | `#FFFFFF` / `#0A0A0A` | `#0A0A0A` / `#FFFFFF` | Main pill button |
+| `--danger` (= `--destructive`) | `#FF3B5C` | `#CE2547` | Lost money, errors, negative change |
+| `--danger-foreground` | `#0A0A0A` | `#FFFFFF` | Ink on a solid danger button — it flips between themes, because white on the dark `--danger` is only 3.48:1 |
+| `--success` | `#2EBD85` | `#127A52` | Positive change, “Tutarlı”, converted |
+| `--warning` | `#F5B83D` | `#975F00` | Low data, partial, warning boxes |
+| `-subtle` variants | 12% of the same colour | 10% of the same colour | Badge and alert-box grounds |
+| `--ring` | `#FF4A00` | `#FF4A00` | Focus ring |
+| `--overlay` | `rgb(0 0 0 / 0.6)` | `rgb(0 0 0 / 0.6)` | Dialog and sheet backdrop, with a light blur |
+
+The orange accent means “look here / brand”. **Loss and error are always `--danger`, never orange** —
+the “Kaybedilen para” card, the Günlük kayıp column and negative deltas all use `--danger`.
+
+The light-theme `--danger`, `--success`, `--warning` and `--accent-text` values are deliberately
+darker than a mid-tone of their hue: each has to clear 4.5:1 on `--card`, on `--background`, on
+`--muted` **and** on its own `-subtle` badge ground, which a lighter value does not.
+
+### Chart palette
+
+`--chart-1` … `--chart-6`, exported as CSS-variable strings from `web/lib/chart-colors.ts`
+(Recharts accepts them directly in SVG).
+
+| Series | Dark | Light |
+| --- | --- | --- |
+| 1 — main series (goal sessions) | `#FF4A00` | `#FF4A00` |
+| 2 — comparison (total sessions) | `#E6E6E6` | `#2A2A2A` |
+| 3 | `#4C8DFF` | `#2F6FE0` |
+| 4 | `#2EC4B6` | `#13998C` |
+| 5 | `#A78BFA` | `#7C5CE0` |
+| 6 — “Diğer” | `#6B6B6B` | `#888888` |
+
+Also `--chart-grid` (`rgb(255 255 255 / 0.06)` / `rgb(0 0 0 / 0.06)`), `--chart-axis`
+(= `--muted-foreground`) and `--chart-annotation` (consent-mode change line, = `--chart-5`).
+
+Chart style: horizontal grid lines only, no axis lines, 11px mono axis labels in `--chart-axis`,
+tooltip on `--raised` with a `--border-strong` hairline, 2px strokes, area fill a 12% → 0% gradient.
+
+Two scales are data, not theme, and are identical in both themes so they stay readable over a
+page screenshot: `--heat-1` … `--heat-5` (click density) and `--snapshot-bg` / `--snapshot-ink` /
+`--snapshot-scrim` (the chrome and callouts drawn on top of a captured page).
+
+### Non-text tokens
+
+These never carry text that has to be read, because they do not reach 4.5:1: `--subtle-foreground`,
+`--chart-6`, light `--accent` (3.37:1 on white — surfaces and strokes only) and light `--chart-4`.
+Orange text uses `--accent-text`. On the orange pill button the label is `#0A0A0A` (5.87:1); white
+on orange would be 3.37:1.
+
+### Typography
+
+**Inter** (variable) and **Geist Mono**, self-hosted through `next/font` with the `latin-ext` subset
+for Turkish. `font-variant-numeric: tabular-nums` on `body`, so every number aligns in tables, KPI
+cards and charts.
+
+| Role | Font | Size / line | Weight | Tracking |
+| --- | --- | --- | --- | --- |
+| Login / setup display | Inter | 56–64px / 1.02 | 400 | -0.04em |
+| Page title | Inter | 32px / 1.1 | 450 | -0.03em |
+| KPI number | Inter | 36px / 1.05 | 400 | -0.03em |
+| Card title | Inter | 15px / 1.3 | 500 | -0.01em |
+| Body | Inter | 14px / 1.55 | 400 | -0.005em |
+| Table cell | Inter | 13px / 1.4 | 400 | 0 |
+| Eyebrow label | Geist Mono | 11px / 1.3, uppercase | 400 | 0.06em |
+| Axis, badge, small note | Geist Mono or Inter | 11–12px | 400–500 | 0.02em |
+
+Two recurring shapes:
+
+- **Two-tone heading.** A page title in `--foreground` with its sentence directly under it in
+  `--muted-foreground` at a size close to the title, so the pair reads as one block rather than a
+  heading with a small caption. `components/page-header.tsx`; the sentence is the existing
+  `PAGES[route].description`.
+- **Dotted mono label.** `● CANLI`, `● ÖRNEK VERİ`: a 6px accent dot plus an uppercase Geist Mono
+  label (`components/eyebrow.tsx`). Used for section labels above cards and for live markers.
+
+Uppercasing is always done in CSS (`text-transform`), never by writing an uppercased string:
+accessible names must keep their original casing (several acceptance selectors match label text
+exactly), and `lang="tr"` on `<html>` is what maps “i” to “İ”. Headings set `text-wrap: balance`.
+
+### Spacing and shape
+
+- 4px spacing scale: 4, 8, 12, 16, 20, 24, 32, 48, 64. Page gutter 32px on desktop, 16px on mobile.
+  16px between cards, 32–48px between sections. Content is at most 1440px wide, centred.
+- `--radius: 12px`. Cards, table containers and dialogs 12px; inputs and small boxes 10px.
+  Buttons, badges, tabs and segmented controls are pills (`rounded-full`).
+- No shadows in the dark theme — depth comes from the surface step and the hairline. The light theme
+  uses one soft shadow, on popovers and dialogs only.
+- Icons are lucide, 16px, 1.5 stroke width.
+
+### Component states
+
+Every interactive component covers default, hover, focus-visible, active, disabled and loading.
+Hover and colour transitions are 120–160 ms and nothing else moves. A button keeps its width while
+loading. Buttons are 32 / 36 / 40px tall.
+
+Button variants: `primary` (pill, `--primary`), `secondary` (`--muted`), `outline`
+(`--border-strong` hairline), `ghost`, `destructive` (`--danger`) and `accent` (orange ground with
+`#0A0A0A` text) — `accent` is for at most one call to action per screen.
+
+`StatusBadge` is the single status pill: `success | danger | warning | neutral | accent`, 11px, a
+`-subtle` ground with text in the same hue, plus a dot or icon. Every status in the panel uses it —
+the measurement-audit badges (Tutarlı, Meta fazla sayıyor, Meta az sayıyor, Yetersiz veri, Eşleme
+yok), the link-check badges (Tamam / Kısmi / Eksik), the session marks (Öfkeli tıklama, Hata, Hedefe
+ulaştı), “Model: …” / “Ajan kapalı”, recording state and connection state. It also has a bare form,
+without dot or icon, for the audit summary count chips (“Meta fazla sayıyor: 2”).
+
+`AlertBox` is the single explanation / warning box: `info | warning | danger | success`, a `-subtle`
+ground (plain `--muted` for `info`), the icon on the left in the tone colour, 12px corners, and body
+text in `--foreground` rather than a tinted hue, so the copy keeps full contrast. The measurement-audit
+explanation, the Meta connection notices, the “Az veri” note, the Yolculuk cross-day warning and the
+agent's error line all use it; `role="alert"` / `role="status"` / `role="note"` pass through.
+
+Native `<select>` elements keep a shared class (`components/field-classes.ts`). They stay native on
+purpose: the acceptance suite drives them with Playwright's `select_option()`, which only works on a
+real `<select>`.
+
+A button keeps its exact width while loading: the label stays in the flow but hidden and the spinner
+sits on top. Only `loading` buttons get that wrapper, so `justify-between` buttons are unaffected.
+
+### Accessibility
+
+- Text contrast is at least 4.5:1 in both themes; 3:1 for text at 24px and above and for icons and
+  meaningful lines.
+- Every interactive element has a visible `focus-visible` ring: 2px `--ring` with a 2px offset.
+  Menus, table rows and dialogs are all reachable and operable by keyboard.
+- Colour is never the only signal. Status badges carry text or an icon as well; the active nav item
+  is lightened and weighted, not only dotted.
+- With `prefers-reduced-motion` set, animation is off — including the live indicator's pulse and the
+  skeleton shimmer, which become static.
+- Loading is always a `Skeleton`, and empty and error states always come from `components/states.tsx`,
+  so the layout does not jump on first paint.
+
 ## Presentation
 
 Data trust rules:

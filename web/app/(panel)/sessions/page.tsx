@@ -23,7 +23,7 @@ function Toggle({ on, onClick, icon, children }: { on: boolean; onClick: () => v
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
       className={cn("inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm transition [&>svg]:size-3.5",
-        on ? "border-primary/40 bg-accent font-medium text-accent-foreground" : "bg-card text-muted-foreground hover:text-foreground")}>
+        on ? "border-border-strong bg-accent-subtle font-medium text-foreground" : "bg-card text-muted-foreground hover:text-foreground")}>
       {icon}{children}
     </button>
   );
@@ -85,15 +85,15 @@ export default function SessionsPage() {
     { key: "step", header: "En uzak adım", cell: (r) => stepName(r.furthest_step) },
     { key: "badges", header: "Durum", cell: (r) => <SessionBadges rage={r.has_rage_click} error={r.has_error} goal={r.goal_reached} /> },
     { key: "rec", header: "", className: "w-10", cell: (r) => r.recording === "ok"
-      ? <PlayCircle className="size-5 text-primary" aria-label="Kayıt var" />
+      ? <PlayCircle className="size-5 text-accent" aria-label="Kayıt var" />
       : <span title={r.recording === "expired" ? T.recordingExpiredHint : T.recordingMissingHint} className="inline-flex"><VideoOff className="size-4 text-muted-foreground/70" aria-label={T.recordingMissing} /></span> },
   ];
 
   const hasFilters = !!(journey || pathSpec || recMissing || firstTouch || source || campaign || browser || missing || f.adId || f.device || goal || rage || err || reached || notReached);
   const chip = (label: string, onX: () => void) => (
-    <span key={label} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/30 bg-accent pl-2.5 pr-1 text-sm text-accent-foreground">
+    <span key={label} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-accent-subtle pl-2.5 pr-1 text-sm text-foreground">
       {label}
-      <button type="button" aria-label="Filtreyi kaldır" onClick={onX} className="rounded-md p-1 hover:bg-primary/10"><X className="size-3.5" /></button>
+      <button type="button" aria-label="Filtreyi kaldır" onClick={onX} className="rounded-md p-1 hover:bg-accent-subtle"><X className="size-3.5" /></button>
     </span>
   );
 

@@ -5,8 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useGoalMutations } from "@/lib/api";
 import type { Goal } from "@/lib/types";
+import { NATIVE_SELECT } from "@/components/field-classes";
+import { cn } from "@/lib/utils";
 
-const sel = "h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
+const sel = cn(NATIVE_SELECT, "w-full");
 const HINT: Record<string, string> = { event: "Olay adı, örneğin purchase", page: "Sayfa yolu, örneğin /tesekkurler", custom: "Özel olay adı" };
 
 export function GoalDialog({ open, goal, onClose }: { open: boolean; goal?: Goal; onClose: () => void }) {
@@ -42,7 +44,7 @@ export function GoalDialog({ open, goal, onClose }: { open: boolean; goal?: Goal
             <select className={sel} value={kind} onChange={(e) => setKind(e.target.value)}><option value="event">Olay</option><option value="page">Sayfa</option><option value="custom">Özel</option></select></label>
           <label className="block space-y-1.5"><span className="text-xs font-medium text-muted-foreground">Eşleşme</span><Input value={match} onChange={(e) => setMatch(e.target.value)} placeholder={HINT[kind]} className="font-mono" /></label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={primary} onChange={(e) => setPrimary(e.target.checked)} />Birincil hedef yap</label>
-          {mut.isError && <p className="text-sm text-red-600">{(mut.error as Error).message || "Kaydedilemedi."}</p>}
+          {mut.isError && <p className="text-sm text-danger">{(mut.error as Error).message || "Kaydedilemedi."}</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Vazgeç</Button>

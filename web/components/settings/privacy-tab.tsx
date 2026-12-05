@@ -9,8 +9,9 @@ import { useFilters } from "@/lib/filters";
 import { dateTime, int } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ConsentMode, DeletedCounts, Site } from "@/lib/types";
+import { NATIVE_SELECT } from "@/components/field-classes";
 
-const sel = "h-8 rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
+const sel = NATIVE_SELECT;
 const card = "space-y-4 rounded-xl border bg-card p-5 shadow-sm";
 
 export const CONSENT_LABELS: Record<ConsentMode, string> = { persistent: "Kalıcı kimlik", ask_first: "Önce onay iste", daily: "Günlük kimlik" };
@@ -37,13 +38,13 @@ function ConsentCard({ site }: { site: Site }) {
   return (
     <section className={card} data-testid="consent-card">
       <div>
-        <h2 className="flex items-center gap-2 text-base font-semibold"><Fingerprint className="size-4 text-primary" />Onay modu</h2>
+        <h2 className="flex items-center gap-2 text-base font-semibold"><Fingerprint className="size-4 text-accent" />Onay modu</h2>
         <p className="text-sm text-muted-foreground">Takip kodu ziyaretçiyi nasıl tanısın? Reklam ve UTM bilgisi her modda kaydedilir; yalnızca ziyaretçi kimliği değişir.</p>
       </div>
       <div role="radiogroup" aria-label="Onay modu" className="grid gap-2 sm:grid-cols-3">
         {MODES.map((m) => (
           <button key={m.v} type="button" role="radio" aria-checked={mode === m.v} onClick={() => setMode(m.v)}
-            className={cn("rounded-lg border p-3 text-left transition", mode === m.v ? "border-primary bg-accent/50 ring-2 ring-primary/30" : "hover:bg-muted/50")}>
+            className={cn("rounded-lg border p-3 text-left transition", mode === m.v ? "border-accent bg-accent-subtle" : "hover:bg-muted/50")}>
             <span className="flex items-center justify-between text-sm font-semibold">{CONSENT_LABELS[m.v]}
               {site.consent_mode === m.v && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">şu an</span>}</span>
             <span className="mt-1 block text-xs text-muted-foreground">{m.body}</span>
@@ -59,7 +60,7 @@ function ConsentCard({ site }: { site: Site }) {
             {EFFECTS.map(([k, v]) => (
               <tr key={k} className="border-t">
                 <td className="px-3 py-2 font-medium">{k}</td>
-                {MODES.map((m) => <td key={m.v} className={cn("px-3 py-2 text-muted-foreground", mode === m.v && "bg-accent/30 text-foreground")}>{v[m.v]}</td>)}
+                {MODES.map((m) => <td key={m.v} className={cn("px-3 py-2 text-muted-foreground", mode === m.v && "bg-accent-subtle text-foreground")}>{v[m.v]}</td>)}
               </tr>
             ))}
           </tbody>
@@ -114,7 +115,7 @@ function RetentionCard({ site }: { site: Site }) {
   return (
     <section className={card} data-testid="retention-card">
       <div>
-        <h2 className="flex items-center gap-2 text-base font-semibold"><History className="size-4 text-primary" />Saklama süresi</h2>
+        <h2 className="flex items-center gap-2 text-base font-semibold"><History className="size-4 text-accent" />Saklama süresi</h2>
         <p className="text-sm text-muted-foreground">Süresi dolan veriler her gün silinir. Meta verisi ve ajan bulguları silinmez; silinen oturumlara giden kanıtlar “silindi” görünür.</p>
       </div>
       <div className="flex flex-wrap gap-6">
@@ -178,7 +179,7 @@ function VisitorCard({ site }: { site: Site }) {
   return (
     <section className={card} data-testid="visitor-card">
       <div>
-        <h2 className="flex items-center gap-2 text-base font-semibold"><Download className="size-4 text-primary" />Ziyaretçi verisi</h2>
+        <h2 className="flex items-center gap-2 text-base font-semibold"><Download className="size-4 text-accent" />Ziyaretçi verisi</h2>
         <p className="text-sm text-muted-foreground">Bir ziyaretçi verisini isterse ya da silinmesini isterse: kimliği sitende <code className="rounded bg-muted px-1">postclick.visitorId()</code> ile görebilir. Günlük modda bir kimlik yalnızca bir günü kapsar.</p>
       </div>
       <form className="flex max-w-xl flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (v) download(); }}>
@@ -242,7 +243,7 @@ function RulesCard() {
       <div className="grid gap-3 sm:grid-cols-3">
         {RULES.map((i) => (
           <div key={i.title} className="flex gap-3 rounded-lg border p-3">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"><i.icon className="size-4" /></span>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><i.icon className="size-4" /></span>
             <div><div className="text-sm font-semibold">{i.title}</div><p className="mt-0.5 text-xs text-muted-foreground">{i.body}</p></div>
           </div>
         ))}

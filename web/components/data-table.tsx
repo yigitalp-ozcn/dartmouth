@@ -35,14 +35,14 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, defaultSort, e
   }, [rows, sort, columns]);
 
   return (
-    <div className={cn("overflow-auto rounded-xl border bg-card shadow-sm", className)} style={{ maxHeight }}>
+    <div className={cn("overflow-auto rounded-xl border bg-card", className)} style={{ maxHeight }}>
       <Table>
         <TableHeader className="sticky top-0 z-10 bg-card shadow-[0_1px_0_var(--border)]">
           <TableRow className="hover:bg-transparent">
             {columns.map((c) => {
               const active = sort?.key === c.key;
               return (
-                <TableHead key={c.key} className={cn("h-10 text-xs font-medium text-muted-foreground", c.numeric && "text-right", c.className)}>
+                <TableHead key={c.key} className={cn("h-10 font-mono text-[11px] font-normal uppercase tracking-[0.06em] text-muted-foreground", c.numeric && "text-right", c.className)}>
                   {c.sortValue ? (
                     <button type="button" className={cn("inline-flex items-center gap-1 hover:text-foreground", c.numeric && "flex-row-reverse", active && "text-foreground")}
                       onClick={() => setSort(active && sort?.dir === "desc" ? { key: c.key, dir: "asc" } : { key: c.key, dir: "desc" })}>

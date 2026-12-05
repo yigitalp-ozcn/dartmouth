@@ -58,6 +58,7 @@ export const T = {
   reject: "Reddet",
   approved: "Onaylandı",
   rejected: "Reddedildi",
+  sampleTag: "Örnek veri",
   sampleBand: "Örnek veri görüyorsunuz — takip kodunu kurunca kendi verin görünür.",
   sampleCta: "Takip kodunu kur",
   search: "Ara…",

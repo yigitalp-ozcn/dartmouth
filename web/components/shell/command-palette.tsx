@@ -25,9 +25,9 @@ export function CommandPalette() {
   const sid = q.trim();
   return (
     <>
-      <Button variant="outline" className="w-56 justify-between bg-card text-muted-foreground" onClick={() => setOpen(true)}>
-        <span className="flex items-center gap-2"><Search className="size-3.5" />{T.search}</span>
-        <kbd className="rounded border bg-muted px-1.5 text-[10px] font-medium">⌘K</kbd>
+      <Button variant="outline" className="w-56 justify-between rounded-full bg-card text-muted-foreground" onClick={() => setOpen(true)}>
+        <span className="flex items-center gap-2"><Search aria-hidden strokeWidth={1.5} className="size-3.5" />{T.search}</span>
+        <kbd className="rounded-md border bg-muted px-1.5 font-mono text-[10px] font-medium">⌘K</kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Hızlı arama" description={T.searchPlaceholder}>
         <Command>

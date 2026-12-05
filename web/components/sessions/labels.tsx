@@ -1,5 +1,6 @@
 "use client";
 import { AlertTriangle, BadgeCheck, Bug, CreditCard, Eye, FileText, Flame, MousePointerClick, Monitor, Ruler, ShoppingCart, Smartphone, Tablet, TextCursorInput, ArrowDownToLine, CircleDot } from "lucide-react";
+import { StatusBadge } from "@/components/status-badge";
 import { cn } from "@/lib/utils";
 import { clock } from "@/lib/format";
 import type { SessionEvent } from "@/lib/types";
@@ -11,14 +12,10 @@ export function DeviceIcon({ device, className }: { device: string; className?: 
   return <I className={cn("size-4", className)} aria-hidden />;
 }
 
+const PILL_TONE = { red: "danger", amber: "warning", green: "success", muted: "neutral" } as const;
+
 export function Pill({ tone, icon, children }: { tone: "red" | "amber" | "green" | "muted"; icon?: React.ReactNode; children: React.ReactNode }) {
-  const t = {
-    red: "bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300",
-    amber: "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300",
-    green: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
-    muted: "bg-muted text-muted-foreground",
-  }[tone];
-  return <span className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium [&>svg]:size-3", t)}>{icon}{children}</span>;
+  return <StatusBadge tone={PILL_TONE[tone]} icon={icon}>{children}</StatusBadge>;
 }
 
 export function SessionBadges({ rage, error, goal }: { rage: boolean; error: boolean; goal: boolean }) {
@@ -55,14 +52,14 @@ export function eventIcon(type: string): { icon: React.ReactNode; tone: string }
   switch (type) {
     case "page_view": return { icon: <FileText className={c} />, tone: "bg-muted text-muted-foreground" };
     case "click": return { icon: <MousePointerClick className={c} />, tone: "bg-muted text-muted-foreground" };
-    case "rage_click": return { icon: <Flame className={c} />, tone: "bg-red-100 text-red-600 dark:bg-red-500/20" };
+    case "rage_click": return { icon: <Flame className={c} />, tone: "bg-danger-subtle text-danger" };
     case "scroll": return { icon: <ArrowDownToLine className={c} />, tone: "bg-muted text-muted-foreground" };
-    case "view_item": return { icon: <Eye className={c} />, tone: "bg-accent text-accent-foreground" };
-    case "size_chart_open": return { icon: <Ruler className={c} />, tone: "bg-amber-100 text-amber-700 dark:bg-amber-500/20" };
-    case "add_to_cart": return { icon: <ShoppingCart className={c} />, tone: "bg-accent text-accent-foreground" };
-    case "begin_checkout": case "add_payment_info": return { icon: <CreditCard className={c} />, tone: "bg-accent text-accent-foreground" };
-    case "purchase": return { icon: <BadgeCheck className={c} />, tone: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20" };
-    case "js_error": return { icon: <Bug className={c} />, tone: "bg-red-100 text-red-600 dark:bg-red-500/20" };
+    case "view_item": return { icon: <Eye className={c} />, tone: "bg-muted text-muted-foreground" };
+    case "size_chart_open": return { icon: <Ruler className={c} />, tone: "bg-warning-subtle text-warning" };
+    case "add_to_cart": return { icon: <ShoppingCart className={c} />, tone: "bg-muted text-muted-foreground" };
+    case "begin_checkout": case "add_payment_info": return { icon: <CreditCard className={c} />, tone: "bg-muted text-muted-foreground" };
+    case "purchase": return { icon: <BadgeCheck className={c} />, tone: "bg-success-subtle text-success" };
+    case "js_error": return { icon: <Bug className={c} />, tone: "bg-danger-subtle text-danger" };
     case "form_start": case "form_submit": case "form_abandon": return { icon: <TextCursorInput className={c} />, tone: "bg-muted text-muted-foreground" };
     default: return { icon: <CircleDot className={c} />, tone: "bg-muted text-muted-foreground" };
   }

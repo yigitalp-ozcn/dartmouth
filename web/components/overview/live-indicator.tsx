@@ -21,10 +21,10 @@ export function LiveIndicator() {
   return (
     <>
       <button type="button" data-testid="live-indicator" onClick={() => setOpen(true)}
-        className="inline-flex min-h-8 max-w-full items-center gap-2 rounded-lg border bg-card px-2.5 py-1 text-left text-sm shadow-xs transition hover:border-primary/40">
-          <span className={cn("relative flex size-2 shrink-0", d.count === 0 && "opacity-60")}>
-          {d.count > 0 && <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400 opacity-60" />}
-          <span className={cn("relative inline-flex size-2 rounded-full", d.count > 0 ? "bg-emerald-500" : "bg-muted-foreground/50")} />
+        className="inline-flex min-h-8 max-w-full items-center gap-2 rounded-lg border bg-card px-2.5 py-1 text-left text-sm shadow-xs transition hover:border-border-strong">
+        <span className={cn("relative flex size-2 shrink-0", d.count === 0 && "opacity-60")}>
+          {d.count > 0 && <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-60" />}
+          <span className={cn("relative inline-flex size-2 rounded-full", d.count > 0 ? "bg-accent" : "bg-muted-foreground")} />
         </span>
         <span className="tabular-nums">{text}</span>
       </button>
@@ -40,7 +40,7 @@ export function LiveIndicator() {
               {d.rows.map((r) => (
                 <li key={r.session_id}>
                   <button type="button" data-testid="live-row" onClick={() => { setOpen(false); router.push(f.href(`/sessions/${r.session_id}`, undefined, { keepAd: false })); }}
-                    className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-accent/60">
+                    className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-muted">
                     <DeviceIcon device={r.device} className="mt-0.5 text-muted-foreground" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{r.ad_name ?? sourceLabel(r.source)}</span>

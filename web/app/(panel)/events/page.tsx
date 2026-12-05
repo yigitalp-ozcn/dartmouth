@@ -39,8 +39,8 @@ export default function Page() {
       const on = !!goalFor(r.type);
       return (
         <button type="button" role="switch" aria-checked={on} aria-label={`${eventLabel(r.type)} hedef`} onClick={(e) => { e.stopPropagation(); toggle(r); }}
-          className={cn("relative h-5 w-9 rounded-full transition", on ? "bg-primary" : "bg-muted-foreground/30")}>
-          <span className={cn("absolute top-0.5 size-4 rounded-full bg-white shadow transition-all", on ? "left-[18px]" : "left-0.5")} />
+          className={cn("relative h-5 w-9 rounded-full transition", on ? "bg-accent" : "bg-muted-foreground/30")}>
+          <span className={cn("absolute top-0.5 size-4 rounded-full bg-background shadow transition-all", on ? "left-[18px]" : "left-0.5")} />
         </button>
       );
     } },

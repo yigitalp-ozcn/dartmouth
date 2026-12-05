@@ -30,16 +30,16 @@ export function DateRangePicker() {
   const apply = (days: number) => { f.set({ from: iso(subDays(new Date(), days - 1)), to: today }); setOpen(false); setCustom(false); };
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="outline" className="bg-card" />}>
-        <CalendarDays className="size-3.5 text-muted-foreground" />{label}
+      <PopoverTrigger render={<Button variant="outline" className="rounded-full bg-card" />}>
+        <CalendarDays aria-hidden strokeWidth={1.5} className="size-3.5 text-muted-foreground" />{label}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-auto p-1.5">
         <div className="flex">
           <div className="flex w-36 flex-col gap-0.5">
             {PRESETS.map((p) => (
-              <button key={p.days} onClick={() => apply(p.days)} className={`rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-muted ${preset?.days === p.days && !custom ? "bg-accent font-medium text-accent-foreground" : ""}`}>{p.label}</button>
+              <button key={p.days} onClick={() => apply(p.days)} className={`rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-muted ${preset?.days === p.days && !custom ? "bg-accent-subtle font-medium text-foreground" : ""}`}>{p.label}</button>
             ))}
-            <button onClick={() => setCustom(true)} className={`rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-muted ${custom || !preset ? "bg-accent font-medium text-accent-foreground" : ""}`}>{T.ranges.custom}</button>
+            <button onClick={() => setCustom(true)} className={`rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-muted ${custom || !preset ? "bg-accent-subtle font-medium text-foreground" : ""}`}>{T.ranges.custom}</button>
             <p className="mt-1 border-t px-2.5 pt-1.5 text-[11px] leading-snug text-muted-foreground">{T.daysIn(f.siteObj?.timezone ?? "Europe/Istanbul")}</p>
           </div>
           {(custom || !preset) && (

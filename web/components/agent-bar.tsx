@@ -22,20 +22,21 @@ export function AgentBar({ page, path }: { page?: string; path?: string }) {
   };
   if (!sheet.enabled) return null; // hidden while loading and while the agent is off
   return (
-    <div data-testid="agent-bar" className="rounded-xl border bg-card p-2 shadow-sm">
-      <form onSubmit={(e) => { e.preventDefault(); go(q); }} className="flex items-center gap-2">
-        <Sparkles className="ml-2 size-4 shrink-0 text-primary" />
+    <div data-testid="agent-bar" className="flex flex-wrap items-center gap-2">
+      <form onSubmit={(e) => { e.preventDefault(); go(q); }}
+        className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border bg-card pr-1.5 pl-4 transition-colors duration-150 focus-within:border-border-strong">
+        <Sparkles aria-hidden strokeWidth={1.5} className="size-4 shrink-0 text-accent" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={T.agentPlaceholder} aria-label={T.agentPlaceholder}
-          className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
+          className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
         <button type="submit" disabled={!q.trim()} aria-label={T.agentSubmit}
-          className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground transition disabled:opacity-30">
-          <ArrowUp className="size-4" />
+          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity duration-150 disabled:opacity-30">
+          <ArrowUp strokeWidth={1.5} className="size-4" />
         </button>
       </form>
-      <div className="mt-1.5 flex flex-wrap gap-1.5 px-1 pb-0.5">
+      <div className="flex flex-wrap gap-1.5">
         {(suggestions?.questions ?? []).map((s) => (
           <button key={s} type="button" onClick={() => go(s)}
-            className="rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground transition hover:border-primary/40 hover:text-foreground">{s}</button>
+            className="rounded-full border bg-card px-3.5 py-2 text-xs text-muted-foreground transition-colors duration-150 hover:border-border-strong hover:text-foreground">{s}</button>
         ))}
       </div>
     </div>
