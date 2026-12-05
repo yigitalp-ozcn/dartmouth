@@ -12,10 +12,10 @@ WEB_ORIGINS = os.getenv("WEB_ORIGINS", "http://localhost:3000").split(",")
 DEMO_STORE_DIR = Path(os.getenv("DEMO_STORE_DIR", str(ROOT / "demo-store")))
 TRACKER_JS = Path(os.getenv("TRACKER_JS", str(ROOT / "tracker" / "dist" / "t.js")))
 
-# LLM (OpenAI-compatible). Default: Meta Muse Glimmer; override via env.
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "")
+# LLM via OpenRouter (OpenAI-compatible). Default: Meta Muse Glimmer 30B (tools + json_schema + vision).
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
-LLM_MODEL = os.getenv("LLM_MODEL", "muse-glimmer")
+LLM_MODEL = os.getenv("LLM_MODEL", "meta/muse-glimmer-30b")
 LLM_VISION_MODEL = os.getenv("LLM_VISION_MODEL", LLM_MODEL)
 
 META_GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", "v21.0")

@@ -3,7 +3,7 @@
 Principle: **the model proposes, code verifies.** The LLM never produces a number shown to the user; every rate, count, p-value and dollar amount comes from the query layer. A hypothesis that fails the cohort test is never shown as a finding.
 
 ## Model
-- OpenAI-compatible client (`openai` SDK, `base_url=LLM_BASE_URL`, `api_key=LLM_API_KEY`, `model=LLM_MODEL`, default `muse-glimmer`). Uses: tool calling (chat), structured JSON output (hypotheses, finding text), optional vision (snapshot of the critical moment) when `LLM_VISION_MODEL` is set.
+- OpenAI-compatible client (`openai` SDK, `base_url=LLM_BASE_URL`, `api_key=LLM_API_KEY`, `model=LLM_MODEL`, default `meta/muse-glimmer-30b` via OpenRouter (`https://openrouter.ai/api/v1`)). Uses: tool calling (chat), structured JSON output (hypotheses, finding text), optional vision (snapshot of the critical moment) when `LLM_VISION_MODEL` is set.
 - If the LLM call fails or no key is configured, the agent still works in **heuristic mode** (below) and labels itself so in the SSE `step` events. The demo must never break because of the model.
 
 ## Tools (Python functions over the query layer; same functions exposed to the LLM as JSON-schema tools)
