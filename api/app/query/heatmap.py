@@ -1,0 +1,51 @@
+"""Heatmap queries: pages, click points (binned), scroll reach bands."""
+from ..db import fetchall
+from .core import Filters, where
+
+BIN = 8
+_DEV = {"mobile": "e.page_w < 768", "desktop": "e.page_w >= 768"}
+
+
+def heatmap_pages(f: Filters) -> list[dict]:
+    p: dict = {}
+    w = where(f, p)
+    rows = fetchall(f"SELECT e.path, count(*) AS views FROM events e JOIN sessions s ON s.id=e.session_id "
+                    f"WHERE e.type='page_view' AND {w} GROUP BY e.path ORDER BY views DESC", p)
+    return [{"path": r["path"], "views": int(r["views"])} for r in rows]
+
+
+def heatmap_clicks(f: Filters, path: str, device: str, width: int, height: int) -> dict:
+    """Points binned to BIN px in snapshot coordinates (scaled from each click's page_w)."""
+    p: dict = {"path": path, "w": width, "bin": BIN}
+    w = where(f, p, skip=("device",))
+    dev = _DEV.get(device, _DEV["mobile"])
+    rows = fetchall(
+        f"SELECT (floor(e.x::float*%(w)s/e.page_w/%(bin)s)*%(bin)s + %(bin)s/2)::int AS x, "
+        f"(floor(e.y::float*%(w)s/e.page_w/%(bin)s)*%(bin)s + %(bin)s/2)::int AS y, count(*) AS v "
+        f"FROM events e JOIN sessions s ON s.id=e.session_id WHERE e.type IN ('click','rage_click') AND e.path=%(path)s "
+        f"AND e.x IS NOT NULL AND e.y IS NOT NULL AND e.page_w > 0 AND {dev} AND {w} GROUP BY 1,2", p)
+    pts = [{"x": r["x"], "y": r["y"], "v": int(r["v"])} for r in rows]
+    elems = fetchall(
+        f"SELECT coalesce(e.selector,'?') AS selector, max(e.text) AS text, count(*) FILTER (WHERE e.type='click') AS clicks, "
+        f"count(*) FILTER (WHERE e.type='rage_click') AS rage, "
+        f"avg(e.x::float*%(w)s/e.page_w) AS cx, avg(e.y::float*%(w)s/e.page_w) AS cy "
+        f"FROM events e JOIN sessions s ON s.id=e.session_id WHERE e.type IN ('click','rage_click') AND e.path=%(path)s "
+        f"AND e.x IS NOT NULL AND e.page_w > 0 AND {dev} AND {w} GROUP BY 1 ORDER BY count(*) DESC LIMIT 8", p)
+    total = sum(pt["v"] for pt in pts)
+    return {"width": width, "height": height, "points": pts, "max": max((pt["v"] for pt in pts), default=0), "total": total,
+            "elements": [{"selector": r["selector"], "text": r["text"] or "", "clicks": int(r["clicks"]), "rage": int(r["rage"]),
+                          "x": round(r["cx"]), "y": round(r["cy"])} for r in elems]}
+
+
+def heatmap_scroll(f: Filters, path: str, device: str) -> dict:
+    p: dict = {"path": path}
+    w = where(f, p, skip=("device",))
+    dev = "s.device IN ('mobile','tablet')" if device != "desktop" else "s.device='desktop'"
+    row = fetchall(
+        f"WITH v AS (SELECT e.session_id, coalesce((SELECT max(x.scroll_pct) FROM events x WHERE x.session_id=e.session_id "
+        f"AND x.type='scroll' AND x.path=e.path), 0) AS m "
+        f"FROM events e JOIN sessions s ON s.id=e.session_id WHERE e.type='page_view' AND e.path=%(path)s AND {dev} AND {w}) "
+        f"SELECT count(*) AS n, " + ",".join(f"count(*) FILTER (WHERE m >= {b}) AS b{b}" for b in range(0, 100, 10)) + " FROM v", p)[0]
+    n = int(row["n"])
+    return {"views": n, "bands": [{"from_pct": b, "to_pct": b + 10, "reach": round(row[f"b{b}"] / n, 4) if n else 0.0}
+                                  for b in range(0, 100, 10)]}
