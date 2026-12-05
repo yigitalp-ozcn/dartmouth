@@ -64,20 +64,15 @@ export function SetupWizard() {
   const sp = useSearchParams();
   const sites = useSites();
   const metaOnly = sp.get("step") === "meta";
-  const [step, setStep] = useState(0);
-  const [siteId, setSiteId] = useState<string>(() => sp.get("site") ?? "");
+  // /setup?site=<id> (checklist, empty states) continues that site where it stands
+  const resume = metaOnly ? undefined : sites.data?.find((x) => x.id === sp.get("site") && !x.is_sample);
+  const [picked, setSiteId] = useState<string | null>(null);
+  const [chosenStep, setStep] = useState<number | null>(null);
+  const siteId = picked ?? (metaOnly ? sp.get("site") ?? "" : resume?.id ?? "");
+  const step = chosenStep ?? (resume ? (resume.profile || resume.first_event_at ? 2 : 1) : 0);
   const site = sites.data?.find((s) => s.id === siteId);
 
   const pick = (s: Site) => { setSiteId(s.id); setStep(s.profile ? 2 : 1); };
-  // /setup?site=<id> (checklist, empty states): continue that site where it stands
-  const resumed = useRef(false);
-  useEffect(() => {
-    if (resumed.current || metaOnly || !sites.data) return;
-    resumed.current = true;
-    const s = sites.data.find((x) => x.id === sp.get("site") && !x.is_sample);
-    if (s) setStep(s.first_event_at ? 2 : s.profile ? 2 : 1);
-    else setSiteId("");
-  }, [sites.data, sp, metaOnly]);
 
   return (
     <div className="min-h-screen bg-background">
