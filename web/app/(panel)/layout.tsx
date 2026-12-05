@@ -1,17 +1,21 @@
 "use client";
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
 import { SampleBand } from "@/components/sample-band";
 import { useSites } from "@/lib/api";
-import { EmptyState, ErrorState, PageSkeleton } from "@/components/states";
+import { ErrorState, PageSkeleton } from "@/components/states";
 import { AgentSheetProvider } from "@/components/agent/agent-sheet";
 
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
   const sites = useSites();
-  if (sites.isLoading) return <div className="p-8"><PageSkeleton /></div>;
+  const router = useRouter();
+  const none = !!sites.data && sites.data.length === 0;
+  // no site yet: the first visit is the onboarding flow
+  useEffect(() => { if (none) router.replace("/setup"); }, [none, router]);
+  if (sites.isLoading || none) return <div className="p-8"><PageSkeleton /></div>;
   if (sites.isError) return <ErrorState error={sites.error} onRetry={() => sites.refetch()} />;
-  if (!sites.data?.length) return <main className="mx-auto max-w-xl p-8"><EmptyState title="İlk siteni ekle" body="Takip kodunu kurarak ziyaretleri ve dönüşümleri ölçmeye başla." cta="Kurulumu aç" href="/setup" /></main>;
   return (
     <Suspense fallback={<div className="p-8"><PageSkeleton /></div>}>
       <AgentSheetProvider>

@@ -59,10 +59,13 @@ def test_panel_navigation_and_real_recording():
             page.keyboard.press("Escape")
         else:
             assert not sites, "Live acceptance must start with zero sites and no sample seed"
-            open_panel(page, "/setup")
-            page.get_by_role("textbox").nth(0).fill("Gerçek takip testi")
-            page.get_by_role("textbox").nth(1).fill(URL + "/store")
+            open_panel(page, "/")  # no site: the panel sends the first visit to onboarding
+            page.wait_for_url(re.compile(r"/setup"))
+            page.get_by_role("textbox").first.fill(URL + "/store")
             page.get_by_role("button", name="Devam et", exact=True).click()
+            page.get_by_role("button", name="Doğru, devam et").click(timeout=40_000)  # crawl card (or fill-by-hand card)
+            expect(page.get_by_role("tab", name="Script")).to_have_attribute("aria-selected", "true")
+            page.get_by_role("button", name="Kodu ekledim").click()
             page.get_by_text("İlk olay bekleniyor…", exact=True).wait_for()
             sites = page.request.get(URL + "/api/sites").json()
             site = sites[0]["id"]

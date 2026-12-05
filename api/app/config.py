@@ -12,7 +12,10 @@ WEB_ORIGINS = os.getenv("WEB_ORIGINS", "http://localhost:3000").split(",")
 DEMO_STORE_DIR = Path(os.getenv("DEMO_STORE_DIR", str(ROOT / "demo-store")))
 # Accept localhost / 127.0.0.1 page hosts for every site (development and tests only; api.md "Site boundary").
 COLLECT_ALLOW_LOCALHOST = os.getenv("COLLECT_ALLOW_LOCALHOST", "") in ("1", "true", "yes")
-TRACKER_JS = Path(os.getenv("TRACKER_JS", str(ROOT / "tracker" / "dist" / "t.js")))
+# Create the sample site 'demo' (Lina Studio) on startup. Off by default: a fresh install starts empty and opens the
+# onboarding; `python -m app.seed` still creates and fills the demo site on purpose.
+ENABLE_DEMO_SITE = os.getenv("ENABLE_DEMO_SITE", "") in ("1", "true", "yes")
+TRACKER_JS =Path(os.getenv("TRACKER_JS", str(ROOT / "tracker" / "dist" / "t.js")))
 
 # Writers create their own directories. Importing settings must remain read-only (maintenance previews).
 

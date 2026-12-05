@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .agent.routes import router as agent_router
 from .auth import PanelAuth, router as auth_router
 from .collect.routes import router as collect_router
+from . import config
 from .config import WEB_ORIGINS
 from .db import init_schema
 from .heatmap.routes import router as heatmap_router
@@ -54,7 +55,8 @@ class OpenCollectCORS:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_schema()
-    ensure_demo_site()
+    if config.ENABLE_DEMO_SITE:
+        ensure_demo_site()
     tasks = [t for t in (meta_scheduler.start(), retention.start()) if t]
     yield
     for task in tasks:

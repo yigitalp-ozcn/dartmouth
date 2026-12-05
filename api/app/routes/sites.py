@@ -1,18 +1,29 @@
 """/api/sites*"""
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .. import query as q
+from ..onboarding import service as onboarding
 
 router = APIRouter()
 
 
 class SiteIn(BaseModel):
-    name: str
-    domain: str
+    """Onboarding sends `url`; the older form sends `name` + `domain`."""
+    url: str | None = Field(None, max_length=2048)
+    name: str | None = Field(None, max_length=120)
+    domain: str | None = Field(None, max_length=255)
+
+
+class ConfirmIn(BaseModel):
+    name: str | None = Field(None, max_length=120)
+    purpose: str | None = Field(None, max_length=500)
 
 
 class SitePatch(BaseModel):
+    name: str | None = Field(None, max_length=120)
+    purpose: str | None = Field(None, max_length=500)
+    install_method: str | None = None
     extra_domains: list[str] | None = None
     timezone: str | None = None
     consent_mode: str | None = None
@@ -29,9 +40,40 @@ def sites():
 @router.post("/api/sites")
 def create_site(body: SiteIn):
     try:
-        return q.create_site(body.name, body.domain)
+        return q.create_site(body.name, body.domain, body.url)
     except ValueError as e:
         raise HTTPException(400, str(e))
+
+
+@router.post("/api/sites/{site_id}/analyze")
+def analyze_site(site_id: str):
+    """Crawl the site and save its profile (api.md, "Onboarding"). An unreadable site is 200 with profile.error."""
+    r = onboarding.analyze(site_id)
+    if r is None:
+        raise HTTPException(404, "site not found")
+    return r
+
+
+@router.post("/api/sites/{site_id}/confirm")
+def confirm_site(site_id: str, body: ConfirmIn):
+    try:
+        r = onboarding.confirm(site_id, body.name, body.purpose)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    if r is None:
+        raise HTTPException(404, "site not found")
+    return r
+
+
+@router.delete("/api/sites/{site_id}")
+def delete_site(site_id: str, confirm: str):
+    """Delete a site with all its data and files. `confirm` must repeat the id. Cannot be undone."""
+    if confirm != site_id:
+        raise HTTPException(422, "confirm must equal the site id")
+    r = q.delete_site(site_id)
+    if r is None:
+        raise HTTPException(404, "site not found")
+    return r
 
 
 @router.get("/api/sites/{site_id}/setup")
@@ -46,7 +88,8 @@ def site_setup(site_id: str):
 def patch_site(site_id: str, body: SitePatch):
     try:
         r = q.update_site(site_id, body.extra_domains, body.timezone, body.consent_mode, body.retention_days,
-                          body.recording_retention_days, body.confirm_delete)
+                          body.recording_retention_days, body.confirm_delete, name=body.name, purpose=body.purpose,
+                          install_method=body.install_method)
     except q.NeedsConfirm as e:
         raise HTTPException(409, {"message": "confirm_delete required", "preview": e.preview})
     except ValueError as e:

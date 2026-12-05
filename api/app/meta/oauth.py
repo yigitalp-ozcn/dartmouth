@@ -33,11 +33,14 @@ def missing_settings() -> list[str]:
 
 
 # ---------- state (CSRF) ----------
+RETURNS = ("settings", "setup", "popup")  # popup: the dialog runs in a small window that reports back and closes
+
+
 def new_state(site: str, return_to: str) -> str:
     state = secrets.token_urlsafe(32)
     fetchone("DELETE FROM meta_oauth_states WHERE created_at < now() - interval '1 day' RETURNING 1")
     fetchone("INSERT INTO meta_oauth_states (state,site_id,return_to) VALUES (%(st)s,%(s)s,%(r)s) RETURNING state",
-             {"st": state, "s": site, "r": return_to if return_to in ("settings", "setup") else "settings"})
+             {"st": state, "s": site, "r": return_to if return_to in RETURNS else "settings"})
     return state
 
 
@@ -52,13 +55,17 @@ def consume_state(state: str | None) -> dict | None:
     return row
 
 
-def dialog_url(state: str) -> str:
+def dialog_url(state: str, popup: bool = False) -> str:
     q = {"client_id": config.META_APP_ID, "redirect_uri": config.META_REDIRECT_URI, "state": state,
          "config_id": config.META_CONFIG_ID, "response_type": "code", "override_default_response_type": "true"}
+    if popup:
+        q["display"] = "popup"  # Facebook's layout for a small window
     return f"https://www.facebook.com/{config.META_GRAPH_VERSION}/dialog/oauth?{urlencode(q)}"
 
 
 def return_path(site: str, return_to: str, **params) -> str:
+    if return_to == "popup":  # web /meta/done posts the result to the opener and closes the window
+        return "/meta/done?" + urlencode({"site": site, **params})
     if return_to == "setup":
         q = {"site": site, "step": "meta", **params}
         return "/setup?" + urlencode(q)

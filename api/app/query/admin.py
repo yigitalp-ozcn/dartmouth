@@ -32,7 +32,8 @@ def _site(r: dict) -> dict:
             "automatic_domains": automatic_domains(r["id"]),
             "rejected_count": r["rejected_count"], "rejected_last_at": iso(r["rejected_last_at"]),
             "consent_mode": r["consent_mode"], "consent_mode_changed_at": iso(r["consent_mode_changed_at"]),
-            "retention_days": r["retention_days"], "recording_retention_days": r["recording_retention_days"]}
+            "retention_days": r["retention_days"], "recording_retention_days": r["recording_retention_days"],
+            "url": r.get("url"), "profile": r.get("profile"), "install_method": r.get("install_method")}
 
 
 def list_sites() -> list[dict]:
@@ -63,9 +64,13 @@ class NeedsConfirm(ValueError):
         self.preview = preview
 
 
+INSTALL_METHODS = ("script", "gtm", "shopify", "wordpress")
+
+
 def update_site(site_id: str, extra_domains: list[str] | None = None, timezone: str | None = None,
                 consent_mode: str | None = None, retention_days: int | None = None,
-                recording_retention_days: int | None = None, confirm_delete: bool = False) -> dict | None:
+                recording_retention_days: int | None = None, confirm_delete: bool = False,
+                name: str | None = None, purpose: str | None = None, install_method: str | None = None) -> dict | None:
     from . import privacy
     cur = fetchone("SELECT consent_mode FROM sites WHERE id=%(i)s", {"i": site_id})
     if not cur:
@@ -94,6 +99,19 @@ def update_site(site_id: str, extra_domains: list[str] | None = None, timezone: 
             raise ValueError("at most 20 extra domains")
         params["ed"] = list(dict.fromkeys(clean_domain(d) for d in extra_domains if str(d).strip()))
         sets.append("extra_domains=%(ed)s")
+    if name is not None:
+        if not name.strip() or len(name) > 120:
+            raise ValueError("name must be 1-120 characters")
+        params["nm"] = name.strip()
+        sets.append("name=%(nm)s")
+    if purpose is not None:  # the owner's correction of the crawl's purpose sentence
+        params["pu"] = json.dumps({"purpose": purpose.strip()[:500], "purpose_edited": True}, ensure_ascii=False)
+        sets.append("profile=coalesce(profile, '{}'::jsonb) || %(pu)s::jsonb")
+    if install_method is not None:
+        if install_method not in INSTALL_METHODS:
+            raise ValueError("install_method must be script|gtm|shopify|wordpress")
+        params["im"] = install_method
+        sets.append("install_method=%(im)s")
     if timezone is not None:
         try:
             ZoneInfo(timezone)
@@ -110,16 +128,66 @@ def update_site(site_id: str, extra_domains: list[str] | None = None, timezone: 
     return out
 
 
-def create_site(name: str, domain: str) -> dict:
-    if not name.strip() or not domain.strip():
-        raise ValueError("name and domain required")
+def clean_url(value: str) -> str:
+    """What the owner typed -> an absolute http(s) URL ('shop.com/store' -> 'https://shop.com/store')."""
+    v = (value or "").strip()
+    if not v:
+        raise ValueError("url required")
+    if "//" not in v:
+        v = "https://" + v
+    u = urlparse(v)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise ValueError(f"not a URL: {v[:60]}")
+    return v[:2048]
+
+
+def create_site(name: str | None = None, domain: str | None = None, url: str | None = None) -> dict:
+    """Onboarding sends only `url` (name = host until the crawl names it); the older form sends name + domain."""
+    if url:
+        url = clean_url(url)
+        domain = domain or url
+    if not domain or not domain.strip():
+        raise ValueError("url or domain required")
+    host = clean_domain(domain)
+    name = (name or "").strip() or host
     sid = "s" + secrets.token_hex(4)
     with conn() as c, c.transaction():
-        c.execute("INSERT INTO sites (id,name,domain) VALUES (%s,%s,%s)", (sid, name.strip(), clean_domain(domain)))
+        c.execute("INSERT INTO sites (id,name,domain,url) VALUES (%s,%s,%s,%s)", (sid, name[:120], host, url))
         for idx, key, nm, kind, match in DEFAULT_STEPS:
             c.execute("INSERT INTO funnel_steps (site_id,idx,key,name,kind,match) VALUES (%s,%s,%s,%s,%s,%s)",
                       (sid, idx, key, nm, kind, match))
     return get_site(sid)
+
+
+def site_overview() -> list[dict]:
+    """Every site with its size, for the cleanup CLI (maintenance/sites.py)."""
+    return [{"id": r["id"], "name": r["name"], "domain": r["domain"], "is_sample": r["is_sample"],
+             "sessions": int(r["sessions"]), "last_event_at": iso(r["last_event_at"])}
+            for r in fetchall("SELECT s.id, s.name, s.domain, s.is_sample, "
+                              "(SELECT count(*) FROM sessions x WHERE x.site_id=s.id) AS sessions, "
+                              "(SELECT max(x.ended_at) FROM sessions x WHERE x.site_id=s.id) AS last_event_at "
+                              "FROM sites s ORDER BY s.created_at")]
+
+
+def delete_site(site_id: str) -> dict | None:
+    """Delete a site and everything under it: rows cascade from `sites` (sessions, events, recordings, goals, Meta,
+    findings, agent threads, privacy_log); page_snapshots has no foreign key and is deleted here. Recording and
+    snapshot files are removed after commit. Returns the counts, None for an unknown site. Cannot be undone."""
+    import shutil
+    from ..config import DATA_DIR
+    with conn() as c, c.transaction():
+        if not c.execute("SELECT 1 FROM sites WHERE id=%s FOR UPDATE", (site_id,)).fetchone():
+            return None
+        sids = [r["id"] for r in c.execute("SELECT id FROM sessions WHERE site_id=%s", (site_id,)).fetchall()]
+        events = c.execute("SELECT count(*) n FROM events WHERE site_id=%s", (site_id,)).fetchone()["n"]
+        c.execute("DELETE FROM page_snapshots WHERE site_id=%s", (site_id,))
+        c.execute("DELETE FROM sites WHERE id=%s", (site_id,))
+    rec = DATA_DIR / "recordings"
+    for sid in sids:
+        shutil.rmtree(rec / sid, ignore_errors=True)
+    shutil.rmtree(DATA_DIR / "snapshots" / site_id, ignore_errors=True)
+    forget_site_tz(site_id)
+    return {"site": site_id, "sessions": len(sids), "events": int(events)}
 
 
 DEMO_GOALS = [("Satın alma", "event", "purchase", True, 1), ("Sepete ekleme", "event", "add_to_cart", False, 2),
@@ -153,8 +221,13 @@ def setup(site_id: str) -> dict | None:
     selected = fetchone("SELECT 1 AS x FROM meta_ad_accounts WHERE site_id=%(i)s AND is_selected", {"i": site_id}) is not None
     meta = connected and selected
     snippet = f'<script async src="{PUBLIC_API_URL}/t.js" data-site="{site_id}"></script>'
-    # same four steps, same order as the /setup wizard (design.md, "Setup")
+    first = None
+    if r["first_event_at"]:  # what the onboarding test step shows: a non-bot event first, else any
+        first = fetchone("SELECT e.type, e.path, e.ts FROM events e JOIN sessions s ON s.id=e.session_id "
+                         "WHERE e.site_id=%(i)s ORDER BY s.is_bot, e.ts, e.id LIMIT 1", {"i": site_id})
+    # same four checklist steps as before (design.md, "Setup")
     return {"snippet": snippet, "first_event_at": iso(r["first_event_at"]),
+            "first_event": {"type": first["type"], "path": first["path"], "ts": iso(first["ts"])} if first else None,
             "checklist": [
                 {"key": "snippet", "label": "Takip kodunu kur", "done": r["first_event_at"] is not None},
                 {"key": "goal", "label": "Hedef tanımla", "done": goals > 0},

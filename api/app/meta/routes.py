@@ -45,7 +45,7 @@ def connect(site: str, return_to: str = Query("settings", alias="return")):
             return RedirectResponse(oauth.return_path(site, return_to, meta_error="exchange"), 302)
         return RedirectResponse(oauth.return_path(site, return_to, meta="connected"), 302)
     state = oauth.new_state(site, return_to)
-    return RedirectResponse(oauth.dialog_url(state), 302)
+    return RedirectResponse(oauth.dialog_url(state, popup=return_to == "popup"), 302)
 
 
 @router.get("/callback")

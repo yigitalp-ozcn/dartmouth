@@ -17,6 +17,30 @@ export interface Site {
   consent_mode_changed_at: string | null;
   retention_days: number;
   recording_retention_days: number;
+  /** onboarding (api.md, "Onboarding") */
+  url?: string | null;
+  profile?: SiteProfile | null;
+  install_method?: InstallMethod | null;
+}
+export type InstallMethod = "script" | "gtm" | "shopify" | "wordpress";
+export interface SiteProfile {
+  name: string | null;
+  purpose: string;
+  purpose_edited?: boolean;
+  category: "ecommerce" | "lead_gen" | "content" | "saas" | "other";
+  category_label: string;
+  audience: string | null;
+  suggested_goal: string;
+  suggested_goal_label: string;
+  key_pages: { path: string; title: string }[];
+  platforms: ("shopify" | "wordpress" | "gtm")[];
+  platform_labels: string[];
+  tracker_installed: boolean;
+  lang: string | null;
+  pages_read: number;
+  source: "model" | "rules";
+  crawled_at: string;
+  error: string | null;
 }
 
 /** contracts/metrics.md, "Consent mode" / "Retention" / "Visitor data request" */
@@ -34,6 +58,7 @@ export interface SetupChecklistItem {
 export interface SetupInfo {
   snippet: string;
   first_event_at: string | null;
+  first_event?: { type: string; path: string | null; ts: string } | null;
   checklist: SetupChecklistItem[];
 }
 

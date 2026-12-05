@@ -9,6 +9,7 @@ import type {
   SessionDetail, SessionsResponse, SetupInfo, Site, ConsentMode, RetentionPreview, DeletedCounts, PrivacyLogRow,
   AgentStatus, AgentSuggestions, AgentThread, Finding,
   AuthStatus, LinkCheck, MetaActionType, MetaAdAccount, MetaCampaigns, MetaMeasurement, MetaStatus,
+  SiteProfile, InstallMethod,
 } from "./types";
 
 export { useSites, apiUrl, ApiError, request };
@@ -91,9 +92,28 @@ export function useDeleteVisitor() {
 export function useCreateSite() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (b: { name: string; domain: string }) => request<Site>("/api/sites", { method: "POST", body: JSON.stringify(b) }),
+    mutationFn: (b: { url: string } | { name: string; domain: string }) => request<Site>("/api/sites", { method: "POST", body: JSON.stringify(b) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["sites"] }),
   });
+}
+// ---- Onboarding (api.md, "Onboarding")
+export function useAnalyzeSite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => request<SiteProfile>(`/api/sites/${id}/analyze`, { method: "POST" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sites"] }),
+  });
+}
+export function useConfirmSite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...b }: { id: string; name?: string; purpose?: string }) =>
+      request<{ site: Site; goal: Goal | null }>(`/api/sites/${id}/confirm`, { method: "POST", body: JSON.stringify(b) }),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+export async function saveInstallMethod(id: string, install_method: InstallMethod) {
+  try { await request<Site>(`/api/sites/${id}`, { method: "PATCH", body: JSON.stringify({ install_method }) }); } catch { /* best effort */ }
 }
 // ---- Analysis
 export const useOverview = () => useFiltered<Overview>("overview", "/api/overview");
@@ -239,7 +259,7 @@ export function useMetaMutations(siteId?: string) {
     disconnect: useMutation({ mutationFn: () => request<void>("/api/meta/connection", { method: "DELETE", params: { site } }), onSettled: inv }),
   };
 }
-export function metaConnectUrl(site: string, ret: "settings" | "setup" = "settings") {
+export function metaConnectUrl(site: string, ret: "settings" | "setup" | "popup" = "settings") {
   return apiUrl("/api/meta/connect", { site, return: ret });
 }
 

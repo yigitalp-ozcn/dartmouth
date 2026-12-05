@@ -14,6 +14,7 @@ Uygulama üç servisten oluşur: `db` (Postgres 16), `api` (FastAPI, takip kodu,
 | `PUBLIC_API_URL` | `https://analytics.ornek.com`: takip kodu bu adresten yüklenir, mutlaka `https` olmalı |
 | `WEB_ORIGINS` | `https://analytics.ornek.com`: `/api/*` yalnızca bu adrese açıktır |
 | `PANEL_PASSWORD` | Panel ve `/api/*` için şifre; boş bırakılırsa panel herkese açıktır |
+| `ENABLE_DEMO_SITE` | İsteğe bağlı. `1` olursa API açılışta boş `demo` örnek site satırını oluşturur. Varsayılan kapalı: ilk ziyaret onboarding akışına (`/setup`) gider. |
 
 Meta reklam hesabı bağlantısı için `META_*` ve `TOKEN_ENCRYPTION_KEY` değişkenleri gerekir; adım adım liste `META.md`'de. Başka değişken gerekmez. `DATABASE_URL`, `DATA_DIR`, `STORE_URL` ve `INTERNAL_API_URL` compose içinde ayarlı.
 
@@ -25,7 +26,7 @@ Kalıcı veri iki volume'da durur; silinmemeleri gerekir:
 - `appdata`: oturum kayıtları ve ısı haritası görüntüleri (`/data`)
 
 ## 4. Örnek veri (isteğe bağlı, demo için)
-Deploy ve API başlangıcı seed çalıştırmaz. Boş demo site satırının varlığı örnek veri yüklendiği
+Deploy ve API başlangıcı seed çalıştırmaz; `demo` satırı yalnız `ENABLE_DEMO_SITE=1` ile ya da seed ile oluşur. Boş demo site satırının varlığı örnek veri yüklendiği
 anlamına gelmez. Ayrı kayıt ortamında üretilen şablonlar hazır olduğunda Coolify `api` servisinde
 önce salt okunur manifest üret ve kullanıcıya göster:
 
@@ -57,3 +58,14 @@ Bunu sitenin `<head>` bölümüne ekle; ilk olay birkaç saniye içinde sihirbaz
 - **Takip kodu yüklenmiyor ya da "mixed content" hatası:** `PUBLIC_API_URL` `https` ile başlamalı. Değiştirdikten sonra yeniden deploy et.
 - **Panelde veri yok:** `api` loglarında `/collect` isteklerine bak. Tarayıcı konsolunda `t.js` 404 veriyorsa build'in tracker aşaması başarısız olmuştur.
 - **Isı haritası görüntüsü yok:** `api` konteyneri demo mağazaya `http://api:8000/store` adresinden ulaşır. Gerçek sitelerde görüntü, sayfanın kendi adresinden alınır; site dışarıdan erişilebilir olmalıdır.
+
+## Site silme
+Siteler ve bütün verileri (oturumlar, olaylar, kayıt ve anlık görüntü dosyaları) `api` servisinde silinir; geri alınamaz.
+
+```bash
+python -m app.maintenance.sites                       # siteleri listele
+python -m app.maintenance.sites --delete ID1 ID2       # önizleme
+python -m app.maintenance.sites --delete ID1 ID2 --apply
+```
+
+Shell yoksa: `DELETE /api/sites/{id}?confirm={id}`.

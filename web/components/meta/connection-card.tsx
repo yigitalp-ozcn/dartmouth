@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Info, Link2, Loader2, RefreshCw, Unplug } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -33,8 +34,37 @@ export function MetaConnectionCard({ siteId, ret = "settings" }: { siteId: strin
   const m = useMetaMutations(siteId);
   const [confirm, setConfirm] = useState(false);
   const [sampleNotice, setSampleNotice] = useState(false);
-  const urlError = sp.get("meta_error");
-  const justConnected = sp.get("meta") === "connected";
+  const [popupResult, setPopupResult] = useState<{ status: "connected" | "error"; code?: string } | null>(null);
+  const urlError = popupResult ? (popupResult.status === "error" ? popupResult.code ?? "exchange" : null) : sp.get("meta_error");
+  const justConnected = popupResult ? popupResult.status === "connected" : sp.get("meta") === "connected";
+  const qc = useQueryClient();
+  const popup = useRef<Window | null>(null);
+
+  // the popup's /meta/done page posts {type: "pc-meta", status, code} to this window, then closes itself
+  useEffect(() => {
+    const refresh = () => ["meta-status", "meta-accounts", "meta-link-check", "setup"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || e.data?.type !== "pc-meta") return;
+      setPopupResult({ status: e.data.status === "connected" ? "connected" : "error", code: e.data.code });
+      refresh();
+    };
+    window.addEventListener("message", onMessage);
+    const closed = setInterval(() => {  // closed without finishing: just refresh the status
+      if (popup.current?.closed) { popup.current = null; refresh(); }
+    }, 800);
+    return () => { window.removeEventListener("message", onMessage); clearInterval(closed); };
+  }, [qc]);
+
+  const connect = () => {
+    const w = 600, h = 720;
+    const left = window.screenX + Math.max(0, (window.outerWidth - w) / 2);
+    const top = window.screenY + Math.max(0, (window.outerHeight - h) / 2);
+    const win = window.open(metaConnectUrl(siteId, "popup"), "pc-meta", `popup=yes,width=${w},height=${h},left=${left},top=${top}`);
+    if (!win) { window.location.assign(metaConnectUrl(siteId, ret)); return; }  // popup blocked: full-page flow
+    setPopupResult(null);
+    popup.current = win;
+    win.focus();
+  };
 
   if (status.isLoading || sites.isLoading) return <CardSkeleton className="h-48" />;
   if (status.isError) return <ErrorState error={status.error} onRetry={() => status.refetch()} />;
@@ -52,7 +82,7 @@ export function MetaConnectionCard({ siteId, ret = "settings" }: { siteId: strin
         </div>
         {!s!.connected && (
           isSample ? <Button onClick={() => setSampleNotice(true)}><Link2 />{META.connect}</Button>
-            : <a href={metaConnectUrl(siteId, ret)} className={buttonVariants()}><Link2 />{META.connect}</a>
+            : <a href={metaConnectUrl(siteId, ret)} onClick={(e) => { e.preventDefault(); connect(); }} className={buttonVariants()}><Link2 />{META.connect}</a>
         )}
       </div>
 

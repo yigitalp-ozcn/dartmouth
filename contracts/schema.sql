@@ -296,6 +296,10 @@ ALTER TABLE sites ADD COLUMN IF NOT EXISTS rejected_count integer NOT NULL DEFAU
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS rejected_last_at timestamptz;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS meta_skipped boolean NOT NULL DEFAULT false;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS url_params_copied_at timestamptz;
+-- onboarding (api.md, "Onboarding"): the URL the owner entered, what the crawl found, how the tag was installed
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS url text;
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS profile jsonb;
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS install_method text;  -- script | gtm | shopify | wordpress
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS is_bot boolean NOT NULL DEFAULT false;
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS is_test boolean NOT NULL DEFAULT false;
 -- has_full_snapshot: when added to an existing database, recordings already stored are assumed playable;
