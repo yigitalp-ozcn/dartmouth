@@ -11,7 +11,7 @@ export function SampleBand() {
   return (
     <div className="flex items-center justify-between gap-3 border-b bg-accent px-6 py-2 text-sm text-accent-foreground">
       <span className="flex items-center gap-2"><Info className="size-4 shrink-0" />{T.sampleBand}</span>
-      <Link href={f.href("/setup")} className={buttonVariants({ size: "sm" })}>{T.sampleCta}</Link>
+      <Link href="/setup" className={buttonVariants({ size: "sm" })}>{T.sampleCta}</Link>
     </div>
   );
 }

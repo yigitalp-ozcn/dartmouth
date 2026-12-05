@@ -1,8 +1,8 @@
 import { EyeOff, Link2, ServerCog, ShieldCheck } from "lucide-react";
 
 const ITEMS = [
-  { icon: EyeOff, title: "Girdi alanları maskelenir", body: "Şifre, e-posta, kart gibi tüm form alanları kayıtta ve olaylarda yıldızlanır. Yazılan değerler toplanmaz; yalnızca formun gönderildiği bilinir." },
-  { icon: Link2, title: "URL parametreleri temizlenir", body: "Adreslerdeki parametreler silinir; yalnızca utm_* ve ad_id, adset_id, campaign_id (reklam eşleştirme) saklanır." },
+  { icon: EyeOff, title: "Girdi alanları maskelenir", body: "Şifre, e-posta, kart gibi tüm form alanları kayıtta ve olaylarda yıldızlanır. Form olayları, yazılan değerler olmadan kaydedilir." },
+  { icon: Link2, title: "URL parametreleri temizlenir", body: "Ziyaretin kaynağını belirlemek için utm_source, utm_medium, utm_campaign, ad_id, adset_id, campaign_id ve fbclid saklanır." },
   { icon: ServerCog, title: "Veri senin sunucunda", body: "Olaylar ve oturum kayıtları Postclick sunucusunda tutulur; üçüncü taraf reklam ağlarıyla paylaşılmaz." },
   { icon: ShieldCheck, title: "KVKK ve GDPR", body: "Ziyaretçi kimliği tarayıcıda rastgele üretilir; ad, e-posta gibi kişisel veri toplanmaz. Sitenin gizlilik politikasında analitik kullanımını belirtmeni ve gerekiyorsa çerez onayına bağlamanı öneririz." },
 ];

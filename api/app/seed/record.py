@@ -1,23 +1,25 @@
 """Real rrweb recordings for the sample data.
 
-  python -m app.seed.record [--force]   drive the demo store with Playwright (site 'rec'), save templates
+  python -m app.seed.record [--force]   drive the demo store with Playwright, save templates
   attach()                              (called by `python -m app.seed`) copy templates to demo sessions
 
 Templates live in data/templates/<persona>/<run>/ (00000.json.gz ... + meta.json).
 """
 import gzip
 import json
+import os
 import random
 import shutil
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+from uuid import uuid4
 
-from ..config import DATA_DIR
+from ..config import DATA_DIR, PUBLIC_API_URL
 from ..db import conn, fetchall
 
-STORE = "http://localhost:8000/store"
-REC_SITE = "rec"
+STORE = os.getenv("STORE_URL", PUBLIC_API_URL.rstrip("/") + "/store").rstrip("/")
+REC_SITE = "rec-" + uuid4().hex
 TEMPLATES = DATA_DIR / "templates"
 AD1, AD2, AD3 = (f"12021000000000000{i}" for i in (1, 2, 3))
 UTC = timezone.utc
@@ -210,13 +212,13 @@ def _save_template(sid: str, name: str, j: int) -> bool:
 
 
 def record(force: bool = False) -> None:
-    have = TEMPLATES.is_dir() and all(any((TEMPLATES / n).glob("*/meta.json")) for n in PERSONAS)
+    have = all((TEMPLATES / name / f"run{j}" / "meta.json").is_file()
+               for name in PERSONAS for j in range(RUNS))
     if have and not force:
         print("templates exist (use --force to re-record)")
         return
     from playwright.sync_api import sync_playwright
     with conn() as c:
-        c.execute("DELETE FROM sites WHERE id=%s", (REC_SITE,))
         c.execute("INSERT INTO sites (id,name,domain,is_sample) VALUES (%s,'Recording rig','localhost',false)",
                   (REC_SITE,))
     try:
@@ -226,11 +228,12 @@ def record(force: bool = False) -> None:
                 for j in range(RUNS):
                     sid = _record_run(browser, name, spec, j)
                     ok = bool(sid) and _save_template(sid, name, j)
-                    print(f"{name} run{j}: {'ok ' + sid if ok else 'NO RECORDING'}")
-                    if sid:
-                        with conn() as c:
-                            c.execute("DELETE FROM sessions WHERE id=%s", (sid,))
-                        shutil.rmtree(DATA_DIR / "recordings" / sid, ignore_errors=True)
+                    if not ok:
+                        raise RuntimeError(f"No recording for {name} run{j}")
+                    print(f"{name} run{j}: ok {sid}")
+                    with conn() as c:
+                        c.execute("DELETE FROM sessions WHERE id=%s", (sid,))
+                    shutil.rmtree(DATA_DIR / "recordings" / sid, ignore_errors=True)
             browser.close()
     finally:
         with conn() as c:
@@ -239,7 +242,7 @@ def record(force: bool = False) -> None:
 
 # ---------------- attach ----------------
 KEY = {"villain-mobile-ragequit": "size_chart_open", "desktop-checkout-error": "js_error",
-       "triko-bounce": "view_item", "carousel-buyer": "size_chart_open", "organic-browser": None}
+       "triko-bounce": "view_item", "carousel-buyer": "add_to_cart", "organic-browser": None}
 
 
 def _load_templates() -> dict[str, list[dict]]:
@@ -260,7 +263,7 @@ def _persona_for(s: dict, evtypes: set[str]) -> str | None:
         return "villain-mobile-ragequit" if s["has_rage_click"] else None
     if d == "mobile" and "purchase" in evtypes:
         return "carousel-buyer"
-    if ad == "120210000000000003" and s["page_count"] == 1 and "add_to_cart" not in evtypes:
+    if ad == AD3 and d == "mobile" and s["page_count"] == 1 and "add_to_cart" not in evtypes:
         return "triko-bounce"
     if d == "desktop" and s["browser"] == "Safari" and s["has_error"]:
         return "desktop-checkout-error"
@@ -276,43 +279,29 @@ def attach(site: str = "demo", verbose: bool = True) -> int:
         return 0
     rng = random.Random(7)
     rows = fetchall("SELECT s.id,s.started_at,s.device,s.browser,s.ad_id,s.has_rage_click,s.has_error,s.page_count,"
-                    "s.landing_path FROM sessions s WHERE s.site_id=%(s)s", {"s": site})
+                    "s.landing_path FROM sessions s WHERE s.site_id=%(s)s AND s.is_synthetic ORDER BY s.id", {"s": site})
     types: dict[str, dict[str, int]] = {}
     for r in fetchall("SELECT session_id,type,min(extract(epoch from ts)*1000)::bigint AS ms FROM events "
                       "WHERE site_id=%(s)s AND type IN ('purchase','add_to_cart','size_chart_open','js_error','view_item') "
                       "GROUP BY 1,2", {"s": site}):
         types.setdefault(r["session_id"], {})[r["type"]] = r["ms"]
-    f_rows = fetchall("SELECT id,evidence FROM findings WHERE site_id=%(s)s ORDER BY id", {"s": site})
-    f_persona = ["villain-mobile-ragequit", "triko-bounce", "desktop-checkout-error"]
-    chosen: dict[str, tuple[str, int | None]] = {}  # sid -> (persona, evidence_t_ms)
-    for i, f in enumerate(f_rows[:3]):
-        for ev in f["evidence"] or []:
-            if tpl.get(f_persona[i]):
-                chosen[ev["session_id"]] = (f_persona[i], ev.get("t_ms"))
-    for s in rows:
-        if s["id"] in chosen:
-            continue
-        p = _persona_for(s, set(types.get(s["id"], {})))
-        if p and tpl.get(p) and rng.random() < (0.35 if p == "villain-mobile-ragequit" else 0.12):
-            chosen[s["id"]] = (p, None)
-    by_id = {r["id"]: r for r in rows}
     n = 0
     with conn() as c:
         with c.transaction():
-            c.execute("DELETE FROM recording_chunks WHERE session_id IN (SELECT id FROM sessions WHERE site_id=%s)", (site,))
-            c.execute("UPDATE sessions SET has_recording=false WHERE site_id=%s", (site,))
-            for sid, (persona, ev_t) in chosen.items():
-                s = by_id.get(sid)
-                if not s:
+            c.execute("DELETE FROM recording_chunks WHERE session_id IN (SELECT id FROM sessions WHERE site_id=%s AND is_synthetic)", (site,))
+            c.execute("UPDATE sessions SET has_recording=false WHERE site_id=%s AND is_synthetic", (site,))
+            for s in rows:
+                sid = s["id"]
+                evtypes = types.get(sid, {})
+                persona = _persona_for(s, set(evtypes))
+                if not tpl.get(persona) or rng.random() >= (0.35 if persona == "villain-mobile-ragequit" else 0.12):
                     continue
                 m = rng.choice(tpl[persona])
                 started = _ev_ms(s["started_at"])
                 key = KEY[persona]
                 tkey = next((e["t_ms"] for e in m["events"] if e["type"] == key), None) if key else None
-                if ev_t is None and key in types.get(sid, {}):
-                    ev_t = types[sid][key] - started
-                if ev_t is not None and tkey is not None:
-                    shift = started + ev_t - (m["first_ts"] + tkey)
+                if key in evtypes and tkey is not None:
+                    shift = evtypes[key] - (m["first_ts"] + tkey)
                 else:
                     shift = started - m["first_ts"]
                 out = DATA_DIR / "recordings" / sid

@@ -1,54 +1,30 @@
-# Metrics — single definitions (implemented once in `api/app/query/metrics.py`)
+# Behavioral analytics metrics
 
-Every screen and every agent tool reads these from the query layer. Never recompute in the frontend.
+## Attribution and period
 
-## Scope
-- Period = `[from, to]` inclusive dates in site timezone (demo: UTC). `days = to - from + 1`.
-- **Ad sessions** = sessions with `ad_id IS NOT NULL` (Meta). Sessions without ad_id are "organic/other".
-- **Goal reached (session)** for goal g:
-  - `kind=event`: session has an event with `type = g.match`
-  - `kind=page`: session has a `page_view` with `path LIKE g.match || '%'`
-  - `kind=custom`: session has an event with `type = g.match` (custom from `track()`)
-- Default goal = the site's `is_primary` goal (demo: Satın alma = `purchase`).
+Session metrics use the session's start time and inclusive UTC dates, defaulting to today and the preceding 13 days. The previous period has equal length. Explicit filters always include the site. The tracker reuses a visitor ID across visits and rotates the session after 30 minutes of inactivity. Session attribution includes the landing URL, referrer, classified source, UTM fields, click ID and any supplied ad identifiers. Ad identifiers are text.
 
-## Per ad (period)
-| Name | Formula |
-|---|---|
-| spend, impressions, link_clicks | SUM over ad_insights in period |
-| sessions | COUNT ad sessions with that ad_id |
-| goal_sessions | sessions where goal reached |
-| cvr | goal_sessions / sessions (0 if sessions = 0) |
-| cost_per_session | spend / sessions |
-| cost_per_goal (CPA) | spend / goal_sessions (null if 0) |
-| landing_loss_rate | max(0, (link_clicks − sessions) / link_clicks) — Meta clicks that never opened a session |
-| benchmark_cvr | per ad: cvr of the site's **other** ad sessions in the period (leave-one-out; falls back to all ads if others < 30 sessions). Response field `benchmark_cvr` = all ads pooled. |
-| **lost_money** | `spend × max(0, 1 − cvr / benchmark_cvr)` — post-click money lost vs. the site's own ad average. 0 for ads at/above average. If `sessions < 30` → `null` and `low_data=true`. |
-| lost_per_day | lost_money / days |
-| worst_step | funnel step with the largest negative gap `(step_rate_ad − step_rate_benchmark)` where step_rate = reached(step)/reached(previous step) |
+## Goals and campaign rows
 
-Why this definition: "spend × non-converting share" is ~98% of spend for every ad and does not discriminate; comparing with the site's own average answers "how much would this ad have saved if it converted after the click like your other ads". It is the number on the home page and the ads table. Sum of `lost_money` over ads = the home page "Kaybedilen para" total (must match exactly).
+| Field | Definition |
+| --- | --- |
+| visitors | Distinct visitor IDs among matching sessions |
+| sessions | Number of matching sessions |
+| goal_sessions | Matching sessions with at least one event satisfying the selected goal |
+| cvr | Goal sessions divided by sessions, rounded to four decimal places. An empty population yields zero. |
 
-## Funnel (fixed, `funnel_steps`)
-`landing (every session) → product (page /products/ or event view_item) → cart (add_to_cart) → checkout (begin_checkout) → purchase (purchase)`.
-A session "reaches" step k if it has step k's event (order not enforced; hackathon simplification). Response returns count per step, rate vs previous step, rate vs first step.
+An event or custom goal matches its event type. A page goal matches a page-view path by prefix. Repeated matching events in one session count once. By default the primary goal is selected, falling back to the first configured goal. With no configured goal the selected goal is null and goal counts are zero.
 
-## Overview cards
-visitors (distinct visitor_id), sessions, goal_sessions, cvr, each with `prev` = same metrics for the previous period of equal length, and `delta_pct`.
+A campaign row groups by the classified session source, the captured `utm_campaign` or the captured `ad_id`. Missing and empty dimension values share a null group. Direct and untagged visits are included. The overview's source and campaign tables use the same definitions. A visitor who appears in two groups counts in each and once in the overall distinct-visitor total.
 
-## Compare cell
-`rows × cols` dims ∈ {ad, device, source, browser}; cell = {goal_sessions, sessions, rate}; `low_data = sessions < 30`.
+## Overview and comparison
 
-## Cohort test (agent, `compare_cohorts`)
-Two-proportion z-test (scipy/statsmodels-free implementation fine). Pass iff `p < 0.05` AND `n_ad ≥ 30` AND `n_cmp ≥ 30` AND effect direction matches the hypothesis. Comparison group = sessions of **other ads** with the same device filter, same period.
+Overview cards compare current values with the previous period. Relative change equals (current − previous) / previous, or null when the previous value is zero. The series includes every day in the selected period, including days with zero sessions.
 
-## Rules (measurable hypothesis, JSON in findings.rule)
-```json
-{ "cohort": {"ad_id": "120210000000000001", "device": "mobile"},
-  "condition": {"after_event": "size_chart_open"},
-  "outcome":   {"not_event": "add_to_cart"} }
-```
-Supported: `condition.after_event` (optional), `condition.has_event`, `condition.has_rage_click`, `condition.has_error`, `condition.page_prefix`; `outcome.event` / `outcome.not_event` / `outcome.exit_within_s`. rate = sessions matching outcome among sessions matching cohort+condition.
-Finding `lost_per_day` = ad.lost_per_day × share of the ad's lost sessions that match the rule (cap at ad.lost_per_day).
+The comparison matrix intersects two session dimensions and displays either conversion, distinct visitors or event count. Each cell, row total, column total and grand total is calculated over its own matching sessions. A cell with fewer than 30 sessions has `low_data=true`.
 
-## Money display
-Always `"günde yaklaşık $X"` rounded to whole dollars; totals `$1.234`. Currency USD for demo.
+## Funnel and reports
+
+Each configured funnel step counts sessions reaching its matching event or page. The landing step counts all sessions. Step counts use presence within a session. `rate_prev` and `rate_first` divide by the previous and first step counts respectively. The landing step uses 1 for both rates. Later steps with an empty denominator return zero.
+
+Free-form reports count events in the UTC period, or distinct visitors or sessions that emitted those events. Goal conversion uses session start time. Report day grouping uses event time.

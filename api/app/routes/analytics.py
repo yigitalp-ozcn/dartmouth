@@ -11,10 +11,16 @@ router = APIRouter()
 
 
 def filters(site: str, date_from: date | None = Query(None, alias="from"), date_to: date | None = Query(None, alias="to"),
-            ad_id: str | None = None, device: str | None = None, goal: int | None = None) -> q.Filters:
+            ad_id: str | None = None, device: str | None = None, goal: int | None = None,
+            source: str | None = None, utm_campaign: str | None = None, browser: str | None = None,
+            missing: str | None = None) -> q.Filters:
     if not q.site_exists(site):
         raise HTTPException(404, f"site '{site}' not found")
-    return q.Filters(site=site, date_from=date_from, date_to=date_to, ad_id=ad_id, device=device, goal_id=goal)
+    fields = tuple(missing.split(",")) if missing else ()
+    if set(fields) - {"ad_id", "utm_campaign", "source", "browser"}:
+        raise HTTPException(400, "unknown missing dimension")
+    return q.Filters(site=site, date_from=date_from, date_to=date_to, ad_id=ad_id, device=device, goal_id=goal,
+                     source=source, utm_campaign=utm_campaign, browser=browser, missing=fields)
 
 
 def run(fn, *a, **kw):
@@ -29,17 +35,9 @@ def overview(f: q.Filters = Depends(filters)):
     return run(q.overview, f)
 
 
-@router.get("/api/ads")
-def ads(f: q.Filters = Depends(filters)):
-    return run(q.ads, f)
-
-
-@router.get("/api/ads/{ad:int}")  # int convertor: "link-check" falls through to the meta router
-def ad_detail(ad: int, f: q.Filters = Depends(filters)):
-    r = run(q.ad_detail, f, str(ad))
-    if r is None:
-        raise HTTPException(404, "ad not found")
-    return r
+@router.get("/api/campaigns")
+def campaigns(group_by: str = "utm_campaign", f: q.Filters = Depends(filters)):
+    return run(q.campaigns, f, group_by)
 
 
 @router.get("/api/funnel")
@@ -159,24 +157,3 @@ def delete_goal(goal_id: int):
     if not q.delete_goal(goal_id):
         raise HTTPException(404, "goal not found")
     return {"ok": True}
-
-
-@router.get("/api/findings")
-def findings(site: str, status: str | None = None, ad_id: str | None = None):
-    return q.findings(site, status, ad_id)
-
-
-@router.post("/api/findings/{fid}/approve")
-def approve(fid: int):
-    r = q.set_finding_status(fid, "approved")
-    if r is None:
-        raise HTTPException(404, "finding not found")
-    return r
-
-
-@router.post("/api/findings/{fid}/reject")
-def reject(fid: int):
-    r = q.set_finding_status(fid, "rejected")
-    if r is None:
-        raise HTTPException(404, "finding not found")
-    return r

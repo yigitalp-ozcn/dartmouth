@@ -1,8 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { ArrowRight, BarChart3, Megaphone, Smartphone, CalendarDays, FileText, Sparkles, Trash2, Plus } from "lucide-react";
+import { ArrowRight, BarChart3, Megaphone, Smartphone, CalendarDays, FileText, Trash2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/states";
 import { useDeleteReport, useSavedReports } from "@/lib/api";
@@ -14,30 +12,14 @@ const ICONS = [Megaphone, Smartphone, CalendarDays, FileText];
 
 export function ReportsLanding() {
   const f = useFilters();
-  const router = useRouter();
-  const [q, setQ] = useState("");
   const saved = useSavedReports();
   const del = useDeleteReport();
-  const go = (e: React.FormEvent) => { e.preventDefault(); if (q.trim()) router.push(f.href("/agent", { q: q.trim() })); };
 
   return (
     <div className="space-y-8">
-      <section className="rounded-2xl border bg-card px-6 py-8 shadow-sm">
-        <h2 className="text-xl font-semibold tracking-tight">Ne görmek istiyorsun?</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Sorunu yaz, ajan verine bakıp yanıtlasın; ya da aşağıdan hazır bir rapor aç.</p>
-        <form onSubmit={go} className="mt-4 flex gap-2">
-          <div className="relative flex-1">
-            <Sparkles className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-primary" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Örneğin: Hangi reklam form getiriyor?"
-              className="h-11 w-full rounded-xl border border-input bg-background pl-9 pr-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50" />
-          </div>
-          <Button type="submit" size="lg" className="h-11 px-5" disabled={!q.trim()}>Sor<ArrowRight /></Button>
-        </form>
-      </section>
-
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Reklam soruları</h2>
+          <h2 className="text-base font-semibold">Hazır raporlar</h2>
           <Link href={f.href("/reports", { r: encodeSpec(DEFAULT_SPEC) })} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"><Plus className="size-4" />Boş rapor</Link>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

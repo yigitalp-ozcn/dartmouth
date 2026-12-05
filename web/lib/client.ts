@@ -1,8 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { Site } from "./types";
 
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
-
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -12,12 +10,12 @@ export class ApiError extends Error {
 }
 
 export function apiUrl(path: string, params?: URLSearchParams | Record<string, string | undefined | null>): string {
-  const u = new URL(path.startsWith("http") ? path : API_URL + path);
+  const query = new URLSearchParams();
   if (params) {
     const entries = params instanceof URLSearchParams ? Array.from(params.entries()) : Object.entries(params);
-    for (const [k, v] of entries) if (v !== undefined && v !== null && v !== "") u.searchParams.set(k, String(v));
+    for (const [k, v] of entries) if (v !== undefined && v !== null && v !== "") query.set(k, String(v));
   }
-  return u.toString();
+  return query.size ? path + (path.includes("?") ? "&" : "?") + query : path;
 }
 
 export async function request<T>(path: string, init?: RequestInit & { params?: URLSearchParams | Record<string, string | undefined | null> }): Promise<T> {

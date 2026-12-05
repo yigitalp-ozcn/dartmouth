@@ -1,4 +1,5 @@
 """Full-page PNG snapshots of site pages (Playwright), cached in DATA_DIR/snapshots and page_snapshots."""
+import os
 import re
 import sys
 from pathlib import Path
@@ -28,7 +29,7 @@ def slug(path: str) -> str:
 
 def base_url(site_id: str) -> str:
     if site_id == "demo":
-        return PUBLIC_API_URL.rstrip("/") + "/store"
+        return os.getenv("STORE_URL", PUBLIC_API_URL.rstrip("/") + "/store").rstrip("/")
     row = fetchone("SELECT domain FROM sites WHERE id=%(s)s", {"s": site_id})
     if not row:
         raise ValueError(f"site '{site_id}' not found")

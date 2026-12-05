@@ -14,7 +14,7 @@ DEFAULT_STEPS = [(0, "landing", "İniş", "session", None), (1, "product", "Ür�
 # ---------- sites ----------
 def _site(r: dict) -> dict:
     return {"id": r["id"], "name": r["name"], "domain": r["domain"], "is_sample": r["is_sample"],
-            "meta_connected": r["meta_account_id"] is not None, "first_event_at": iso(r["first_event_at"])}
+            "first_event_at": iso(r["first_event_at"])}
 
 
 def list_sites() -> list[dict]:
@@ -30,13 +30,11 @@ def create_site(name: str, domain: str) -> dict:
     if not name.strip() or not domain.strip():
         raise ValueError("name and domain required")
     sid = "s" + secrets.token_hex(4)
-    with conn() as c:
+    with conn() as c, c.transaction():
         c.execute("INSERT INTO sites (id,name,domain) VALUES (%s,%s,%s)", (sid, name.strip(), domain.strip()))
         for idx, key, nm, kind, match in DEFAULT_STEPS:
             c.execute("INSERT INTO funnel_steps (site_id,idx,key,name,kind,match) VALUES (%s,%s,%s,%s,%s,%s)",
                       (sid, idx, key, nm, kind, match))
-        c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort) VALUES (%s,'Satın alma','event',"
-                  "'purchase',true,1)", (sid,))
     return get_site(sid)
 
 
@@ -45,16 +43,11 @@ def setup(site_id: str) -> dict | None:
     if not r:
         return None
     goals = fetchone("SELECT count(*) n FROM goals WHERE site_id=%(i)s", {"i": site_id})["n"]
-    ads = fetchall("SELECT url_tags FROM ads WHERE site_id=%(i)s", {"i": site_id})
-    params_ok = bool(ads) and all("ad_id" in (a["url_tags"] or "") for a in ads)
     snippet = f'<script async src="{PUBLIC_API_URL}/t.js" data-site="{site_id}"></script>'
     return {"snippet": snippet, "first_event_at": iso(r["first_event_at"]),
-            "meta_connected": r["meta_account_id"] is not None,
             "checklist": [
                 {"key": "snippet", "label": "Takip kodunu kur", "done": r["first_event_at"] is not None},
-                {"key": "meta", "label": "Meta hesabını bağla", "done": r["meta_account_id"] is not None},
-                {"key": "goal", "label": "Hedef tanımla", "done": goals > 0},
-                {"key": "url_params", "label": "Reklam linklerine parametre ekle", "done": params_ok}]}
+                {"key": "goal", "label": "Hedef tanımla", "done": goals > 0}]}
 
 
 # ---------- goals ----------

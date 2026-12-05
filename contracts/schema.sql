@@ -1,5 +1,5 @@
 -- PostgreSQL 16. Single source of truth for the data model.
--- All timestamps are timestamptz (UTC). Dates for Meta insights are `date`.
+-- All timestamps are timestamptz (UTC).
 -- Applied by api/app/db.py on startup (idempotent: CREATE ... IF NOT EXISTS).
 
 CREATE TABLE IF NOT EXISTS sites (
@@ -7,36 +7,8 @@ CREATE TABLE IF NOT EXISTS sites (
   name          text NOT NULL,
   domain        text NOT NULL,
   is_sample     boolean NOT NULL DEFAULT false, -- true => panel shows "Örnek veri" band
-  meta_account_id text,                         -- act_XXXX, null until connected
-  meta_token    text,                           -- long-lived token (hackathon: plain; prod: encrypt)
   first_event_at timestamptz,                   -- set on first /collect hit (setup screen polls this)
   created_at    timestamptz NOT NULL DEFAULT now()
-);
-
--- Meta ads (from Marketing API /ads?fields=creative{...}, or seed)
-CREATE TABLE IF NOT EXISTS ads (
-  id              text PRIMARY KEY,            -- Meta ad_id (join key, never the name)
-  site_id         text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
-  campaign_id     text, campaign_name text,
-  adset_id        text, adset_name    text,
-  name            text NOT NULL,
-  status          text NOT NULL DEFAULT 'ACTIVE', -- ACTIVE | PAUSED
-  creative_title  text, creative_body text, image_url text,
-  destination_url text,                         -- link from creative; used by "Reklam bağlantısı kontrolü"
-  url_tags        text                          -- Ads Manager "URL parameters"; missing ad_id => flagged
-);
-CREATE INDEX IF NOT EXISTS ads_site ON ads(site_id);
-
--- Daily Meta insights, level=ad, time_increment=1
-CREATE TABLE IF NOT EXISTS ad_insights (
-  ad_id        text NOT NULL REFERENCES ads(id) ON DELETE CASCADE,
-  date         date NOT NULL,
-  spend        numeric(12,2) NOT NULL DEFAULT 0,  -- in site currency (USD for demo)
-  impressions  integer NOT NULL DEFAULT 0,
-  link_clicks  integer NOT NULL DEFAULT 0,
-  purchases    integer NOT NULL DEFAULT 0,        -- Meta-reported (actions: purchase), for contrast only
-  device_split jsonb,                             -- optional breakdown {"mobile":0.8,"desktop":0.2} (estimates)
-  PRIMARY KEY (ad_id, date)
 );
 
 CREATE TABLE IF NOT EXISTS visitors (
@@ -143,40 +115,5 @@ CREATE TABLE IF NOT EXISTS saved_reports (
   site_id    text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
   name       text NOT NULL,
   spec       jsonb NOT NULL,                     -- same body as POST /api/query
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-
--- Agent output. A finding exists only if its hypothesis passed the cohort test.
-CREATE TABLE IF NOT EXISTS findings (
-  id            serial PRIMARY KEY,
-  site_id       text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
-  ad_id         text REFERENCES ads(id) ON DELETE SET NULL,
-  created_at    timestamptz NOT NULL DEFAULT now(),
-  title         text NOT NULL,                   -- one sentence, plain Turkish
-  detail        text NOT NULL,                   -- 2–4 sentences
-  step_key      text,                            -- funnel step where the drop happens
-  device        text,                            -- if device-specific
-  rule          jsonb NOT NULL,                  -- measurable rule (see metrics.md §Rules)
-  rate_ad       double precision NOT NULL, n_ad integer NOT NULL,
-  rate_cmp      double precision NOT NULL, n_cmp integer NOT NULL,
-  p_value       double precision NOT NULL,
-  lost_per_day  numeric(12,2) NOT NULL,
-  evidence      jsonb NOT NULL,                  -- [{session_id, t_ms, note}]
-  action        text NOT NULL,                   -- single recommended action
-  status        text NOT NULL DEFAULT 'pending', -- pending | approved | rejected
-  origin        text NOT NULL DEFAULT 'agent'    -- agent | seed
-);
-
-CREATE TABLE IF NOT EXISTS agent_threads (
-  id         text PRIMARY KEY,
-  site_id    text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
-  title      text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE TABLE IF NOT EXISTS agent_messages (
-  id         bigserial PRIMARY KEY,
-  thread_id  text NOT NULL REFERENCES agent_threads(id) ON DELETE CASCADE,
-  role       text NOT NULL,                      -- user | assistant | tool
-  content    jsonb NOT NULL,                     -- {text} | {finding_id} | {tool, args, result}
   created_at timestamptz NOT NULL DEFAULT now()
 );

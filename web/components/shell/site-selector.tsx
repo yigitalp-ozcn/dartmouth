@@ -8,7 +8,7 @@ import { T } from "@/lib/copy";
 export function SiteSelector() {
   const f = useFilters();
   return (
-    <Select value={f.site || null} onValueChange={(v) => f.set({ site: v as string, ad_id: null })}>
+    <Select value={f.site || null} onValueChange={(v) => f.set({ site: v as string })}>
       <SelectTrigger className="h-8 gap-2 bg-card" aria-label={T.site}>
         <Globe className="size-3.5 text-muted-foreground" />
         <span className="max-w-40 truncate">{f.siteObj?.name ?? "…"}</span>

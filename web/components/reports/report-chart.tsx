@@ -15,14 +15,29 @@ export function shape(res: QueryResult, spec: RSpec) {
     return { kind: "cat" as const, rows, series: ["value"] };
   }
   if (!hasBd) return { kind: "time" as const, rows: res.rows.map((r) => ({ name: String(r[0]), value: Number(r[2]) })), series: ["value"] };
-  const totals = new Map<string, number>();
-  res.rows.forEach((r) => totals.set(String(r[1]), (totals.get(String(r[1])) ?? 0) + Number(r[2])));
-  const series = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k]) => k);
-  const by = new Map<string, Record<string, number | string>>();
-  res.rows.forEach((r) => {
-    const d = String(r[0]); const o = by.get(d) ?? { name: d }; if (series.includes(String(r[1]))) o[String(r[1])] = Number(r[2]); by.set(d, o);
-  });
-  return { kind: "time" as const, rows: [...by.values()].sort((a, b) => String(a.name).localeCompare(String(b.name))), series };
+  const totals = new Map<string | number | null, number>();
+  for (const row of res.rows) {
+    totals.set(row[1], (totals.get(row[1]) ?? 0) + Number(row[2]));
+  }
+  const groups = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const keys = new Map(groups.map(([value], index) => [value, `series${index}`]));
+  const labels = Object.fromEntries(groups.map(([value], index) => [
+    `series${index}`, value === null ? "Belirtilmemiş" : String(value),
+  ]));
+  const byDate = new Map<string, Record<string, number | string>>();
+  for (const row of res.rows) {
+    const date = String(row[0]);
+    const point = byDate.get(date) ?? { name: date };
+    const key = keys.get(row[1]);
+    if (key) point[key] = Number(row[2]);
+    byDate.set(date, point);
+  }
+  return {
+    kind: "time" as const,
+    rows: [...byDate.values()].sort((a, b) => String(a.name).localeCompare(String(b.name))),
+    series: [...keys.values()],
+    labels,
+  };
 }
 
 export function ReportChart({ res, spec, kind, label }: { res: QueryResult; spec: RSpec; kind: ChartKind; label: string }) {
@@ -46,11 +61,11 @@ export function ReportChart({ res, spec, kind, label }: { res: QueryResult; spec
       <ResponsiveContainer width="100%" height="100%">
         {kind === "line" ? (
           <LineChart {...common}>{axes}
-            {s.series.map((k, i) => <Line key={k} dataKey={k} name={k === "value" ? label : k} type="monotone" stroke={COLORS[i % COLORS.length]} strokeWidth={2.5} dot={s.rows.length < 16} isAnimationActive={false} />)}
+            {s.series.map((k, i) => <Line key={k} dataKey={k} name={k === "value" ? label : s.labels?.[k] ?? k} type="monotone" stroke={COLORS[i % COLORS.length]} strokeWidth={2.5} dot={s.rows.length < 16} isAnimationActive={false} />)}
           </LineChart>
         ) : (
           <BarChart {...common}>{axes}
-            {s.series.map((k, i) => <Bar key={k} dataKey={k} name={k === "value" ? label : k} fill={COLORS[i % COLORS.length]} radius={[4, 4, 0, 0]} maxBarSize={56} isAnimationActive={false} />)}
+            {s.series.map((k, i) => <Bar key={k} dataKey={k} name={k === "value" ? label : s.labels?.[k] ?? k} fill={COLORS[i % COLORS.length]} radius={[4, 4, 0, 0]} maxBarSize={56} isAnimationActive={false} />)}
           </BarChart>
         )}
       </ResponsiveContainer>

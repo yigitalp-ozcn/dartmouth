@@ -47,12 +47,17 @@ export default function SessionsPage() {
   const err = sp.get("has_error") === "true";
   const reached = sp.get("reached");
   const notReached = sp.get("not_reached");
+  const source = sp.get("source");
+  const campaign = sp.get("utm_campaign");
+  const browser = sp.get("browser");
+  const missing = sp.get("missing");
   const page = Math.max(1, Number(sp.get("page") || 1));
 
   const q = useSessions({
     goal_reached: goal === "true" ? true : goal === "false" ? false : undefined,
     has_rage_click: rage || undefined, has_error: err || undefined,
     reached: reached || undefined, not_reached: notReached || undefined,
+    source, utm_campaign: campaign, browser, missing,
     limit: PAGE, offset: (page - 1) * PAGE,
   });
   const d = q.data;
@@ -66,14 +71,15 @@ export default function SessionsPage() {
         <DeviceIcon device={r.device} className="text-muted-foreground" />
         <span>{r.browser}<span className="block text-xs text-muted-foreground">{r.os}</span></span>
       </span>) },
-    { key: "ad", header: "Reklam", cell: (r) => r.ad_name ? <span className="line-clamp-1 max-w-56">{r.ad_name}</span> : <span className="text-muted-foreground">{r.source === "meta" ? "Reklam (eşleşmedi)" : r.source}</span> },
+    { key: "source", header: "Kaynak", cell: (r) => r.source || "Belirtilmemiş" },
+    { key: "attribution", header: "Kampanya / ad_id", cell: (r) => <span>{r.utm_campaign ?? "—"}<span className="block font-mono text-xs text-muted-foreground">{r.ad_id ?? "—"}</span></span> },
     { key: "path", header: "İniş sayfası", cell: (r) => <span className="font-mono text-xs">{r.landing_path}</span> },
     { key: "step", header: "En uzak adım", cell: (r) => stepName(r.furthest_step) },
     { key: "badges", header: "Durum", cell: (r) => <SessionBadges rage={r.has_rage_click} error={r.has_error} goal={r.goal_reached} /> },
     { key: "rec", header: "", className: "w-10", cell: (r) => r.has_recording ? <PlayCircle className="size-5 text-primary" aria-label="Kayıt var" /> : null },
   ];
 
-  const hasFilters = !!(f.adId || f.device || goal || rage || err || reached || notReached);
+  const hasFilters = !!(source || campaign || browser || missing || f.adId || f.device || goal || rage || err || reached || notReached);
   const chip = (label: string, onX: () => void) => (
     <span key={label} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/30 bg-accent pl-2.5 pr-1 text-sm text-accent-foreground">
       {label}
@@ -111,6 +117,10 @@ export default function SessionsPage() {
               {reached && chip(`${stepName(reached)}'${dat(reached)} ulaşanlar`, () => go({ reached: null }))}
               {notReached && chip(`${stepName(notReached)}'${dat(notReached)} geçmeyenler`, () => go({ not_reached: null }))}
             </>}
+        {source && chip(`Kaynak · ${source}`, () => go({ source: null }))}
+        {campaign && chip(`Kampanya · ${campaign}`, () => go({ utm_campaign: null }))}
+        {browser && chip(`Tarayıcı · ${browser}`, () => go({ browser: null }))}
+        {missing && chip(`Belirtilmemiş · ${missing}`, () => go({ missing: null }))}
         {hasFilters && (
           <Button variant="ghost" size="sm" onClick={() => router.replace(f.href(pathname, { ad_id: null, device: null }, { keepAd: false }))}>Filtreleri temizle</Button>
         )}

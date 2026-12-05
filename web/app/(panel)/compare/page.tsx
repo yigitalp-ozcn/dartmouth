@@ -1,20 +1,28 @@
 "use client";
 import { useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
 import { PageFrame } from "@/components/page-frame";
 import { HeatTable } from "@/components/compare/heat-table";
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/states";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useGoals } from "@/lib/api";
-import { request } from "@/lib/client";
+import { useCompare, useGoals } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { PAGES } from "@/lib/copy";
 import type { Compare, CompareMetric } from "@/lib/types";
 
-const DIMS: Record<string, string> = { ad: "Reklam", device: "Cihaz", source: "Kaynak", browser: "Tarayıcı" };
+const DIMS: Record<string, string> = { ad: "Reklam kimliği", utm_campaign: "Kampanya", device: "Cihaz", source: "Kaynak", browser: "Tarayıcı" };
 const METRICS: Record<CompareMetric, string> = { conversion: "Dönüşüm oranı", visitors: "Ziyaretçi", events: "Olay" };
-const SESSION_PARAM: Record<string, string> = { ad: "ad_id", device: "device" };
+// The heat table needs stable string keys, including for unattributed traffic.
+function tableData(data: Compare<string | null>): Compare {
+  const key = (value: string | null) => JSON.stringify(value);
+  return { ...data,
+    rows: data.rows.map((r) => ({ ...r, key: key(r.key) })),
+    cols: data.cols.map((c) => ({ ...c, key: key(c.key) })),
+    cells: data.cells.map((c) => ({ ...c, row: key(c.row), col: key(c.col) })),
+    row_totals: data.row_totals.map((r) => ({ ...r, key: key(r.key) })),
+    col_totals: data.col_totals.map((c) => ({ ...c, key: key(c.key) })),
+  };
+}
 
 function Pick({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: Record<string, string> }) {
   return (
@@ -43,19 +51,21 @@ export default function ComparePage() {
   }, [sp, router, pathname]);
 
   const goals = useGoals();
-  const p = f.params();
-  p.set("rows", rows); p.set("cols", cols); p.set("metric", metric);
-  const q = useQuery({ queryKey: ["compare", p.toString()], queryFn: () => request<Compare>("/api/compare", { params: p }), enabled: f.ready });
-  const d = q.data;
+  const q = useCompare(rows, cols, metric);
+  const d = q.data && tableData(q.data);
   const goalOpts = Object.fromEntries((goals.data ?? []).map((g) => [String(g.id), g.name]));
   const goalVal = f.goal ?? String((goals.data ?? []).find((g) => g.is_primary)?.id ?? "");
 
   const open = (r: string, c: string) => {
     const extra: Record<string, string | null> = {};
-    for (const [dim, key] of [[rows, r], [cols, c]] as const) {
-      const prm = SESSION_PARAM[dim];
-      if (prm && key !== "none") extra[prm] = key;
+    const missing = new Set<string>();
+    for (const [dim, encoded] of [[rows, r], [cols, c]] as const) {
+      const field = dim === "ad" ? "ad_id" : dim;
+      const value: string | null = JSON.parse(encoded);
+      extra[field] = value;
+      if (value === null) missing.add(field);
     }
+    if (missing.size) extra.missing = [...missing].join(",");
     router.push(f.href("/sessions", extra));
   };
 

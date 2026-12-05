@@ -7,19 +7,17 @@ export interface Site {
   name: string;
   domain: string;
   is_sample: boolean;
-  meta_connected: boolean;
   first_event_at: string | null;
 }
 
 export interface SetupChecklistItem {
-  key: "snippet" | "meta" | "goal" | "url_params" | string;
+  key: "snippet" | "goal" | "url_params";
   label: string;
   done: boolean;
 }
 export interface SetupInfo {
   snippet: string;
   first_event_at: string | null;
-  meta_connected: boolean;
   checklist: SetupChecklistItem[];
 }
 
@@ -36,19 +34,20 @@ export interface SeriesPoint {
   date: string;
   sessions: number;
   goal_sessions: number;
-  spend: number;
-  prev_goal_sessions?: number;
-  prev_sessions?: number;
 }
-export interface AdSummary {
-  spend: number;
-  cost_per_goal: number | null;
-  lost_money: number;
-  lost_per_day: number;
+
+export type CampaignDimension = "source" | "utm_campaign" | "ad_id";
+export interface CampaignRow {
+  key: string | null;
+  visitors: number;
+  sessions: number;
+  goal_sessions: number;
+  cvr: number;
 }
+
 export interface Overview {
   period: { from: string; to: string; days: number };
-  goal: { id: number; name: string };
+  goal: { id: number; name: string } | null;
   goals: GoalCard[];
   cards: {
     visitors: Delta;
@@ -57,58 +56,8 @@ export interface Overview {
     cvr: Delta;
   };
   series: SeriesPoint[];
-  ad_summary: AdSummary;
-  top_findings: Finding[];
-  ads: AdRow[];
-}
-
-export interface WorstStep {
-  key: string;
-  name: string;
-  rate: number;
-  benchmark_rate: number;
-}
-export interface AdRow {
-  ad_id: string;
-  name: string;
-  campaign_name: string;
-  status: string;
-  image_url: string | null;
-  spend: number;
-  impressions: number;
-  link_clicks: number;
-  sessions: number;
-  goal_sessions: number;
-  cvr: number;
-  cost_per_session: number;
-  cost_per_goal: number | null;
-  landing_loss_rate: number;
-  lost_money: number;
-  lost_per_day: number;
-  worst_step: WorstStep | null;
-  mobile_share: number;
-  low_data: boolean;
-  finding_id: number | null;
-}
-export interface AdsResponse {
-  benchmark_cvr: number;
-  rows: AdRow[];
-}
-export interface AdDaily {
-  date: string;
-  spend: number;
-  sessions: number;
-  goal_sessions: number;
-}
-export interface AdDetail extends AdRow {
-  daily: AdDaily[];
-  funnel: Funnel;
-  findings: Finding[];
-}
-export interface LinkCheck {
-  url_tags: string;
-  missing: { ad_id: string; name: string; status: string; reason: string }[];
-  ok_count: number;
+  sources: CampaignRow[];
+  campaigns: CampaignRow[];
 }
 
 export interface FunnelStep {
@@ -132,7 +81,8 @@ export interface SessionRow {
   browser: string;
   os: string;
   ad_id: string | null;
-  ad_name: string | null;
+  utm_source: string | null;
+  utm_campaign: string | null;
   source: string;
   landing_path: string;
   furthest_step: string;
@@ -165,30 +115,29 @@ export interface Recording {
 }
 
 export type CompareMetric = "conversion" | "visitors" | "events";
-export interface CompareKey {
-  key: string;
+export interface CompareKey<K> {
+  key: K;
   label: string;
 }
-export interface CompareCell {
-  row: string;
-  col: string;
+export interface CompareCell<K> {
+  row: K;
+  col: K;
   goal_sessions: number;
   sessions: number;
   rate: number;
   low_data: boolean;
 }
 export interface CompareTotal {
-  key?: string;
   goal_sessions: number;
   sessions: number;
   rate: number;
 }
-export interface Compare {
-  rows: CompareKey[];
-  cols: CompareKey[];
-  cells: CompareCell[];
-  row_totals: (CompareTotal & { key: string })[];
-  col_totals: (CompareTotal & { key: string })[];
+export interface Compare<K extends string | null = string> {
+  rows: CompareKey<K>[];
+  cols: CompareKey<K>[];
+  cells: CompareCell<K>[];
+  row_totals: (CompareTotal & { key: K })[];
+  col_totals: (CompareTotal & { key: K })[];
   total: CompareTotal;
 }
 
@@ -219,7 +168,7 @@ export interface QuerySpec {
   to?: string;
   event: string;
   measure: "count" | "visitors" | "sessions";
-  breakdown: "ad" | "device" | "path" | "source" | null;
+  breakdown: "ad" | "utm_campaign" | "device" | "path" | "source" | null;
   granularity: "total" | "day";
   filters?: { field: string; op: "eq" | string; value: string }[];
 }
@@ -248,60 +197,3 @@ export interface Goal {
   is_primary: boolean;
 }
 export type GoalInput = Omit<Goal, "id">;
-
-export interface FindingEvidence {
-  session_id: string;
-  t_ms: number;
-  note: string;
-}
-export interface Finding {
-  id: number;
-  ad_id: string | null;
-  ad_name: string | null;
-  created_at: string;
-  title: string;
-  detail: string;
-  step_key: string | null;
-  device: Device | null;
-  rule: Record<string, unknown>;
-  rate_ad: number;
-  n_ad: number;
-  rate_cmp: number;
-  n_cmp: number;
-  p_value: number;
-  lost_per_day: number;
-  evidence: FindingEvidence[];
-  action: string;
-  status: "pending" | "approved" | "rejected" | string;
-  origin: string;
-}
-
-export interface AgentThread {
-  id: string | number;
-  title: string;
-  created_at: string;
-}
-export interface AgentMessage {
-  role: "user" | "assistant" | string;
-  content: string;
-  findings?: Finding[];
-  [k: string]: unknown;
-}
-export interface AgentChatRequest {
-  site: string;
-  thread_id: string | number | null;
-  message: string;
-  context?: { page?: string; from?: string; to?: string; ad_id?: string | null };
-}
-export type AgentSseEvent =
-  | { event: "thread"; data: { thread_id: string | number } }
-  | { event: "step"; data: { tool: string; label: string } }
-  | { event: "text"; data: { delta: string } }
-  | { event: "finding"; data: Finding }
-  | { event: "done"; data: Record<string, never> };
-
-export interface MetaConnectRequest {
-  site: string;
-  account_id: string;
-  token: string;
-}

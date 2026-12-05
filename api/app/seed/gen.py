@@ -4,45 +4,33 @@ import random
 import time
 from datetime import datetime, timedelta, timezone
 
+from urllib.parse import urlencode
+
 from ..db import conn, init_schema
 from .layout import click_position
 
 SITE = "demo"
 UTC = timezone.utc
-AD1, AD2, AD3, AD4, AD5 = (f"12021000000000000{i}" for i in range(1, 6))
-URL_TAGS = ("utm_source=facebook&utm_medium=paid_social&utm_campaign={{campaign.name}}&ad_id={{ad.id}}"
-            "&adset_id={{adset.id}}&campaign_id={{campaign.id}}")
-CAMPAIGN = ("23850000000000001", "Kış 2026")
+AD1, AD2, AD3, AD4 = (f"12021000000000000{i}" for i in range(1, 5))
+ADSET_IDS = {ad: f"2385100000000000{i}" for i, ad in enumerate((AD1, AD2, AD3, AD4), 1)}
+CAMPAIGN_ID = "23850000000000001"
+CAMPAIGN_NAME = "Kış 2026"
 PRICE = {"/products/kaban": 89.90, "/products/triko": 49.90}
-
-ADS = [
-    dict(id=AD1, name="Kış kabanı — video (Reels)", adset=("23851000000000001", "Kış kabanı — Reels"), status="ACTIVE",
-         dest="/products/kaban", tags=URL_TAGS, title="Kışın tek ihtiyacı olan kaban", body="Sıcacık, şık, hemen keşfet."),
-    dict(id=AD2, name="Kış kabanı — carousel", adset=("23851000000000002", "Kış kabanı — Carousel"), status="ACTIVE",
-         dest="/products/kaban", tags=URL_TAGS, title="Kış kabanı koleksiyonu", body="Üç renk, tek kaban."),
-    dict(id=AD3, name="Triko — tek görsel", adset=("23851000000000003", "Triko"), status="ACTIVE",
-         dest="/products/triko", tags=URL_TAGS, title="Triko kazakta %30 indirim", body="Sınırlı süre, kaçırma."),
-    dict(id=AD4, name="Retargeting — sepette kalanlar", adset=("23851000000000004", "Retargeting"), status="ACTIVE",
-         dest="/products/kaban", tags=URL_TAGS, title="Sepetinde unuttukların var", body="Tamamla, kargo bizden."),
-    dict(id=AD5, name="Eski kampanya — yaz", adset=("23851000000000005", "Yaz"), status="PAUSED",
-         dest="/", tags="utm_source=facebook&utm_medium=paid_social&utm_campaign=yaz", title="Yaz koleksiyonu",
-         body="Yaz bitmeden."),
-]
 
 # behaviour profiles. chart = P(size chart opens | engaged product view); atc_* = P(add to cart)
 BASE = dict(bounce=0.14, chart={"mobile": 0.5, "desktop": 0.4}, atc_chart=0.36,
             atc_nochart={"mobile": 0.13, "desktop": 0.3}, co=0.45, co_d=0.8, pu_d=0.5, pu=0.35, nav_p=0.5, news=0.0, rage=0.0,
             landing=[("/products/kaban", 1)], mobile=0.7, tablet=0.03)
 PROFILES = {
-    "ad1": dict(BASE, ad=AD1, cur=128, prev=60, mobile=0.88, factor=1.25, cpc=0.25, chart={"mobile": 0.83, "desktop": 0.35},
+    "ad1": dict(BASE, ad=AD1, cur=128, prev=60, mobile=0.88, chart={"mobile": 0.83, "desktop": 0.35},
                 rage=0.5, atc_chart=0.12, atc_nochart={"mobile": 0.12, "desktop": 0.3}, mob_co=0.45, mob_pu=0.30,
                 bounce=0.14),
-    "ad2": dict(BASE, ad=AD2, cur=37, prev=35, mobile=0.70, factor=1.18, cpc=0.55, bounce=0.12,
+    "ad2": dict(BASE, ad=AD2, cur=37, prev=35, mobile=0.70, bounce=0.12,
                 chart={"mobile": 0.5, "desktop": 0.45}, atc_chart=0.38, atc_nochart={"mobile": 0.17, "desktop": 0.2}),
-    "ad3": dict(BASE, ad=AD3, cur=27, prev=26, mobile=0.75, factor=1.2, cpc=0.45, bounce=0.42,
+    "ad3": dict(BASE, ad=AD3, cur=27, prev=26, mobile=0.75, bounce=0.42,
                 landing=[("/products/triko", 1)], chart={"mobile": 0.3, "desktop": 0.3}, atc_chart=0.3,
                 atc_nochart={"mobile": 0.16, "desktop": 0.22}),
-    "ad4": dict(BASE, ad=AD4, cur=11, prev=11, mobile=0.65, factor=1.15, cpc=0.60, bounce=0.1,
+    "ad4": dict(BASE, ad=AD4, cur=11, prev=11, mobile=0.65, bounce=0.1,
                 chart={"mobile": 0.25, "desktop": 0.25}, atc_chart=0.3, atc_nochart={"mobile": 0.25, "desktop": 0.28},
                 co=0.65, pu=0.5, pu_d=0.55),
     "organic": dict(BASE, ad=None, cur=24, prev=23, mobile=0.55, source="google", bounce=0.28, news=0.07, nav_p=0.45,
@@ -255,8 +243,7 @@ def run(verbose: bool = True) -> dict:
     visitors: dict[str, dict] = {}
     pool: dict[str, list[str]] = {"mobile": [], "tablet": [], "desktop": []}
     sessions, events = [], []
-    per_ad_day: dict[tuple, dict] = {}
-    for i, (start, key) in enumerate(plan):
+    for start, key in plan:
         P = PROFILES[key]
         device = pick_device(rng, P)
         reuse = rng.random() < (0.35 if key == "ad4" else 0.10)
@@ -280,16 +267,20 @@ def run(verbose: bool = True) -> dict:
             medium = {"google": "organic", "direct": None, "organic_social": "social"}[source]
             ref = {"google": "https://www.google.com/", "direct": "", "organic_social": "https://l.instagram.com/"}[source]
         landing = evs[0]["path"]
-        qs = (f"?utm_source=facebook&utm_medium=paid_social&utm_campaign=K%C4%B1%C5%9F+2026&ad_id={ad}"
-              f"&adset_id={next(a['adset'][0] for a in ADS if a['id'] == ad)}&campaign_id={CAMPAIGN[0]}"
-              if ad else "")
+        adset = ADSET_IDS.get(ad)
+        campaign = CAMPAIGN_NAME if ad else None
+        campaign_id = CAMPAIGN_ID if ad else None
+        fbclid = f"IwAR{rng.getrandbits(40):x}" if ad else None
+        qs = ""
+        if ad:
+            qs = "?" + urlencode(dict(utm_source="facebook", utm_medium=medium, utm_campaign=campaign,
+                                      ad_id=ad, adset_id=adset, campaign_id=campaign_id, fbclid=fbclid))
         end = start + timedelta(seconds=evs[-1]["t"])
         if visitors[vid]["first_source"] is None:
             visitors[vid]["first_source"] = source
-        adset = next((a["adset"][0] for a in ADS if a["id"] == ad), None)
         sessions.append((sid, SITE, vid, start, end, f"https://lina-studio.example{landing}{qs}", landing, ref, ad,
-                         adset, CAMPAIGN[0] if ad else None, "facebook" if ad else (source if source != "direct" else None),
-                         medium, "Kış 2026" if ad else None, f"IwAR{rng.getrandbits(40):x}" if ad else None, source, device,
+                         adset, campaign_id, "facebook" if ad else (source if source != "direct" else None),
+                         medium, campaign, fbclid, source, device,
                          browser, os_, screen_w, in_app, sum(1 for e in evs if e["type"] == "page_view"), len(evs),
                          st["rage"], st["err"], False, True))
         for e in evs:
@@ -297,37 +288,13 @@ def run(verbose: bool = True) -> dict:
             events.append((SITE, sid, vid, start + timedelta(seconds=e["t"]), e["type"], e["path"], e.get("title"),
                            ad, device, e.get("selector"), e.get("text"), e.get("x"), e.get("y"), e.get("page_w"),
                            e.get("page_h"), e.get("scroll_pct"), json.dumps(props)))
-        if ad:
-            k = (ad, start.date())
-            c = per_ad_day.setdefault(k, {"n": 0, "mobile": 0, "pur": 0})
-            c["n"] += 1
-            c["mobile"] += device == "mobile"
-            c["pur"] += any(e["type"] == "purchase" for e in evs)
 
-    # 3) insights
-    insights = []
-    for a in ADS:
-        key = next((k for k, P in PROFILES.items() if P.get("ad") == a["id"]), None)
-        if not key:
-            continue
-        P = PROFILES[key]
-        for d in days:
-            c = per_ad_day.get((a["id"], d))
-            if not c:
-                continue
-            clicks = round(c["n"] * (P["factor"] + rng.uniform(-0.02, 0.02) if a["id"] == AD1 else rng.uniform(1.15, 1.25)))
-            spend = round(clicks * P["cpc"] * rng.uniform(0.96, 1.04), 2)
-            imps = round(clicks / rng.uniform(0.009, 0.014))
-            share = c["mobile"] / c["n"]
-            insights.append((a["id"], d, spend, imps, clicks, round(c["pur"] * rng.uniform(1.0, 1.6)),
-                             json.dumps({"mobile": round(share, 2), "desktop": round(1 - share, 2)})))
-
-    # 4) write
+    # 3) replace the sample site in one transaction
     with conn() as c:
         with c.transaction():
             c.execute("DELETE FROM sites WHERE id=%s", (SITE,))
-            c.execute("INSERT INTO sites (id,name,domain,is_sample,meta_account_id) VALUES (%s,%s,%s,true,'act_demo')",
-                      (SITE, "Lina Studio", "lina-studio.example"))
+            c.execute("INSERT INTO sites (id,name,domain,is_sample,first_event_at) VALUES (%s,%s,%s,true,%s)",
+                      (SITE, "Lina Studio", "lina-studio.example", plan[0][0]))
             for g in [(1, "Satın alma", "event", "purchase", True, 1), (2, "Sepete ekleme", "event", "add_to_cart", False, 2),
                       (3, "Bülten kaydı", "event", "form_submit", False, 3)]:
                 c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort) VALUES (%s,%s,%s,%s,%s,%s)",
@@ -338,14 +305,6 @@ def run(verbose: bool = True) -> dict:
                                               (4, "purchase", "Satın alma", "event", "purchase")]:
                 c.execute("INSERT INTO funnel_steps (site_id,idx,key,name,kind,match) VALUES (%s,%s,%s,%s,%s,%s)",
                           (SITE, idx, key, nm, kind, match))
-            for n, a in enumerate(ADS, 1):
-                c.execute("INSERT INTO ads (id,site_id,campaign_id,campaign_name,adset_id,adset_name,name,status,"
-                          "creative_title,creative_body,image_url,destination_url,url_tags) "
-                          "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                          (a["id"], SITE, CAMPAIGN[0], CAMPAIGN[1], a["adset"][0], a["adset"][1], a["name"], a["status"],
-                           a["title"], a["body"], f"/store/img/ad{n}.svg", f"https://lina-studio.example{a['dest']}", a["tags"]))
-            c.cursor().executemany("INSERT INTO ad_insights (ad_id,date,spend,impressions,link_clicks,purchases,device_split) "
-                                   "VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb)", insights)
             with c.cursor().copy("COPY visitors (id,site_id,first_seen,first_ad_id,first_source) FROM STDIN") as cp:
                 for vid, v in visitors.items():
                     cp.write_row((vid, SITE, v["first_seen"], v["first_ad"], v["first_source"]))
@@ -362,6 +321,4 @@ def run(verbose: bool = True) -> dict:
     if verbose:
         print(f"seeded {len(sessions)} sessions, {len(events)} events, {len(visitors)} visitors "
               f"in {time.time() - t_start:.1f}s")
-    from .findings import create_findings
-    ids = create_findings(verbose)
-    return {"sessions": len(sessions), "events": len(events), "findings": ids, "seconds": time.time() - t_start}
+    return {"sessions": len(sessions), "events": len(events), "visitors": len(visitors), "seconds": time.time() - t_start}

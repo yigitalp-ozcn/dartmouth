@@ -20,11 +20,10 @@ class Filters:
     ad_id: str | None = None
     device: str | None = None
     goal_id: int | None = None
-    # extra (used by cohort comparisons)
-    exclude_ad_id: str | None = None   # only ad sessions of OTHER ads
-    browser: str | None = None
-    exclude_browser: str | None = None
     source: str | None = None
+    utm_campaign: str | None = None
+    browser: str | None = None
+    missing: tuple[str, ...] = ()
 
     def resolved(self) -> "Filters":
         to = self.date_to or today()
@@ -58,24 +57,15 @@ def where(f: Filters, params: dict, a: str = "s", pfx: str = "", skip: tuple = (
     params.update({pfx + "site": f.site, pfx + "t0": _ts(f.date_from),
                    pfx + "t1": _ts(f.date_to + timedelta(days=1))})
     p = [f"{a}.site_id=%({pfx}site)s", f"{a}.started_at >= %({pfx}t0)s", f"{a}.started_at < %({pfx}t1)s"]
-    if f.ad_id and "ad_id" not in skip:
-        params[pfx + "ad"] = f.ad_id
-        p.append(f"{a}.ad_id=%({pfx}ad)s")
-    if f.exclude_ad_id:
-        params[pfx + "xad"] = f.exclude_ad_id
-        p.append(f"({a}.ad_id IS NOT NULL AND {a}.ad_id<>%({pfx}xad)s)")
-    if f.device and "device" not in skip:
-        params[pfx + "dev"] = f.device
-        p.append(f"{a}.device=%({pfx}dev)s")
-    if f.browser:
-        params[pfx + "br"] = f.browser
-        p.append(f"{a}.browser=%({pfx}br)s")
-    if f.exclude_browser:
-        params[pfx + "xbr"] = f.exclude_browser
-        p.append(f"{a}.browser IS DISTINCT FROM %({pfx}xbr)s")
-    if f.source:
-        params[pfx + "src"] = f.source
-        p.append(f"{a}.source=%({pfx}src)s")
+    for field in ("ad_id", "utm_campaign", "source", "device", "browser"):
+        if field in skip:
+            continue
+        value = getattr(f, field)
+        if value is not None:
+            params[pfx + field] = value
+            p.append(f"{a}.{field}=%({pfx}{field})s")
+        if field in f.missing:
+            p.append(f"NULLIF({a}.{field}, '') IS NULL")
     return " AND ".join(p)
 
 
@@ -110,18 +100,14 @@ def goal_sql(goal: dict | None, params: dict, a: str = "s", pname: str = "gm") -
     params[pname] = goal["match"]
     if goal["kind"] == "page":
         return (f"EXISTS (SELECT 1 FROM events e WHERE e.session_id={a}.id AND e.type='page_view' "
-                f"AND e.path LIKE %({pname})s || '%%')")
+                f"AND starts_with(e.path, %({pname})s))")
     return f"EXISTS (SELECT 1 FROM events e WHERE e.session_id={a}.id AND e.type=%({pname})s)"
 
 
 def step_sql(step: dict, params: dict, a: str = "s", pname: str = "sm") -> str:
     if step["kind"] == "session" or not step.get("match"):
         return "TRUE"
-    params[pname] = step["match"]
-    if step["kind"] == "page":
-        return (f"EXISTS (SELECT 1 FROM events e WHERE e.session_id={a}.id AND e.type='page_view' "
-                f"AND e.path LIKE %({pname})s || '%%')")
-    return f"EXISTS (SELECT 1 FROM events e WHERE e.session_id={a}.id AND e.type=%({pname})s)"
+    return goal_sql(step, params, a, pname)
 
 
 def step_selects(steps: list[dict], params: dict, a: str = "s", pfx: str = "") -> list[str]:

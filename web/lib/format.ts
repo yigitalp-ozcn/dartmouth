@@ -1,15 +1,5 @@
 const nf = (n: number, min = 0, max = 0) => n.toLocaleString("tr-TR", { minimumFractionDigits: min, maximumFractionDigits: max });
 
-/** $1.234 (no decimals) ; use money(n, true) for cents: $27,05 */
-export function money(n: number | null | undefined, cents = false): string {
-  if (n === null || n === undefined || Number.isNaN(n)) return "—";
-  return "$" + (cents ? nf(n, 2, 2) : nf(Math.round(n)));
-}
-/** "günde yaklaşık $27" */
-export function perDay(n: number | null | undefined): string {
-  if (n === null || n === undefined) return "—";
-  return `günde yaklaşık ${money(n)}`;
-}
 export function int(n: number | null | undefined): string {
   return n === null || n === undefined ? "—" : nf(Math.round(n));
 }

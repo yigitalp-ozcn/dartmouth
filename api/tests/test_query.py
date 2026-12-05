@@ -4,15 +4,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from app import query as q
 from app.db import conn, init_schema
-from app.query.cohort import z_test
-from scipy.stats import norm
 
 SITE = "qtest"
 UTC = timezone.utc
@@ -26,16 +23,12 @@ def fixture_site():
         c.execute("DELETE FROM sites WHERE id=%s", (SITE,))
         c.execute("INSERT INTO sites (id,name,domain) VALUES (%s,'Q','q.example')", (SITE,))
         c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort) VALUES (%s,'Buy','event','purchase',true,1)", (SITE,))
+        c.execute("INSERT INTO goals (site_id,name,kind,match,sort) VALUES (%s,'Receipt','page',%s,2)",
+                  (SITE, "/order_done/100%/"))
         for i, (k, n, kind, m) in enumerate([("landing", "L", "session", None), ("product", "P", "event", "view_item"),
-                                               ("cart", "C", "event", "add_to_cart"), ("purchase", "B", "event", "purchase")]):
+                                               ("cart", "C", "event", "add_to_cart"), ("purchase", "B", "event", "purchase"),
+                                               ("receipt", "R", "page", "/order_done/100%/")]):
             c.execute("INSERT INTO funnel_steps VALUES (%s,%s,%s,%s,%s,%s)", (SITE, i, k, n, kind, m))
-        for aid, name in (("q1", "Ad A"), ("q2", "Ad B"), ("q3", "Ad C")):
-            c.execute("INSERT INTO ads (id,site_id,name) VALUES (%s,%s,%s)", (aid, SITE, name))
-        c.execute("DELETE FROM ads WHERE id IN ('q1','q2','q3') AND site_id<>%s", (SITE,))
-        today = now.date()
-        for aid, spend in (("q1", 100), ("q2", 50), ("q3", 10)):
-            c.execute("INSERT INTO ad_insights (ad_id,date,spend,impressions,link_clicks) VALUES (%s,%s,%s,1000,60)",
-                      (aid, today, spend))
         n = 0
         # q1: 40 sessions, 4 purchases (3 mobile-ish) ; q2: 40 sessions 12 purchases ; q3: 10 sessions 0 purchases
         for aid, total, buys in (("q1", 40, 4), ("q2", 40, 12), ("q3", 10, 0)):
@@ -44,17 +37,23 @@ def fixture_site():
                 sid = f"qs{n}"
                 start = now + timedelta(minutes=n)
                 device = "mobile" if i % 2 == 0 else "desktop"
-                c.execute("INSERT INTO visitors (id,site_id,first_seen) VALUES (%s,%s,%s)", (f"qv{n}", SITE, start))
-                c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,ad_id,source,device,browser) "
-                          "VALUES (%s,%s,%s,%s,%s,%s,'meta',%s,'Chrome')",
-                          (sid, SITE, f"qv{n}", start, start + timedelta(seconds=60), aid, device))
+                vid = f"qv{i}"  # Returning visitors can visit more than one campaign.
+                c.execute("INSERT INTO visitors (id,site_id,first_seen) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING",
+                          (vid, SITE, start))
+                campaign = "Kış" if aid != "q3" else "none"
+                if aid == "q3" and i == 0:
+                    campaign = "(yok)"
+                c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,ad_id,utm_campaign,source,device,browser) "
+                          "VALUES (%s,%s,%s,%s,%s,%s,%s,'meta',%s,'Chrome')",
+                          (sid, SITE, vid, start, start + timedelta(seconds=60), aid, campaign, device))
                 evs = ["page_view", "view_item"]
                 if i < buys:
-                    evs += ["add_to_cart", "purchase"]
+                    evs += ["add_to_cart", "purchase", "purchase"]
                 for k, t in enumerate(evs):
+                    path = {1: "/order_done/100%/a", 2: "/orderXdone/100%/b", 3: "/order_done/100X/c"}.get(n, "/p")
                     c.execute("INSERT INTO events (site_id,session_id,visitor_id,ts,type,path,ad_id,device) "
-                              "VALUES (%s,%s,%s,%s,%s,'/p',%s,%s)",
-                              (SITE, sid, f"qv{n}", start + timedelta(seconds=k), t, aid, device))
+                              "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                              (SITE, sid, vid, start + timedelta(seconds=k), t, path, aid, device))
         # one organic session without ad (purchase)
         n += 1
         start = now + timedelta(minutes=n)
@@ -71,44 +70,30 @@ def fixture_site():
 F = q.Filters(site=SITE, date_from=datetime.now(UTC).date(), date_to=datetime.now(UTC).date())
 
 
-def rows():
-    r, b = q.ad_rows(F)
-    return {x["ad_id"]: x for x in r}, b
-
-
-def test_cvr_and_benchmark():
-    by, bench = rows()
-    assert by["q1"]["sessions"] == 40 and by["q1"]["goal_sessions"] == 4 and by["q1"]["cvr"] == 0.1
+def test_campaign_metrics_and_missing_values():
+    rows = q.campaigns(F, "ad_id")["rows"]
+    by = {r["key"]: r for r in rows}
+    assert by["q1"] == {"key": "q1", "visitors": 40, "sessions": 40, "goal_sessions": 4, "cvr": 0.1}
     assert by["q2"]["cvr"] == 0.3
-    assert bench == round(16 / 90, 4)  # pooled over ad sessions only (organic excluded)
+    assert by[None]["sessions"] == by[None]["goal_sessions"] == 1
+    assert len(q.sessions(F.with_(missing=("utm_campaign",)))["rows"]) == 1
+    assert q.sessions(F.with_(utm_campaign="none"))["total"] == 9
+    with pytest.raises(ValueError):
+        q.campaigns(F, "unknown")
 
 
-def test_lost_money_formula():
-    by, bench = rows()
-    expected = 100 * max(0, 1 - 0.1 / (12 / 50))  # leave-one-out: other ads 12/50
-    assert by["q1"]["lost_money"] == pytest.approx(expected, abs=0.01)
-    assert by["q1"]["lost_per_day"] == pytest.approx(expected, abs=0.01)  # 1 day
-    assert by["q2"]["lost_money"] == 0.0  # above average
-
-
-def test_low_data():
-    by, _ = rows()
-    assert by["q3"]["low_data"] is True and by["q3"]["lost_money"] is None
-    assert by["q1"]["low_data"] is False
-    assert by["q1"]["cost_per_goal"] == 25.0
-    assert by["q1"]["landing_loss_rate"] == pytest.approx(1 - 40 / 60, abs=1e-3)
-
-
-def test_sum_lost_equals_overview():
+def test_overview_consistency():
     ov = q.overview(F)
-    assert ov["ad_summary"]["lost_money"] == round(sum(r["lost_money"] or 0 for r in ov["ads"]), 2)
-    assert ov["cards"]["sessions"]["value"] == 91 and ov["cards"]["goal_sessions"]["value"] == 17
+    assert ov["cards"]["visitors"]["value"] == 41
+    assert ov["sources"] == q.campaigns(F, "source")["rows"]
+    assert ov["campaigns"] == q.campaigns(F, "utm_campaign")["rows"]
+    assert ov["campaigns"][0] == {"key": "Kış", "visitors": 40, "sessions": 80, "goal_sessions": 16, "cvr": 0.2}
+    assert sum(r["sessions"] for r in ov["series"]) == ov["cards"]["sessions"]["value"] == 91
+    assert sum(r["goal_sessions"] for r in ov["series"]) == ov["cards"]["goal_sessions"]["value"] == 17
     assert ov["cards"]["cvr"]["prev"] == 0.0 and ov["cards"]["cvr"]["delta_pct"] is None
 
 
-def test_worst_step_and_funnel():
-    by, _ = rows()
-    assert by["q1"]["worst_step"]["key"] == "cart"
+def test_funnel_and_sessions():
     fu = q.funnel(F)
     assert fu["steps"][0]["count"] == 91 and fu["steps"][3]["count"] == 17
     assert q.sessions(F, reached="cart", not_reached="purchase")["total"] == 0
@@ -123,18 +108,31 @@ def test_compare_matrix():
     assert cell["low_data"] is True
 
 
-def test_z_test_and_cohorts():
-    z, p = z_test(30, 100, 10, 100)
-    pp = 40 / 200
-    se = (pp * (1 - pp) * 2 / 100) ** 0.5
-    assert z == pytest.approx(0.2 / se) and p == pytest.approx(2 * norm.sf(abs(z)))
-    rule = {"cohort": {"ad_id": "q1"}, "condition": {"has_event": "view_item"}, "outcome": {"not_event": "purchase"}}
-    a = q.filters_from_rule(rule, F)
-    t = q.compare_cohorts(rule, a, F.with_(exclude_ad_id="q1"))
-    assert t["a"]["n"] == 40 and t["a"]["hits"] == 36 and t["b"]["n"] == 50 and t["b"]["hits"] == 38
-    assert t["a"]["rate"] == pytest.approx(0.9)
-    assert t["passed"] is False  # 0.9 vs 0.76, n ok -> check p
-    assert t["p_value"] == pytest.approx(z_test(36, 40, 38, 50)[1])
+def test_campaign_comparison():
+    cmp = q.compare(F, "utm_campaign", "device", "visitors")
+    assert cmp["total"]["value"] == 41
+    assert {r["key"] for r in cmp["rows"]} == {"Kış", "none", "(yok)", None}
+    for cell in cmp["cells"]:
+        f = F.with_(device=cell["col"], utm_campaign=cell["row"],
+                    missing=("utm_campaign",) if cell["row"] is None else ())
+        assert q.sessions(f)["total"] == cell["sessions"]
+
+
+def test_empty_site_setup():
+    site = q.create_site("New", "shop.example")
+    try:
+        f = q.Filters(site=site["id"])
+        assert q.overview(f)["goal"] is None
+        assert q.campaigns(f)["rows"] == []
+        assert all(not step["done"] for step in q.setup(f.site)["checklist"])
+        q.create_goal(f.site, "Buy", "event", "purchase", True)
+        assert q.setup(f.site)["checklist"] == [
+            {"key": "snippet", "label": "Takip kodunu kur", "done": False},
+            {"key": "goal", "label": "Hedef tanımla", "done": True},
+        ]
+    finally:
+        with conn() as c:
+            c.execute("DELETE FROM sites WHERE id=%s", (site["id"],))
 
 
 def test_query_whitelist():
@@ -147,3 +145,22 @@ def test_query_whitelist():
                 {"breakdown": "id; DROP TABLE x"}, {"measure": "sum"}):
         with pytest.raises(ValueError):
             q.run_query(F, **bad)
+
+
+def test_report_keeps_missing_and_literal_campaign_separate():
+    result = q.run_query(F, measure="sessions", breakdown="utm_campaign")
+    assert {row[1]: row[2] for row in result["rows"]} == {"Kış": 80, "none": 9, "(yok)": 1, None: 1}
+    assert result["total"] == 91
+
+
+def test_page_goal_and_funnel_step_use_literal_prefix():
+    goal = next(g for g in q.list_goals(SITE) if g["name"] == "Receipt")
+    f = F.with_(goal_id=goal["id"])
+    assert q.overview(f)["cards"]["goal_sessions"]["value"] == 1
+    assert q.funnel(f)["steps"][-1]["count"] == 1
+    assert [row["id"] for row in q.sessions(f, reached="receipt")["rows"]] == ["qs1"]
+
+
+def test_sessions_total_when_offset_is_past_filtered_rows():
+    f = F.with_(device="mobile", ad_id="q1")
+    assert q.sessions(f, goal_reached=True, offset=50) == {"rows": [], "total": 2}

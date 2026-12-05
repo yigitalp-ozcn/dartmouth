@@ -18,9 +18,15 @@ def _row(r: dict, steps: list[dict]) -> dict:
             furthest = st["key"]
     return {"id": r["id"], "started_at": iso(r["started_at"]), "duration_s": int(r["duration_s"] or 0),
             "page_count": r["page_count"], "device": r["device"], "browser": r["browser"], "os": r["os"],
-            "ad_id": r["ad_id"], "ad_name": r.get("ad_name"), "source": r["source"],
+            "ad_id": r["ad_id"], "utm_source": r["utm_source"], "utm_campaign": r["utm_campaign"], "source": r["source"],
             "landing_path": r["landing_path"], "furthest_step": furthest, "goal_reached": bool(r["goal_hit"]),
             "has_rage_click": r["has_rage_click"], "has_error": r["has_error"], "has_recording": r["has_recording"]}
+
+
+def _session_select(goal, steps, params: dict) -> str:
+    fields = ["s.*", "EXTRACT(EPOCH FROM (s.ended_at - s.started_at)) AS duration_s",
+              f"({goal_sql(goal, params)}) AS goal_hit", *step_selects(steps, params)]
+    return f"SELECT {', '.join(fields)} FROM sessions s"
 
 
 def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None = None,
@@ -32,10 +38,7 @@ def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None =
     keys = {st["key"]: st["idx"] for st in steps}
     params: dict = {}
     w = where(f, params)
-    inner = (f"SELECT s.*, a.name AS ad_name, EXTRACT(EPOCH FROM (s.ended_at - s.started_at)) AS duration_s, "
-             f"({goal_sql(goal, params)}) AS goal_hit, "
-             + ", ".join(step_selects(steps, params)) +
-             f" FROM sessions s LEFT JOIN ads a ON a.id=s.ad_id WHERE {w}")
+    inner = _session_select(goal, steps, params) + f" WHERE {w}"
     cond = []
     if goal_reached is not None:
         cond.append("q.goal_hit" if goal_reached else "NOT q.goal_hit")
@@ -49,14 +52,13 @@ def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None =
     if has_error is not None:
         cond.append("q.has_error" if has_error else "NOT q.has_error")
     params.update(lim=max(1, min(int(limit), 500)), off=max(0, int(offset)))
-    rows = fetchall(f"SELECT q.*, count(*) OVER() AS total_n FROM ({inner}) q "
-                    f"{'WHERE ' + ' AND '.join(cond) if cond else ''} "
-                    f"ORDER BY q.started_at DESC, q.id LIMIT %(lim)s OFFSET %(off)s", params)
-    total = rows[0]["total_n"] if rows else 0
-    if not rows and offset:
-        # offset beyond the end: total unknown cheaply, recount
-        total = 0
-    return {"total": total, "rows": [_row(r, steps) for r in rows]}
+    condition = "WHERE " + " AND ".join(cond) if cond else ""
+    rows = fetchall(
+        f"WITH matching AS (SELECT q.* FROM ({inner}) q {condition}), "
+        "page AS (SELECT * FROM matching ORDER BY started_at DESC, id LIMIT %(lim)s OFFSET %(off)s) "
+        "SELECT totals.total_n, page.* FROM (SELECT count(*) AS total_n FROM matching) totals "
+        "LEFT JOIN page ON true ORDER BY page.started_at DESC, page.id", params)
+    return {"total": rows[0]["total_n"], "rows": [_row(r, steps) for r in rows if r["id"] is not None]}
 
 
 _TL = {
@@ -93,13 +95,10 @@ def session_detail(session_id: str) -> dict | None:
     s = fetchone("SELECT site_id FROM sessions WHERE id=%(i)s", {"i": session_id})
     if not s:
         return None
-    f = Filters(site=s["site_id"], date_from=None, date_to=None)
     goal = primary_goal(s["site_id"])
     steps = get_steps(s["site_id"])
     params: dict = {"i": session_id}
-    r = fetchone(f"SELECT s.*, a.name AS ad_name, EXTRACT(EPOCH FROM (s.ended_at - s.started_at)) AS duration_s, "
-                 f"({goal_sql(goal, params)}) AS goal_hit, " + ", ".join(step_selects(steps, params)) +
-                 " FROM sessions s LEFT JOIN ads a ON a.id=s.ad_id WHERE s.id=%(i)s", params)
+    r = fetchone(_session_select(goal, steps, params) + " WHERE s.id=%(i)s", params)
     out = _row(r, steps)
     evs = fetchall("SELECT ts,type,path,selector,text,x,y,scroll_pct,props FROM events WHERE session_id=%(i)s "
                    "ORDER BY ts, id", {"i": session_id})
@@ -134,23 +133,20 @@ def recording(session_id: str) -> dict | None:
 
 
 # ---------------- compare ----------------
-DIM_SQL = {"ad": "coalesce(s.ad_id,'none')", "device": "s.device", "source": "s.source",
-           "browser": "coalesce(s.browser,'Diğer')"}
+DIM_SQL = {"ad": "NULLIF(s.ad_id, '')", "ad_id": "NULLIF(s.ad_id, '')", "device": "s.device",
+           "campaign": "NULLIF(s.utm_campaign, '')", "utm_campaign": "NULLIF(s.utm_campaign, '')",
+           "source": "NULLIF(s.source, '')", "browser": "NULLIF(s.browser, '')"}
 
 
-def _labels(dim: str, site: str) -> dict:
-    if dim == "ad":
-        d = {a["id"]: a["name"] for a in fetchall("SELECT id,name FROM ads WHERE site_id=%(s)s", {"s": site})}
-        d["none"] = "Reklam dışı"
-        return d
-    if dim == "device":
-        return DEVICE_LABELS
-    return {}
+def _label(dim, value):
+    if value is None:
+        return "Belirtilmemiş"
+    return DEVICE_LABELS.get(value, value) if dim == "device" else value
 
 
 def compare(f: Filters, rows: str, cols: str, metric: str = "conversion") -> dict:
     if rows not in DIM_SQL or cols not in DIM_SQL:
-        raise ValueError("rows/cols must be ad|device|source|browser")
+        raise ValueError("unknown comparison dimension")
     if metric not in ("conversion", "visitors", "events"):
         raise ValueError("metric must be conversion|visitors|events")
     f = f.resolved()
@@ -177,12 +173,11 @@ def compare(f: Filters, rows: str, cols: str, metric: str = "conversion") -> dic
 
     cells = run([r_e, c_e])
     rt, ct, tt = run([r_e]), run([c_e]), run([])
-    rl, cl = _labels(rows, f.site), _labels(cols, f.site)
     rkeys = [r["k0"] for r in sorted(rt, key=lambda r: -r["sessions"])]
     ckeys = [r["k0"] for r in sorted(ct, key=lambda r: -r["sessions"])]
     return {
-        "rows": [{"key": k, "label": rl.get(k, k)} for k in rkeys],
-        "cols": [{"key": k, "label": cl.get(k, k)} for k in ckeys],
+        "rows": [{"key": k, "label": _label(rows, k)} for k in rkeys],
+        "cols": [{"key": k, "label": _label(cols, k)} for k in ckeys],
         "cells": [{"row": r["k0"], "col": r["k1"], **val(r), "low_data": r["sessions"] < LOW_DATA} for r in cells],
         "row_totals": [{"key": r["k0"], **val(r)} for r in rt],
         "col_totals": [{"key": r["k0"], **val(r)} for r in ct],
@@ -191,7 +186,7 @@ def compare(f: Filters, rows: str, cols: str, metric: str = "conversion") -> dic
 
 
 # ---------------- free-form query (POST /api/query) ----------------
-FIELDS = {"ad": "s.ad_id", "device": "s.device", "path": "e.path", "source": "s.source",
+FIELDS = {"ad": "s.ad_id", "ad_id": "s.ad_id", "campaign": "s.utm_campaign", "utm_campaign": "s.utm_campaign", "device": "s.device", "path": "e.path", "source": "s.source",
           "browser": "s.browser", "os": "s.os", "type": "e.type"}
 MEASURES = {"count": "count(*)", "visitors": "count(DISTINCT e.visitor_id)",
             "sessions": "count(DISTINCT e.session_id)"}
@@ -230,18 +225,13 @@ def run_query(f: Filters, event: str | None = None, measure: str = "count", brea
             cond.append(f"{col} {'=' if op == 'eq' else 'IS DISTINCT FROM'} %(v{i})s")
     m = MEASURES[measure]
     date_e = "(e.ts AT TIME ZONE 'UTC')::date" if granularity == "day" else "NULL::date"
-    bd_e = f"coalesce({FIELDS[breakdown]},'(yok)')" if breakdown else "NULL::text"
-    frm = "FROM events e JOIN sessions s ON s.id=e.session_id LEFT JOIN ads a ON a.id=s.ad_id"
-    sql = (f"SELECT {date_e} AS d, {bd_e} AS b, max(a.name) AS ad_name, {m} AS v {frm} "
+    bd_e = f"NULLIF({FIELDS[breakdown]}, '')" if breakdown else "NULL::text"
+    frm = "FROM events e JOIN sessions s ON s.id=e.session_id"
+    sql = (f"SELECT {date_e} AS d, {bd_e} AS b, {m} AS v {frm} "
            f"WHERE {' AND '.join(cond)} GROUP BY 1,2 ORDER BY 1,2")
     rows = fetchall(sql, params)
     total = fetchone(f"SELECT {m} AS v {frm} WHERE {' AND '.join(cond)}", params)["v"]
-    out = []
-    for r in rows:
-        b = r["b"]
-        if breakdown == "ad" and r["ad_name"]:
-            b = r["ad_name"]
-        out.append([str(r["d"]) if r["d"] else None, b, r["v"]])
+    out = [[str(r["d"]) if r["d"] else None, r["b"], r["v"]] for r in rows]
     return {"columns": ["date", "breakdown", "value"], "rows": out, "total": total}
 
 

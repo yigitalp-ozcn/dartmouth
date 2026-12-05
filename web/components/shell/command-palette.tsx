@@ -2,9 +2,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Megaphone, PlayCircle, Search } from "lucide-react";
-import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Button } from "@/components/ui/button";
-import { useAds } from "@/lib/api";
+import { useCampaigns } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { NAV, T } from "@/lib/copy";
 
@@ -13,7 +13,8 @@ export function CommandPalette() {
   const [q, setQ] = useState("");
   const router = useRouter();
   const f = useFilters();
-  const ads = useAds();
+  const campaigns = useCampaigns("utm_campaign");
+  const names = (campaigns.data?.rows ?? []).flatMap((r) => r.key === null ? [] : [r.key]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setOpen((o) => !o); } };
     window.addEventListener("keydown", h);
@@ -28,18 +29,19 @@ export function CommandPalette() {
         <span className="flex items-center gap-2"><Search className="size-3.5" />{T.search}</span>
         <kbd className="rounded border bg-muted px-1.5 text-[10px] font-medium">⌘K</kbd>
       </Button>
-      <CommandDialog open={open} onOpenChange={setOpen}>
+      <CommandDialog open={open} onOpenChange={setOpen} title="Hızlı arama" description={T.searchPlaceholder}>
+        <Command>
         <CommandInput value={q} onValueChange={setQ} placeholder={T.searchPlaceholder} />
         <CommandList>
           <CommandEmpty>{T.searchEmpty}</CommandEmpty>
           <CommandGroup heading={T.groupPages}>
             {pages.map((p) => <CommandItem key={p.href} value={`sayfa ${p.label}`} onSelect={() => go(f.href(p.href, undefined, { keepAd: false }))}>{p.label}</CommandItem>)}
           </CommandGroup>
-          {!!ads.data?.rows.length && (
-            <CommandGroup heading={T.groupAds}>
-              {ads.data.rows.map((a) => (
-                <CommandItem key={a.ad_id} value={`reklam ${a.name} ${a.ad_id}`} onSelect={() => go(f.href(`/ads/${a.ad_id}`, undefined, { keepAd: false }))}>
-                  <Megaphone />{a.name}
+          {names.length > 0 && (
+            <CommandGroup heading={T.groupCampaigns}>
+              {names.map((name) => (
+                <CommandItem key={name} value={`kampanya ${name}`} onSelect={() => go(f.href("/sessions", { utm_campaign: name }))}>
+                  <Megaphone />{name}
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -52,6 +54,7 @@ export function CommandPalette() {
             </CommandGroup>
           )}
         </CommandList>
+        </Command>
       </CommandDialog>
     </>
   );

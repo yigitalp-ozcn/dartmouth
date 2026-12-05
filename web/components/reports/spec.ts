@@ -16,7 +16,7 @@ export const MEASURES: { v: RSpec["measure"]; label: string }[] = [
   { v: "count", label: "Sayı" }, { v: "visitors", label: "Tekil ziyaretçi" }, { v: "sessions", label: "Oturum" },
 ];
 export const BREAKDOWNS: { v: string; label: string }[] = [
-  { v: "none", label: "Yok" }, { v: "ad", label: "Reklam" }, { v: "device", label: "Cihaz" }, { v: "path", label: "Sayfa" }, { v: "source", label: "Kaynak" },
+  { v: "none", label: "Yok" }, { v: "ad", label: "Reklam kimliği" }, { v: "utm_campaign", label: "Kampanya" }, { v: "device", label: "Cihaz" }, { v: "path", label: "Sayfa" }, { v: "source", label: "Kaynak" },
 ];
 export const DEVICES: { v: string; label: string }[] = [
   { v: "all", label: "Tüm cihazlar" }, { v: "mobile", label: "Mobil" }, { v: "desktop", label: "Masaüstü" }, { v: "tablet", label: "Tablet" },
@@ -31,8 +31,8 @@ export const EVENT_LABELS: Record<string, string> = {
 export const eventLabel = (t: string) => EVENT_LABELS[t] ?? t;
 
 export const PRESETS: { title: string; body: string; spec: RSpec }[] = [
-  { title: "Hangi reklam form getiriyor?", body: "Form gönderimlerini reklama göre karşılaştır.", spec: { ...DEFAULT_SPEC, event: "form_submit", breakdown: "ad" } },
-  { title: "Mobilde hangi reklam kaybettiriyor?", body: "Mobilde sepete ekleme, reklam bazında.", spec: { ...DEFAULT_SPEC, event: "add_to_cart", breakdown: "ad", device: "mobile" } },
+  { title: "Kampanyaya göre form gönderimleri", body: "Form gönderimlerini UTM kampanyasına göre karşılaştır.", spec: { ...DEFAULT_SPEC, event: "form_submit", breakdown: "utm_campaign" } },
+  { title: "Mobil sepete eklemeler", body: "Mobil oturumlarda sepete eklemeleri reklam kimliğine göre gör.", spec: { ...DEFAULT_SPEC, event: "add_to_cart", breakdown: "ad", device: "mobile" } },
   { title: "Günlük satın almalar", body: "Satın alma sayısının gün gün seyri.", spec: { ...DEFAULT_SPEC, event: "purchase", granularity: "day", chart: "line" } },
   { title: "Sayfalara göre sepete ekleme", body: "Hangi sayfada sepete ekleme oluyor?", spec: { ...DEFAULT_SPEC, event: "add_to_cart", breakdown: "path" } },
 ];

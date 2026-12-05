@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -7,27 +7,35 @@ import { ArrowLeft, ArrowRight, Check, CheckCircle2, Copy, ExternalLink, Loader2
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { API_URL, request, useCreateSite, useMetaConnect, useSites } from "@/lib/api";
+import { markUrlParamsCopied, request, useCreateSite, useGoalMutations, useGoals, useSites } from "@/lib/api";
 import { BRAND } from "@/lib/copy";
 import { cn } from "@/lib/utils";
-import type { LinkCheck, SetupInfo } from "@/lib/types";
+import { eventLabel } from "@/components/reports/spec";
+import type { EventCatalogItem, SetupInfo } from "@/lib/types";
 
-const STEPS = ["Takip kodu", "Meta hesabı", "Reklam bağlantısı"];
+const STEPS = ["Takip kodu", "Hedef", "URL parametreleri"];
 
-function CopyButton({ text, label = "Kopyala" }: { text: string; label?: string }) {
-  const [ok, setOk] = useState(false);
+function Code({ text, onCopy }: { text: string; onCopy?: () => void }) {
+  const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      setStatus("error");
+      return;
+    }
+    setStatus("copied");
+    onCopy?.();
+  }
   return (
-    <Button size="sm" variant="outline" onClick={() => { navigator.clipboard?.writeText(text); setOk(true); setTimeout(() => setOk(false), 1800); }}>
-      {ok ? <Check className="text-emerald-600" /> : <Copy />}{ok ? "Kopyalandı" : label}
-    </Button>
-  );
-}
-
-function Code({ text }: { text: string }) {
-  return (
-    <div className="flex items-start gap-2 rounded-lg border bg-muted/50 p-2">
-      <pre className="min-w-0 flex-1 overflow-x-auto whitespace-pre-wrap break-all px-1 py-1 font-mono text-xs leading-relaxed">{text}</pre>
-      <CopyButton text={text} />
+    <div className="space-y-2">
+      <div className="flex items-start gap-2 rounded-lg border bg-muted/50 p-2">
+        <pre className="min-w-0 flex-1 select-all overflow-x-auto whitespace-pre-wrap break-all px-1 py-1 font-mono text-xs leading-relaxed">{text}</pre>
+        <Button size="sm" variant="outline" onClick={copy}>
+          {status === "copied" ? <Check /> : <Copy />}{status === "copied" ? "Kopyalandı" : "Kopyala"}
+        </Button>
+      </div>
+      {status === "error" && <p role="status" className="text-xs text-muted-foreground">Panoya erişilemedi. Metni seçip kopyalayabilirsin.</p>}
     </div>
   );
 }
@@ -55,13 +63,14 @@ export function SetupWizard() {
   const sp = useSearchParams();
   const sites = useSites();
   const [step, setStep] = useState(0);
-  const [siteId, setSiteId] = useState<string>(sp.get("site") ?? "");
+  const [picked, setSiteId] = useState<string | null>(null);
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [name, setName] = useState("");
   const [domain, setDomain] = useState("");
   const create = useCreateSite();
 
   const real = (sites.data ?? []).filter((s) => !s.is_sample);
+  const siteId = picked ?? real.find((s) => s.id === sp.get("site"))?.id ?? "";
   const setup = useQuery({
     queryKey: ["setup-wizard", siteId],
     queryFn: () => request<SetupInfo>(`/api/sites/${siteId}/setup`),
@@ -71,13 +80,11 @@ export function SetupWizard() {
   const got = !!setup.data?.first_event_at;
   const site = sites.data?.find((s) => s.id === siteId);
 
-  useEffect(() => { if (sp.get("site") && !siteId) setSiteId(sp.get("site")!); }, [sp, siteId]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !domain.trim()) return;
-    const s = await create.mutateAsync({ name: name.trim(), domain: domain.trim() });
-    setSiteId(s.id);
+    create.mutate({ name: name.trim(), domain: domain.trim() }, { onSuccess: (site) => setSiteId(site.id) });
   };
 
   return (
@@ -95,7 +102,7 @@ export function SetupWizard() {
             <div className="space-y-5">
               <div>
                 <h1 className="text-xl font-semibold tracking-tight">Takip kodunu kur</h1>
-                <p className="mt-1 text-sm text-muted-foreground">Reklamdan gelen ziyaretçileri sitende izlemek için tek satırlık kodu ekle.</p>
+                <p className="mt-1 text-sm text-muted-foreground">Sitenin ziyaretlerini ölçmek için tek satırlık kodu ekle.</p>
               </div>
 
               {!siteId && (
@@ -132,7 +139,7 @@ export function SetupWizard() {
                 <>
                   <div className="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2 text-sm">
                     <span className="font-medium">{site?.name ?? siteId}<span className="ml-2 font-normal text-muted-foreground">{site?.domain}</span></span>
-                    {!sp.get("site") && <button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setSiteId("")}>Değiştir</button>}
+                    {<button type="button" className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setSiteId("")}>Değiştir</button>}
                   </div>
                   {setup.isLoading && <div className="h-20 animate-pulse rounded-lg bg-muted" />}
                   {setup.isError && <p className="text-sm text-red-600">Kurulum bilgisi alınamadı. Sunucu çalışıyor mu?</p>}
@@ -172,7 +179,7 @@ export function SetupWizard() {
                         <div className="font-medium">{got ? "İlk olay geldi!" : "İlk olay bekleniyor…"}</div>
                         {!got && <div className="text-xs text-muted-foreground">Kodu ekleyip sitede bir sayfa aç; burada otomatik algılanır.</div>}
                       </div>
-                      {!got && <a href={`${API_URL}/store/?site=${siteId}`} target="_blank" rel="noreferrer" className="text-xs font-medium text-primary hover:underline">Demo mağazada dene</a>}
+                      {!got && <a href={`/store/?site=${encodeURIComponent(siteId)}`} target="_blank" rel="noreferrer" className="text-xs font-medium text-primary hover:underline">Demo mağazada dene</a>}
                     </div>
                   )}
 
@@ -183,61 +190,61 @@ export function SetupWizard() {
               )}
             </div>
           )}
-          {step === 1 && <MetaStep siteId={siteId} onBack={() => setStep(0)} onNext={() => setStep(2)} />}
-          {step === 2 && <AdLinkStep siteId={siteId} onBack={() => setStep(1)} />}
+          {step === 1 && <GoalStep siteId={siteId} onBack={() => setStep(0)} onNext={() => setStep(2)} />}
+          {step === 2 && <LinkStep siteId={siteId} onBack={() => setStep(1)} />}
         </div>
       </main>
     </div>
   );
 }
 
-function MetaStep({ siteId, onBack, onNext }: { siteId: string; onBack: () => void; onNext: () => void }) {
-  const [account, setAccount] = useState("");
-  const [token, setToken] = useState("");
-  const m = useMetaConnect();
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await m.mutateAsync({ site: siteId, account_id: account.trim(), token: token.trim() });
-    onNext();
+function GoalStep({ siteId, onBack, onNext }: { siteId: string; onBack: () => void; onNext: () => void }) {
+  const goals = useGoals(siteId);
+  const events = useQuery({ queryKey: ["setup-events", siteId],
+    queryFn: () => request<EventCatalogItem[]>("/api/events", { params: { site: siteId } }) });
+  const mutations = useGoalMutations(siteId);
+  const [choice, setChoice] = useState<string | null>(null);
+  const current = goals.data?.find((goal) => goal.is_primary);
+  const selected = choice ?? (current ? `goal:${current.id}` : "event:purchase");
+  const known = goals.data ?? [];
+  const available = [...new Set(["purchase", "form_submit", ...(events.data ?? []).map((e) => e.type)])]
+    .filter((type) => !known.some((goal) => goal.kind === "event" && goal.match === type));
+  const save = () => {
+    const goal = known.find((g) => `goal:${g.id}` === selected);
+    if (goal?.is_primary) { onNext(); return; }
+    if (goal) { mutations.update.mutate({ id: goal.id, is_primary: true }, { onSuccess: onNext }); return; }
+    const event = selected.slice("event:".length);
+    const existing = known.find((g) => g.kind === "event" && g.match === event);
+    if (existing) mutations.update.mutate({ id: existing.id, is_primary: true }, { onSuccess: onNext });
+    else mutations.create.mutate({ name: eventLabel(event), kind: "event", match: event, is_primary: true }, { onSuccess: onNext });
   };
   return (
-    <form onSubmit={submit} className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Meta hesabını bağla</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Harcama ve reklam adlarını çekebilmemiz için reklam hesabını bağla.</p>
-      </div>
-      <label className="block text-sm font-medium">Reklam hesabı kimliği<Input className="mt-1.5 h-9" value={account} onChange={(e) => setAccount(e.target.value)} placeholder="act_1234567890" /></label>
-      <label className="block text-sm font-medium">Erişim anahtarı (access token)
-        <Input className="mt-1.5 h-9" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="EAAB…" />
-        <span className="mt-1.5 block text-xs font-normal text-muted-foreground">Anahtar yalnızca <b>ads_read</b> iznine sahip olmalı. Meta İşletme Yöneticisi → Sistem kullanıcıları bölümünden oluşturabilirsin; yalnızca okuma yapılır.</span>
+    <div className="space-y-5">
+      <h1 className="text-xl font-semibold">Hedefi seç</h1>
+      <label className="block text-sm font-medium">Birincil hedef
+        <select className="mt-2 w-full rounded-lg border bg-background px-3 py-2" value={selected} onChange={(e) => setChoice(e.target.value)}>
+          {known.map((g) => <option key={g.id} value={`goal:${g.id}`}>{g.name}</option>)}
+          {available.map((event) => <option key={event} value={`event:${event}`}>{eventLabel(event)}</option>)}
+        </select>
       </label>
-      {m.isError && <p className="text-sm text-red-600">Bağlanılamadı: {(m.error as Error).message}</p>}
-      <div className="flex items-center justify-between pt-1">
+      {(mutations.create.isError || mutations.update.isError) && <p role="alert">Hedef kaydedilemedi. Tekrar dene.</p>}
+      <div className="flex justify-between">
         <Button type="button" variant="ghost" onClick={onBack}><ArrowLeft />Geri</Button>
-        <div className="flex items-center gap-2">
-          <Button type="button" variant="ghost" onClick={onNext}>Şimdilik atla</Button>
-          <Button type="submit" disabled={!account.trim() || !token.trim() || m.isPending}>{m.isPending && <Loader2 className="animate-spin" />}Bağla</Button>
-        </div>
+        <Button disabled={!goals.data || mutations.create.isPending || mutations.update.isPending} onClick={save}>İleri<ArrowRight /></Button>
       </div>
-    </form>
+    </div>
   );
 }
 
-function AdLinkStep({ siteId, onBack }: { siteId: string; onBack: () => void }) {
-  const q = useQuery({ queryKey: ["setup-linkcheck", siteId], queryFn: () => request<LinkCheck>("/api/ads/link-check", { params: { site: siteId } }), enabled: !!siteId });
+function LinkStep({ siteId, onBack }: { siteId: string; onBack: () => void }) {
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Reklam bağlantısı</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Tıklamanın hangi reklamdan geldiğini bilmemiz için bu parametreleri Meta Reklam Yöneticisi&apos;nde reklamının <b>URL parametreleri</b> alanına yapıştır.</p>
-      </div>
-      {q.isLoading && <div className="h-16 animate-pulse rounded-lg bg-muted" />}
-      {q.isError && <p className="text-sm text-red-600">Parametreler alınamadı.</p>}
-      {q.data && <Code text={q.data.url_tags} />}
-      {q.data && q.data.missing.length > 0 && <p className="text-xs text-muted-foreground">{q.data.missing.length} reklamda ad_id parametresi eksik; panelden sonra kontrol edebilirsin.</p>}
-      <div className="flex items-center justify-between pt-1">
+      <h1 className="text-xl font-semibold">Kampanya bağlantılarının URL parametreleri</h1>
+      <p className="text-sm text-muted-foreground">Kaynak, kampanya ve reklam kimliğini kendi değerlerinle değiştir. Parametreleri bağlantıya ekle.</p>
+      <Code text="utm_source=facebook&utm_medium=paid_social&utm_campaign=kampanya_adi&ad_id=reklam_kimligi" onCopy={() => markUrlParamsCopied(siteId)} />
+      <div className="flex items-center justify-between">
         <Button variant="ghost" onClick={onBack}><ArrowLeft />Geri</Button>
-        <Link href={`/?site=${siteId}`} className={buttonVariants()}>Panele git<ArrowRight /></Link>
+        <Link href={`/?site=${encodeURIComponent(siteId)}`} className={buttonVariants()}>Panele git<ArrowRight /></Link>
       </div>
     </div>
   );

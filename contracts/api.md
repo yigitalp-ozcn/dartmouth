@@ -1,126 +1,42 @@
-# API contract (FastAPI, port 8000)
+# Analytics API
 
-Web uses `NEXT_PUBLIC_API_URL` (default `http://localhost:8000`). CORS open for the web origin.
-JSON keys are snake_case. Money is a number in dollars (2 decimals). Rates are 0..1 floats. Dates `YYYY-MM-DD`, timestamps ISO-8601 UTC.
+The public panel, tracker, demo store and API share an origin. The browser uses relative URLs. JSON uses snake_case, dates use YYYY-MM-DD and timestamps use UTC ISO 8601. Rates are numbers from 0 to 1. Errors return a 4xx response with a `detail` field.
 
-## Common query params (every `/api/*` GET that returns data)
-`site` (required, e.g. `demo`) · `from`, `to` (default: last 14 days incl. today) · `ad_id` (optional) · `device` (optional: mobile|tablet|desktop) · `goal` (goal id; default primary goal)
+## Ingestion
 
-Errors: `{"detail": "..."}` with 4xx.
+- `GET /t.js` serves the tracker. The site-specific installation snippet includes an absolute script URL and a `data-site` attribute.
+- `POST /collect` accepts JSON or a sendBeacon text payload containing `site`, `visitor_id`, `session_id`, `context`, `attribution` and `events`. Context carries the URL, referrer, screen width and user agent. Attribution accepts text values for `ad_id`, `adset_id`, `campaign_id`, `utm_source`, `utm_medium`, `utm_campaign` and `fbclid`.
+- Event fields include `type`, `ts`, `path`, `title`, click coordinates and selector, scroll depth and custom `props`. Collection updates the visitor, session, event counters and site's first event indicator, then returns 204.
+- `POST /record` accepts `site`, `session_id`, `seq` and a list of rrweb events, and returns 204. The server stores compressed chunks under the session ID.
+- `GET /store/` and its child paths serve the demo store. The store's `site` URL parameter selects a real test site for the current browser session.
 
----
-## Ingestion (owned by collect module)
-- `GET /t.js` → tracker bundle. Install snippet: `<script async src="https://API/t.js" data-site="SITE_ID"></script>`
-- `POST /collect` body (text/plain or JSON, sendBeacon-safe):
-```json
-{"site":"demo","visitor_id":"v-uuid","session_id":"s-uuid",
- "context":{"url":"https://shop/products/kaban?ad_id=1&utm_source=facebook","referrer":"","screen_w":390,"ua":"..."},
- "attribution":{"ad_id":"120210000000000001","adset_id":"..","campaign_id":"..","utm_source":"facebook","utm_medium":"paid_social","utm_campaign":"..","fbclid":".."},
- "events":[{"type":"page_view","ts":"2026-12-05T10:00:00.000Z","path":"/products/kaban","title":"Kaban"},
-           {"type":"click","ts":"...","path":"/products/kaban","selector":"button#add","text":"Sepete ekle","x":200,"y":840,"page_w":390,"page_h":2400},
-           {"type":"add_to_cart","ts":"...","path":"/products/kaban","props":{"value":89.9}}]}
-```
-→ `204`. Upserts site.first_event_at, visitor, session (extends ended_at, counters, flags), inserts events.
-- `POST /record` body `{"site","session_id","seq":0,"events":[...rrweb events...]}` → `204`; writes gzip chunk.
-- `GET /store/*` → static demo store (`demo-store/`), tracker included with `data-site="demo"`.
+## Sites, setup and goals
 
-## Sites & setup
-- `GET /api/sites` → `[{"id":"demo","name":"Lina Studio","domain":"lina-studio.example","is_sample":true,"meta_connected":true,"first_event_at":null}]`
-- `POST /api/sites` `{"name","domain"}` → site
-- `GET /api/sites/{id}/setup` → `{"snippet":"<script ...>","first_event_at":null,"meta_connected":false,"checklist":[{"key":"snippet","label":"Takip kodunu kur","done":false},{"key":"meta","label":"Meta hesabını bağla","done":false},{"key":"goal","label":"Hedef tanımla","done":true},{"key":"url_params","label":"Reklam linklerine parametre ekle","done":false}]}`
+| Operation | Response |
+| --- | --- |
+| `GET /api/sites` | Array of sites with `id`, `name`, `domain`, `is_sample` and `first_event_at` |
+| `POST /api/sites` | Takes `name` and `domain`. Returns the site. Its funnel is initialized and goal definitions start empty. |
+| `GET /api/sites/{id}/setup` | Returns `snippet`, `first_event_at` and `checklist`. Entries have `key`, `label` and `done`. The `snippet` entry tracks the first event and `goal` tracks whether a goal exists. |
+| `GET /api/goals?site=…` | Returns goals with `id`, `name`, `kind`, `match` and `is_primary`. |
+| `POST /api/goals` | Creates a goal for `site` with `name`, `kind`, `match` and optional `is_primary`. |
+| `PATCH /api/goals/{id}`, `DELETE /api/goals/{id}` | Updates the supplied fields or deletes the goal. |
 
-## Overview — `GET /api/overview`
-```json
-{"period":{"from":"2026-11-22","to":"2026-12-05","days":14},
- "goal":{"id":1,"name":"Satın alma"},
- "goals":[{"id":1,"name":"Satın alma","value":61,"prev":70,"delta_pct":-0.128},
-          {"id":2,"name":"Sepete ekleme","value":402,"prev":380,"delta_pct":0.058},
-          {"id":3,"name":"Bülten kaydı","value":44,"prev":40,"delta_pct":0.1}],
- "cards":{"visitors":{"value":2410,"prev":2300,"delta_pct":0.048},"sessions":{"value":3020,"prev":2900,"delta_pct":0.041},
-          "goal_sessions":{"value":61,"prev":70,"delta_pct":-0.128},"cvr":{"value":0.0202,"prev":0.0241,"delta_pct":-0.162}},
- "series":[{"date":"2026-11-22","sessions":210,"goal_sessions":5,"spend":118.4}],
- "ad_summary":{"spend":1650.2,"cost_per_goal":27.05,"lost_money":512.4,"lost_per_day":36.6},
- "top_findings":[ /* Finding objects, max 3, pending first, sorted by lost_per_day desc */ ],
- "ads":[ /* AdRow, sorted by lost_money desc */ ]}
-```
+The wizard displays the URL parameter template locally. Copying the template requires no network request.
 
-## Ads — `GET /api/ads` → `{"benchmark_cvr":0.021,"rows":[AdRow]}`
-AdRow:
-```json
-{"ad_id":"120210000000000001","name":"Kış kabanı — video","campaign_name":"Kış 2026","status":"ACTIVE","image_url":"/store/img/ad1.jpg",
- "spend":560.0,"impressions":61000,"link_clicks":2240,"sessions":1830,"goal_sessions":9,"cvr":0.0049,
- "cost_per_session":0.31,"cost_per_goal":62.2,"landing_loss_rate":0.183,"lost_money":430.1,"lost_per_day":30.7,
- "worst_step":{"key":"cart","name":"Sepet","rate":0.08,"benchmark_rate":0.29},
- "mobile_share":0.86,"low_data":false,"finding_id":12}
-```
-- `GET /api/ads/{ad_id}` → AdRow + `"daily":[{"date","spend","sessions","goal_sessions"}]` + `"funnel"` (same as /api/funnel) + `"findings":[Finding]`
-- `GET /api/ads/link-check` → `{"url_tags":"utm_source=facebook&utm_medium=paid_social&utm_campaign={{campaign.name}}&ad_id={{ad.id}}&adset_id={{adset.id}}&campaign_id={{campaign.id}}","missing":[{"ad_id","name","status","reason":"URL parametrelerinde ad_id yok"}],"ok_count":4}`
+## Analytics
 
-## Funnel — `GET /api/funnel` (+ `breakdown=device|ad` optional)
-```json
-{"steps":[{"key":"landing","name":"İniş","count":1830,"rate_prev":1.0,"rate_first":1.0},
-          {"key":"product","name":"Ürün","count":1400,"rate_prev":0.765,"rate_first":0.765}],
- "breakdown":[{"key":"mobile","label":"Mobil","steps":[...same shape...]}]}
-```
-Session list for a step: `GET /api/sessions?ad_id=..&reached=product&not_reached=cart`.
+Session analytics accept a required `site`, optional inclusive `from` and `to` dates, and optional `device`, `ad_id`, `source`, `utm_campaign`, `browser` and `goal` filters. Dates default to the last 14 UTC days. To select missing attribution, pass `missing=utm_campaign`, for example. The comma-separated list accepts `source`, `ad_id`, `utm_campaign` and `browser`.
 
-## Sessions — `GET /api/sessions`
-Extra params: `goal_reached=true|false`, `reached`, `not_reached` (step keys), `has_rage_click`, `has_error`, `limit` (50), `offset`.
-```json
-{"total":1830,"rows":[{"id":"s-..","started_at":"..","duration_s":74,"page_count":3,"device":"mobile","browser":"Instagram","os":"iOS",
-  "ad_id":"1202..","ad_name":"Kış kabanı — video","source":"meta","landing_path":"/products/kaban",
-  "furthest_step":"product","goal_reached":false,"has_rage_click":true,"has_error":false,"has_recording":true}]}
-```
-- `GET /api/sessions/{id}` → row + `"events":[{"ts","t_ms","type","path","selector","text","x","y","props"}]` + `"timeline_text":"00:04 /products/kaban açıldı\n00:09 beden tablosu açıldı\n..."`
-- `GET /api/sessions/{id}/recording` → `{"events":[...rrweb...]}` (all chunks merged, ordered) or 404 if none.
+- `GET /api/campaigns?site=…&group_by=utm_campaign` groups sessions by `source`, `utm_campaign` (default) or `ad_id`. The response is `{"rows":[{"key":"Kış 2026","visitors":25,"sessions":30,"goal_sessions":3,"cvr":0.1}]}`. Missing values have a JSON null key. Rows are ordered by session count, then key.
+- `GET /api/overview` returns `period`, selected `goal` (nullable), all configured `goals` with current and previous counts, and four `cards` for visitors, sessions, goal sessions and conversion rate. Cards have `value`, `prev` and `delta_pct`. Daily `series` entries have `date`, `sessions` and `goal_sessions`. The `sources` and `campaigns` arrays use the campaign row shape.
+- `GET /api/funnel` returns `steps` with `key`, `name`, `count`, `rate_prev` and `rate_first`. Optional `breakdown=device|ad` returns groups with `key`, `label` and the same steps.
+- `GET /api/sessions` returns `total` and `rows`. Additional filters are `goal_reached`, `reached`, `not_reached`, `has_rage_click` and `has_error`. Pagination uses `limit` (default 50) and `offset`. Rows carry session ID, start and duration, device/browser/OS, `source`, `ad_id`, `utm_source`, `utm_campaign`, landing path, page count, furthest step and flags for goal, rage clicks, errors and recording.
+- `GET /api/sessions/{id}` adds chronological `events` and `timeline_text`. Each event contains `ts`, relative `t_ms`, `type`, `path`, `selector`, `text`, `x`, `y` and `props`. `GET /api/sessions/{id}/recording` returns `{"events":[…]}` sorted by rrweb timestamp, or 404 when a recording is unavailable.
+- `GET /api/compare` accepts row and column dimensions `ad` (alias `ad_id`), `utm_campaign` (alias `campaign`), `device`, `source` and `browser`. Metrics are `conversion`, `visitors` and `events`. The response contains `rows`, `cols`, `cells`, `row_totals`, `col_totals` and `total`. Each value includes `goal_sessions`, `sessions`, `rate`, `visitors`, `events` and the selected metric `value`. Cells also carry `low_data`. Missing dimension keys are null.
+- `GET /api/events?site=…` returns event types for the period with their `count`, `last_seen` and `is_goal` flag.
 
-## Compare — `GET /api/compare?rows=ad&cols=device&metric=conversion`
-metric ∈ conversion|visitors|events.
-```json
-{"rows":[{"key":"1202..","label":"Kış kabanı — video"}],"cols":[{"key":"mobile","label":"Mobil"}],
- "cells":[{"row":"1202..","col":"mobile","goal_sessions":4,"sessions":1570,"rate":0.0025,"low_data":false}],
- "row_totals":[{"key":"1202..","goal_sessions":9,"sessions":1830,"rate":0.0049}],
- "col_totals":[{"key":"mobile","goal_sessions":30,"sessions":2300,"rate":0.013}],
- "total":{"goal_sessions":61,"sessions":3020,"rate":0.0202}}
-```
+## Reports and heatmaps
 
-## Heatmap
-- `GET /api/heatmap/pages` → `[{"path":"/products/kaban","views":1400}]`
-- `GET /api/heatmap/clicks?path=/products/kaban&device=mobile` → `{"snapshot_url":"/api/heatmap/snapshot?...","width":390,"height":2400,"points":[{"x":120,"y":830,"v":1}],"max":40}`
-- `GET /api/heatmap/scroll?path=..&device=..` → `{"bands":[{"from_pct":0,"to_pct":10,"reach":1.0},{"from_pct":10,"to_pct":20,"reach":0.92}]}`
-- `GET /api/heatmap/snapshot?site&path&device` → PNG (generated by Playwright on first request if missing)
-
-## Reports — `POST /api/query`
-```json
-{"site":"demo","from":"2026-11-22","to":"2026-12-05",
- "event":"add_to_cart","measure":"count|visitors|sessions","breakdown":"ad|device|path|source|null",
- "granularity":"total|day","filters":[{"field":"device","op":"eq","value":"mobile"}]}
-```
-→ `{"columns":["date","breakdown","value"],"rows":[["2026-11-22","Kış kabanı — video",12]],"total":402}`. Allowed fields only: ad, device, path, source, browser, os, type. Unknown → 400.
-- `GET/POST/DELETE /api/saved_reports` (`{"id","name","spec"}`)
-
-## Events & goals
-- `GET /api/events` → `[{"type":"add_to_cart","count":402,"last_seen":"..","is_goal":true}]`
-- `GET /api/goals` · `POST /api/goals` `{"name","kind","match","is_primary"}` · `PATCH/DELETE /api/goals/{id}`
-
-## Meta
-- `POST /api/meta/connect` `{"site","account_id","token"}` → validates via `/me/adaccounts`, saves, triggers sync.
-- `POST /api/meta/sync?site=` → pulls ads + insights (last 30 days). Hourly via APScheduler when token present.
-- If no token: seed data stays; nothing breaks.
-
-## Agent
-- `GET /api/findings?status=pending` → `[Finding]`
-- `POST /api/findings/{id}/approve` · `POST /api/findings/{id}/reject`
-Finding:
-```json
-{"id":12,"ad_id":"1202..","ad_name":"Kış kabanı — video","created_at":"..",
- "title":"Mobilde beden tablosu açılınca 'Sepete ekle' butonu görünmüyor",
- "detail":"Bu reklamdan mobilde gelenlerin %71'i beden tablosunu açıyor; açanların yalnızca %6'sı sepete ekliyor. Diğer reklamlarda bu oran %38.",
- "step_key":"cart","device":"mobile","rule":{},"rate_ad":0.06,"n_ad":640,"rate_cmp":0.38,"n_cmp":210,"p_value":0.0001,
- "lost_per_day":27.0,"evidence":[{"session_id":"s-..","t_ms":9000,"note":"beden tablosu açıldı, 4 kez aynı yere tıklama"}],
- "action":"Beden tablosunu mobilde tam ekran değil alt sayfa olarak aç; 'Sepete ekle' butonunu sabit tut.","status":"pending","origin":"agent"}
-```
-- `GET /api/agent/threads` → `[{"id","title","created_at"}]` · `GET /api/agent/threads/{id}` → messages
-- `POST /api/agent/chat` `{"site","thread_id":null,"message":"En çok para kaybettiren reklam hangisi?","context":{"page":"ads","from","to","ad_id":null}}`
-  → `text/event-stream`: `event: thread {"thread_id"}` · `event: step {"tool":"get_ad_metrics","label":"Reklam metrikleri okunuyor"}` · `event: text {"delta":"..."}` · `event: finding {Finding}` · `event: done {}`
-- `POST /api/agent/investigate?site=&ad_id=` → runs full investigation loop (same SSE stream).
+- `POST /api/query` accepts `site`, dates, optional `event`, `measure` (count, visitors or sessions), `granularity` (total or day), optional `breakdown` and `filters`. Available fields are ad/ad_id, campaign/utm_campaign, device, path, source, browser, os and type. Filters use `field`, `op` (eq, neq or in) and `value`. The response has `columns` (date, breakdown, value), `rows` and an independently computed `total`.
+- `GET /api/saved_reports?site=…` lists reports. `POST /api/saved_reports` accepts `site`, `name` and query `spec`. `DELETE /api/saved_reports/{id}` removes one.
+- `GET /api/heatmap/pages` lists paths and page-view counts. `GET /api/heatmap/clicks` accepts a path and device and returns points, maximum density, dimensions and a snapshot URL. `GET /api/heatmap/scroll` returns scroll-depth bands and snapshot metadata. `GET /api/heatmap/snapshot` serves the page image.

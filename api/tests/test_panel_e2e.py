@@ -1,0 +1,326 @@
+"""Live browser acceptance checks. Set E2E_URL and E2E_MODE=sample|live.
+
+Use an isolated DATABASE_URL and DATA_DIR matching the API under test.
+Screenshots and a machine-readable result are saved in DATA_DIR/acceptance.
+"""
+import gzip
+import json
+import os
+from pathlib import Path
+import re
+import pytest
+from playwright.sync_api import sync_playwright, expect
+from app.config import DATA_DIR
+from app.db import fetchall
+
+URL = os.getenv("E2E_URL", "")
+pytestmark = pytest.mark.skipif(not URL, reason="E2E_URL requires a running isolated stack")
+OUT = DATA_DIR / "acceptance"
+
+
+def open_panel(page, path):
+    response = page.goto(URL + path)
+    assert response.status == 200
+    page.wait_for_timeout(1200)
+    expect(page.locator("main")).to_be_visible()
+    assert page.locator("main").inner_text().strip()
+
+
+def test_panel_navigation_and_real_recording():
+    OUT.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        context = browser.new_context(viewport={"width":1440,"height":1000})
+        context.grant_permissions(["clipboard-read", "clipboard-write"], origin=URL)
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+        sites = page.request.get(URL + "/api/sites").json()
+        if os.getenv("E2E_MODE", "sample") == "sample":
+            assert any(s["is_sample"] for s in sites)
+            open_panel(page, "/?site=demo")
+            links = page.locator("aside a[href]").evaluate_all("els => els.map(e => e.getAttribute('href'))")
+            assert links
+            assert not any(re.match(r"/(ads|agent)(/|\?|$)", h) for h in links)
+            for href in links:
+                open_panel(page, "/?site=demo")
+                page.locator(f'aside a[href="{href}"]').first.click()
+                page.wait_for_timeout(1000)
+                expect(page.locator("main")).to_be_visible()
+                assert page.locator("main").inner_text().strip()
+            for path in ["/", "/campaigns", "/sessions", "/heatmap", "/compare", "/reports", "/funnel", "/events", "/settings"]:
+                open_panel(page, path + "?site=demo")
+                page.screenshot(path=str(OUT / (path.strip("/") or "overview")) + ".png", full_page=True)
+            page.keyboard.press("Control+k")
+            expect(page.get_by_role("dialog")).to_be_visible()
+            page.keyboard.press("Escape")
+        else:
+            assert not sites, "Live acceptance must start with zero sites and no sample seed"
+            open_panel(page, "/setup")
+            page.get_by_role("textbox").nth(0).fill("Gerçek takip testi")
+            page.get_by_role("textbox").nth(1).fill(URL + "/store")
+            page.get_by_role("button", name="Devam et", exact=True).click()
+            page.get_by_text("İlk olay bekleniyor…", exact=True).wait_for()
+            sites = page.request.get(URL + "/api/sites").json()
+            site = sites[0]["id"]
+            evidence = []
+            for device, vp in [("desktop", {"width":1440,"height":900}), ("mobile", {"width":390,"height":844})]:
+                options = {"viewport":vp, "is_mobile":device == "mobile", "has_touch":device == "mobile"}
+                if device == "mobile":
+                    options["user_agent"] = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1"
+                ctx = browser.new_context(**options)
+                ctx.add_init_script("sessionStorage.setItem('pc_site', " + json.dumps(site) + ")")
+                store = ctx.new_page()
+                store.goto(URL + "/store/?ad_id=test123&utm_source=facebook")
+                store.wait_for_function("!!window.postclick")
+                visitor = store.evaluate("window.postclick.visitor_id")
+                store.locator('a[href="/store/products/kaban/"]:visible').first.click()
+                store.wait_for_timeout(1000)
+                store.locator('.size[data-size="M"]').click()
+                store.locator("#add-to-cart").click()
+                store.goto(URL + "/store/blog/kis-kombinleri/")
+                sentinel = f"mask-{device}-9cf6dc53@example.com"
+                store.locator('#newsletter input[type="email"]').fill(sentinel)
+                store.wait_for_timeout(800)
+                store.locator("#newsletter button").click()
+                store.wait_for_timeout(5500)
+                store.goto("about:blank")
+                store.wait_for_timeout(1500)
+                ctx.close()
+                sessions = fetchall("SELECT * FROM sessions WHERE site_id=%s AND visitor_id=%s", (site, visitor))
+                assert len(sessions) == 1
+                session = sessions[0]
+                assert session["ad_id"] == "test123" and session["utm_source"] == "facebook"
+                assert session["device"] == device and session["has_recording"]
+                events = fetchall("SELECT type,ad_id,props,text FROM events WHERE session_id=%s", (session["id"],))
+                assert all(e["ad_id"] == "test123" for e in events)
+                assert {"page_view", "view_item", "add_to_cart", "form_start", "form_submit"} <= {e["type"] for e in events}
+                assert sentinel not in json.dumps(events)
+                chunks = fetchall("SELECT path FROM recording_chunks WHERE session_id=%s ORDER BY seq", (session["id"],))
+                recording = []
+                for chunk in chunks:
+                    with gzip.open(chunk["path"], "rt", encoding="utf8") as f:
+                        recording.extend(json.load(f))
+                assert sentinel not in json.dumps(recording)
+                masked = [e for e in recording if e["type"] == 3 and e.get("data", {}).get("source") == 5 and "*" in e["data"].get("text", "")]
+                assert masked, "rrweb must contain masked input mutations"
+                evidence.append({"session": session["id"], "device":device, "events":len(events), "ad_id":session["ad_id"], "utm_source":session["utm_source"], "masked_mutations":len(masked)})
+            page.get_by_text("İlk olay geldi!", exact=True).wait_for(timeout=15000)
+            for tab in ["Geliştiriciye gönder", "Shopify tema", "Kendim kuracağım"]:
+                page.get_by_role("tab", name=tab, exact=True).click()
+            page.get_by_role("button", name="Kopyala", exact=True).click()
+            page.get_by_role("button", name="İleri", exact=True).click()
+            page.get_by_role("combobox").select_option("event:form_submit")
+            page.get_by_role("button", name="İleri", exact=True).click()
+            page.get_by_role("button", name="Geri", exact=True).click()
+            page.get_by_role("button", name="İleri", exact=True).click()
+            page.get_by_role("button", name="Kopyala", exact=True).click()
+            assert "ad_id=" in page.evaluate("navigator.clipboard.readText()")
+            page.get_by_role("link", name="Panele git", exact=True).click()
+            page.wait_for_timeout(800)
+            page.get_by_role("button", name=re.compile("Kurulum")).click()
+            page.get_by_text("URL parametrelerini kopyala", exact=True).wait_for()
+            page.keyboard.press("Escape")
+            (OUT / "attribution-masking.json").write_text(json.dumps(evidence, indent=2), encoding="utf8")
+        sessions = page.request.get(URL + "/api/sessions", params={"site": "demo" if os.getenv("E2E_MODE", "sample") == "sample" else site, "limit":50}).json()
+        replay_rows = [next(r for r in sessions["rows"] if r["has_recording"])]
+        if os.getenv("E2E_MODE", "sample") == "live":
+            replay_rows = [r for r in sessions["rows"] if r["has_recording"]]
+            assert len(replay_rows) == 2
+        for row in replay_rows:
+            open_panel(page, "/sessions/" + row["id"])
+            page.locator(".rr-player iframe").wait_for(timeout=30000)
+            controller = page.locator(".rr-controller")
+            before = controller.inner_text()
+            controller.locator("button").first.click()
+            page.wait_for_timeout(2200)
+            assert controller.inner_text() != before
+            controller.locator("button").first.click()
+            page.screenshot(path=str(OUT / ("replay-" + row["device"] + ".png")), full_page=True)
+        (OUT / "browser-errors.json").write_text(json.dumps(errors, indent=2), encoding="utf8")
+        assert not errors, errors
+        browser.close()
+
+
+def test_sample_interactions():
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample interaction matrix")
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        context = browser.new_context(viewport={"width":1440,"height":1000})
+        context.grant_permissions(["clipboard-read", "clipboard-write"], origin=URL)
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+        open_panel(page, "/?site=demo")
+        for card in page.locator('main section[aria-label] button').all():
+            card.click()
+        page.get_by_role("button", name=re.compile("tema", re.I)).click()
+        page.get_by_role("button", name=re.compile("tema", re.I)).click()
+        open_panel(page, "/sessions?site=demo")
+        for name in ["Öfkeli tıklama", "Hata"]:
+            page.get_by_role("button", name=name, exact=True).click()
+            page.wait_for_timeout(500)
+            page.get_by_role("button", name=name, exact=True).click()
+        page.get_by_role("button", name="Sonraki", exact=True).click()
+        page.get_by_role("button", name="Önceki", exact=True).click()
+        open_panel(page, "/heatmap?site=demo")
+        for name in ["Kaydırma", "Masaüstü", "Tıklama", "Mobil"]:
+            page.get_by_role("tab", name=name, exact=True).click()
+            page.wait_for_timeout(1500)
+        open_panel(page, "/reports?site=demo")
+        page.get_by_role("link", name="Boş rapor", exact=True).click()
+        page.get_by_role("button", name="Kaydet", exact=True).click()
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_role("textbox").fill("Playwright kabul raporu")
+        dialog.get_by_role("button", name="Kaydet", exact=True).click()
+        page.wait_for_timeout(600)
+        with page.expect_download() as download:
+            page.get_by_role("button", name="Dışa aktar", exact=True).click()
+        download.value.save_as(str(OUT / "report.csv"))
+        page.get_by_role("button", name="Raporlar", exact=True).click()
+        page.get_by_role("link", name="Playwright kabul raporu").click()
+        page.get_by_role("button", name="Raporlar", exact=True).click()
+        row = page.locator("div").filter(has=page.get_by_role("link", name="Playwright kabul raporu")).filter(has=page.get_by_role("button", name="Sil", exact=True)).last
+        row.get_by_role("button", name="Sil", exact=True).click()
+        open_panel(page, "/events?site=demo")
+        page.get_by_role("button", name="Hedef ekle", exact=True).click()
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_role("textbox", name="Ad", exact=True).fill("Playwright hedef")
+        dialog.get_by_role("textbox", name="Eşleşme", exact=True).fill("acceptance_custom")
+        dialog.get_by_role("button", name="Kaydet", exact=True).click()
+        page.wait_for_timeout(700)
+        row = page.locator("div").filter(has=page.get_by_text("Playwright hedef", exact=True)).filter(has=page.get_by_role("button", name="Düzenle", exact=True)).last
+        row.get_by_role("button", name="Düzenle", exact=True).click()
+        page.get_by_role("dialog").get_by_role("textbox", name="Ad", exact=True).fill("Playwright düzenlendi")
+        page.get_by_role("dialog").get_by_role("button", name="Kaydet", exact=True).click()
+        page.wait_for_timeout(500)
+        row = page.locator("div").filter(has=page.get_by_text("Playwright düzenlendi", exact=True)).filter(has=page.get_by_role("button", name="Sil", exact=True)).last
+        row.get_by_role("button", name="Sil", exact=True).click()
+        open_panel(page, "/settings?site=demo")
+        for name in ["Hedefler", "Gizlilik", "Takip kodu"]:
+            page.get_by_role("tab", name=name, exact=True).click()
+        page.get_by_role("button", name="Kodu kopyala", exact=True).click()
+        assert "/t.js" in page.evaluate("navigator.clipboard.readText()")
+        page.set_viewport_size({"width":390,"height":844})
+        page.get_by_role("button", name="Menü", exact=True).click()
+        page.get_by_role("dialog").get_by_role("link", name="Kampanyalar", exact=True).click()
+        page.screenshot(path=str(OUT / "mobile-panel.png"), full_page=True)
+        assert not errors, errors
+        browser.close()
+
+
+def test_sample_extended_controls():
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Extended controls use the sample scenario")
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 1000})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+        main = page.locator("main")
+
+        def choose(label, option):
+            page.get_by_role("combobox", name=label, exact=True).click()
+            page.get_by_role("option", name=option, exact=True).click()
+
+        open_panel(page, "/campaigns?site=demo")
+        for dimension in ["Kaynak", "Reklam kimliği", "Kampanya"]:
+            main.get_by_role("tab", name=dimension, exact=True).click()
+            header = main.get_by_role("columnheader", name=dimension, exact=True)
+            expect(header).to_be_visible()
+            for button in main.locator("thead button").all():
+                button.click()
+                button.click()
+            first_link = main.locator("tbody a").first
+            expect(first_link).to_be_visible()
+            destination = first_link.get_attribute("href")
+            first_link.click()
+            expect(page).to_have_url(URL + destination)
+            expect(main.get_by_role("heading", name="Oturumlar", exact=True)).to_be_visible()
+            page.go_back()
+            expect(main.get_by_role("heading", name="Kampanyalar", exact=True)).to_be_visible()
+        ad = page.get_by_role("combobox", name="Reklam kimliği", exact=True)
+        ad.click()
+        option = page.get_by_role("option").nth(1)
+        identifier = option.inner_text()
+        option.click()
+        expect(ad).to_contain_text(identifier)
+        choose("Reklam kimliği", "Tüm reklam kimlikleri")
+
+        date_button = page.locator("header button").filter(has=page.locator("svg.lucide-calendar-days"))
+        for preset in ["Bugün", "Son 7 gün", "Son 14 gün", "Son 30 gün", "Son 90 gün"]:
+            date_button.click()
+            page.locator('[data-slot="popover-content"]').get_by_role("button", name=preset, exact=True).click()
+            expect(date_button).to_have_text(preset)
+        date_button.click()
+        page.get_by_role("button", name="Özel", exact=True).click()
+        calendar = page.locator('[data-slot="calendar"]')
+        calendar.locator("nav button").first.click()
+        calendar.locator("nav button").last.click()
+        calendar.locator("button[data-day]:enabled").first.click()
+        page.get_by_role("button", name="Uygula", exact=True).click()
+        expect(calendar).to_be_hidden()
+        page.get_by_role("combobox", name="Site", exact=True).click()
+        page.get_by_role("option").first.click()
+        page.get_by_role("button", name=re.compile("Kurulum")).click()
+        expect(page.get_by_text("URL parametrelerini kopyala", exact=True)).to_be_visible()
+        page.get_by_role("link", name=re.compile("Kurulum sayfasını aç|Kurulum tamamlandı")).click()
+        expect(main.get_by_role("heading", name="Takip kodunu kur")).to_be_visible()
+
+        open_panel(page, "/compare?site=demo")
+        for dim in ["Kaynak", "Tarayıcı", "Kampanya"]:
+            choose("Satırlar", dim)
+        choose("Sütunlar", "Reklam kimliği")
+        for metric in ["Ziyaretçi", "Olay", "Dönüşüm oranı"]:
+            choose("Ölçü", metric)
+        goal = page.get_by_role("combobox", name="Hedef", exact=True)
+        goal.click()
+        page.get_by_role("option").last.click()
+        main.locator("tbody td button").first.click()
+        expect(page).to_have_url(re.compile(r"/sessions\?"))
+        expect(main.get_by_role("heading", name="Oturumlar", exact=True)).to_be_visible()
+        main.get_by_role("button", name="Filtreleri temizle", exact=True).click()
+        for device in ["Mobil", "Masaüstü", "Tablet", "Tüm cihazlar"]:
+            choose("Cihaz", device)
+        for outcome in ["Evet", "Hayır", "Hedefe ulaştı mı: hepsi"]:
+            choose("Hedefe ulaştı mı", outcome)
+
+        open_panel(page, "/funnel?site=demo")
+        for device in ["Mobil", "Masaüstü", "Tümü"]:
+            main.get_by_role("tab", name=device, exact=True).click()
+        main.get_by_role("link", name="Düşen oturumları aç").click()
+        expect(page).to_have_url(re.compile(r"/sessions\?.*not_reached="))
+        main.get_by_role("button", name="Filtreyi kaldır").first.click()
+
+        open_panel(page, "/heatmap?site=demo")
+        page.get_by_role("combobox", name="Sayfa", exact=True).click()
+        page.get_by_role("option").first.click()
+
+        open_panel(page, "/reports?site=demo")
+        for preset in main.locator('a.group[href*="r="]').all():
+            preset.click()
+            expect(main.get_by_role("heading", name="Rapor ayarları")).to_be_visible()
+            main.get_by_role("button", name="Raporlar", exact=True).click()
+        main.get_by_role("link", name="Boş rapor", exact=True).click()
+        settings = main.locator("aside")
+        expect(settings.get_by_role("heading", name="Rapor ayarları")).to_be_visible()
+        for select in settings.locator("select").all():
+            values = select.locator("option").evaluate_all("options => options.map(o => o.value)")
+            for value in values:
+                select.select_option(value)
+                expect(select).to_have_value(value)
+        for label in ["Günlük", "Çizgi", "Toplam", "Çubuk"]:
+            settings.locator("button").filter(has_text=re.compile("^" + label + "$" )).click()
+        main.get_by_role("button", name="Kaydet", exact=True).click()
+        page.get_by_role("dialog").get_by_role("button", name="Vazgeç", exact=True).click()
+        expect(page.get_by_role("dialog")).to_be_hidden()
+        assert not errors, errors
+        browser.close()
+

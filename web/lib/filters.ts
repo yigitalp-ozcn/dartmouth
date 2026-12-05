@@ -43,7 +43,7 @@ export function useFilters(): Filters {
   const sites = useMemo(() => sitesQ.data ?? [], [sitesQ.data]);
 
   const siteParam = sp.get("site");
-  const site = siteParam || sites[0]?.id || "";
+  const site = sites.find((s) => s.id === siteParam)?.id ?? sites[0]?.id ?? "";
   const siteObj = sites.find((s) => s.id === site);
   const def = useMemo(() => defaultRange(14), []);
   const from = sp.get("from") || def.from;
@@ -59,6 +59,10 @@ export function useFilters(): Filters {
         if (v === null || v === undefined || v === "") next.delete(k);
         else next.set(k, v);
       }
+      if ("site" in patch) {
+        for (const key of ["goal", "ad_id", "source", "browser", "utm_campaign", "missing", "page"]) next.delete(key);
+      }
+      if ("device" in patch || "ad_id" in patch) next.delete("page");
       const qs = next.toString();
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },

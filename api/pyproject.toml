@@ -9,16 +9,12 @@ dependencies = [
   "psycopg-pool>=3.2",
   "pydantic>=2.9",
   "user-agents>=2.2",
-  "apscheduler>=3.10,<4",
-  "httpx>=0.27",
-  "scipy>=1.14",
   "playwright>=1.48",
-  "openai>=1.54",
   "python-dotenv>=1.0",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "pgserver>=0.1.4"]
+dev = ["httpx>=0.27", "pytest>=8", "pgserver>=0.1.4"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

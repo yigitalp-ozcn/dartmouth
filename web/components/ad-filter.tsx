@@ -1,7 +1,11 @@
 "use client";
+import Link from "next/link";
+import { DataTable, type Column } from "@/components/data-table";
+import type { CampaignDimension, CampaignRow } from "@/lib/types";
+import { int, pct } from "@/lib/format";
 import { Megaphone } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useAds } from "@/lib/api";
+import { useCampaigns } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { T } from "@/lib/copy";
 
@@ -9,19 +13,38 @@ const ALL = "__all";
 /** Ad filter chip/select bound to ?ad_id. Place at the top of analysis pages. */
 export function AdFilter() {
   const f = useFilters();
-  const ads = useAds();
-  const rows = ads.data?.rows ?? [];
-  const label = f.adId ? rows.find((r) => r.ad_id === f.adId)?.name ?? f.adId : T.allAds;
+  const ads = useCampaigns("ad_id", true);
+  const ids = (ads.data?.rows ?? []).flatMap((r) => r.key === null ? [] : [r.key]);
+  const label = f.adId ?? T.allAds;
   return (
-    <Select value={f.adId ?? ALL} onValueChange={(v) => f.set({ ad_id: v === ALL ? null : (v as string) })}>
+    <Select value={f.adId === null ? ALL : `id:${f.adId}`} onValueChange={(v) => f.set({ ad_id: v === ALL ? null : String(v).slice(3) })}>
       <SelectTrigger className="h-8 min-w-44 gap-2 bg-card" aria-label={T.adFilter}>
         <Megaphone className="size-3.5 text-muted-foreground" />
         <span className="truncate">{label}</span>
       </SelectTrigger>
       <SelectContent>
         <SelectItem value={ALL}>{T.allAds}</SelectItem>
-        {rows.map((r) => <SelectItem key={r.ad_id} value={r.ad_id}>{r.name}</SelectItem>)}
+        {ids.map((id) => <SelectItem key={id} value={`id:${id}`}>{id}</SelectItem>)}
       </SelectContent>
     </Select>
   );
+}
+
+export const dimensionLabels: Record<CampaignDimension, string> = {
+  source: "Kaynak", utm_campaign: "Kampanya", ad_id: "Reklam kimliği",
+};
+export function CampaignTable({ dimension, rows }: { dimension: CampaignDimension; rows: CampaignRow[] }) {
+  const f = useFilters();
+  const columns: Column<CampaignRow>[] = [
+    { key: "group", header: dimensionLabels[dimension], sortValue: (r) => r.key, cell: (r) =>
+      <Link className="font-medium hover:text-primary hover:underline" href={f.href("/sessions",
+        r.key === null ? { [dimension]: null, missing: dimension } : { [dimension]: r.key })}>
+        {r.key ?? "Belirtilmemiş"}
+      </Link> },
+    { key: "visitors", header: "Ziyaretçi", numeric: true, sortValue: (r) => r.visitors, cell: (r) => int(r.visitors) },
+    { key: "sessions", header: "Oturum", numeric: true, sortValue: (r) => r.sessions, cell: (r) => int(r.sessions) },
+    { key: "goals", header: "Hedefe ulaşan oturum", numeric: true, sortValue: (r) => r.goal_sessions, cell: (r) => int(r.goal_sessions) },
+    { key: "cvr", header: "Dönüşüm oranı", numeric: true, sortValue: (r) => r.cvr, cell: (r) => pct(r.cvr) },
+  ];
+  return <DataTable columns={columns} rows={rows} rowKey={(r) => JSON.stringify(r.key)} defaultSort={{ key: "sessions", dir: "desc" }} />;
 }
