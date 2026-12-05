@@ -10,7 +10,7 @@ export function AgentBar({ page }: { page?: string }) {
   const f = useFilters();
   const router = useRouter();
   const pathname = usePathname();
-  const key = page ?? (pathname.startsWith("/ads/") ? "/ads" : pathname.startsWith("/sessions/") ? "/sessions" : pathname);
+  const key = page ?? (pathname.startsWith("/sessions/") ? "/sessions" : pathname);
   const [q, setQ] = useState("");
   const go = (text: string) => {
     const t = text.trim();

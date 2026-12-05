@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Check, PlayCircle, X, Lightbulb } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { T } from "@/lib/copy";
+import { AGENT, T } from "@/lib/copy";
 import { clock, deviceLabel, int, money, pct } from "@/lib/format";
 import { useFindingAction } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
@@ -16,7 +16,7 @@ export function pText(p: number) {
 }
 
 /** Large finding card used inside the agent conversation. */
-export function FindingCard({ finding, className }: { finding: Finding; className?: string }) {
+export function FindingCard({ finding, currency, className }: { finding: Finding; currency?: string | null; className?: string }) {
   const f = useFilters();
   const { approve, reject } = useFindingAction();
   const busy = approve.isPending || reject.isPending;
@@ -30,29 +30,29 @@ export function FindingCard({ finding, className }: { finding: Finding; classNam
           <h3 className="mt-1 text-base font-semibold leading-snug">{finding.title}</h3>
         </div>
         <div className="shrink-0 text-right">
-          <div className="text-3xl font-semibold tabular-nums leading-none text-primary">{lost < 1 ? "<$1" : money(lost)}</div>
-          <div className="mt-1 text-[11px] text-muted-foreground">{lost < 1 ? "günde $1'den az" : `günde yaklaşık ${money(lost)}`}</div>
+          <div className="text-3xl font-semibold tabular-nums leading-none text-primary">{lost < 1 ? `<${money(1, currency)}` : money(lost, currency)}</div>
+          <div className="mt-1 text-[11px] text-muted-foreground">{lost < 1 ? AGENT.lessThan(money(1, currency)) : AGENT.perDay(money(lost, currency))}</div>
         </div>
       </div>
       <div className="px-5 pb-4">
         <p className="text-sm text-muted-foreground">{finding.detail}</p>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <div className="rounded-lg bg-primary/5 p-3">
-            <div className="text-[11px] text-muted-foreground">Bu reklam</div>
+            <div className="text-[11px] text-muted-foreground">{AGENT.thisAd}</div>
             <div className="text-2xl font-semibold tabular-nums text-primary">{pct(finding.rate_ad)}</div>
-            <div className="text-[11px] text-muted-foreground tabular-nums">{int(finding.n_ad)} oturum</div>
+            <div className="text-[11px] text-muted-foreground tabular-nums">{AGENT.sessions(int(finding.n_ad))}</div>
           </div>
           <div className="rounded-lg bg-muted/60 p-3">
-            <div className="text-[11px] text-muted-foreground">Karşılaştırma</div>
+            <div className="text-[11px] text-muted-foreground">{AGENT.comparison}</div>
             <div className="text-2xl font-semibold tabular-nums">{pct(finding.rate_cmp)}</div>
-            <div className="text-[11px] text-muted-foreground tabular-nums">{int(finding.n_cmp)} oturum</div>
+            <div className="text-[11px] text-muted-foreground tabular-nums">{AGENT.sessions(int(finding.n_cmp))}</div>
           </div>
         </div>
         <p className="mt-2 text-xs text-muted-foreground">{pText(finding.p_value)}</p>
       </div>
       {finding.evidence.length > 0 && (
         <div className="border-t px-5 py-3">
-          <div className="mb-1.5 text-xs font-medium text-muted-foreground">Kanıt oturumları ({finding.evidence.length})</div>
+          <div className="mb-1.5 text-xs font-medium text-muted-foreground">{AGENT.evidence(finding.evidence.length)}</div>
           <ul className="space-y-1">
             {finding.evidence.map((e, i) => (
               <li key={i}>
