@@ -87,6 +87,16 @@ Menu item “Yolculuk” (`/journeys`). Above the chart one sentence: “Aynı k
 
 Menu item “Yollar” (`/paths`). At the top: Başlangıç (Oturum başı / Sayfa / Olay, with a page or event picker), Yön (İleri / Hedeften önce), Adım (1–5), Gruplama (Tam yol / İlk bölüm), and Reklam and Cihaz filters. The tree opens left to right: one column per step, each node a box with the path, “x oturum”, “y çıktı” (going backward “y burada başladı”) and the goal rate as `RateCell`; “Diğer” is italic, low-data nodes are faded. Clicking a node's caret opens or closes its children (the first two levels open by default); clicking the box opens Oturumlar with the sessions that follow that path (a removable chip shows the path “/ → /products/kaban”).
 
+## Ayarlar > Gizlilik
+
+Four parts, top to bottom.
+1. **Onay modu**: three choices (Kalıcı kimlik / Önce onay iste / Günlük kimlik) with a table of their effect on the data: visitor id, kept in the browser, returning visitors, Yolculuk across days, attribution (always kept). Below it the integration line for `ask_first` (`postclick.consent(true)` / `false`) and `postclick.visitorId()`. Saving a different mode asks for confirmation: “Ziyaretçi sayıları bu tarihten önceyle karşılaştırılamaz.”
+2. **Saklama süresi**: Oturum ve olaylar (30 / 90 / 180 / 365 / 730 gün) and Oturum kayıtları (30 / 60 / 90 gün). Choosing a shorter period shows the preview “Bu değişiklik 120 oturumu, 3.400 olayı ve 40 kaydı silecek.”, the sentence “Silme geri alınamaz.” and a checkbox “Anladım, bu veriler silinsin”; Kaydet is enabled only with the box ticked. With nothing to delete it says “Şu an silinecek veri yok.”
+3. **Ziyaretçi verisi**: a visitor id field, İndir (downloads the JSON) and Sil; Sil opens a dialog with “Bu ziyaretçinin tüm oturumları, olayları ve kayıtları silinecek. Geri alınamaz.” and the result “3 oturum, 41 olay ve 1 kayıt silindi.” Below, the last deletions from `privacy_log` (time, kind, counts).
+4. **Zaten uygulanan korumalar** (unchanged rules, listed): only `utm_*`, `ad_id`, `adset_id`, `campaign_id`, `fbclid` survive in URLs; every form field is masked in recordings; click text is never taken from form fields; and a table of the keys the tracker keeps in the browser: key, place, what, when written, lifetime, and in which mode.
+
+In `daily` mode the overview card “Ziyaretçi” reads “Günlük tekil ziyaretçi”, and Yolculuk shows “Bu modda ziyaretçiler günler arasında birleştirilemez.” above the chart (in `ask_first`: “Onay vermeyen ziyaretçiler günler arasında birleştirilemez.”). When the period includes `consent_mode_changed_at`, the overview chart and the report time charts draw a vertical line on that day with the note “Onay modu bu tarihte değişti; ziyaretçi sayıları öncesiyle karşılaştırılamaz.” A session whose recording was deleted by retention reads “Kaydın saklama süresi doldu.” in place of the player.
+
 ## Not found
 
 Every unknown URL renders a Turkish 404 inside the root layout: "Sayfa bulunamadı", one sentence and a "Genel bakış'a dön" link to `/`.

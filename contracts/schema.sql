@@ -308,3 +308,22 @@ BEGIN
     UPDATE sessions SET has_full_snapshot = has_recording;
   END IF;
 END $$;
+
+-- ---------- Privacy (metrics.md, "Consent mode" and "Retention") ----------
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS consent_mode text NOT NULL DEFAULT 'persistent';  -- persistent | ask_first | daily
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS consent_mode_changed_at timestamptz;             -- last change of consent_mode
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS retention_days integer NOT NULL DEFAULT 365;     -- 30 | 90 | 180 | 365 | 730
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS recording_retention_days integer NOT NULL DEFAULT 90;  -- 30 | 60 | 90
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS recording_deleted_at timestamptz;             -- recording removed by retention
+-- deletions without personal data: what was deleted and how much, never which visitor
+CREATE TABLE IF NOT EXISTS privacy_log (
+  id                 bigserial PRIMARY KEY,
+  site_id            text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  at                 timestamptz NOT NULL DEFAULT now(),
+  action             text NOT NULL,                  -- visitor_delete | retention
+  sessions_deleted   integer NOT NULL DEFAULT 0,
+  events_deleted     integer NOT NULL DEFAULT 0,
+  recordings_deleted integer NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS privacy_log_site ON privacy_log(site_id, at);
+CREATE INDEX IF NOT EXISTS sessions_visitor ON sessions(site_id, visitor_id);

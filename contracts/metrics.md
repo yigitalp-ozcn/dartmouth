@@ -200,6 +200,23 @@ Built from the `page_view` paths of countable sessions in the period (panel filt
 - At most `steps` levels (1–5, default 4). Per level at most 5 branches by sessions, then one "Diğer" branch for the rest (a leaf: it is not opened further); sessions without a further step are the node's `exits`: shown as "çıktı" going forward and as "burada başladı" going backward (no earlier page).
 - A node's `sessions` follow its whole path from the anchor; `goal_sessions` of them reached the goal in that session; `low_data` = sessions < 30.
 
+## Consent mode (`sites.consent_mode`, tracker)
+The site chooses how the tracker identifies a visitor; attribution never depends on it: `ad_id`, `adset_id`, `campaign_id`, `fbclid` and the UTMs are written to every session in every mode. Only the visitor id changes.
+- `persistent` (default, the behaviour before this setting): a random visitor id kept in the browser (`localStorage.pc_v`).
+- `daily`: a new random id every browser-local day, kept only in a cookie that expires at the next local midnight (`pc_vd`); nothing is kept in `localStorage`, and keys left from another mode are removed when the tracker loads. The same person on two days is two visitors. `first_ad_id` is the first ad of that day.
+- `ask_first`: behaves as `daily` until the site calls `postclick.consent(true)`; from then on as `persistent`, starting from that day's id, and the browser remembers the consent (`localStorage.pc_consent`). `postclick.consent(false)` removes the persistent id and the consent and returns to `daily`.
+- The tracker reads the mode from `GET /t-config` when it loads (browser cache at most 1 hour). Until the answer arrives events wait in memory; without an answer within 3 seconds that page uses `daily`.
+- Effect on numbers: in `daily` the visitor count is “Günlük tekil ziyaretçi” (a visitor is a browser on one day); a visitor returning another day and the channel journey across days cannot be joined. Sessions, goals, conversion rates and attribution are unaffected. Visitor counts across `consent_mode_changed_at` are not comparable; charts mark that day.
+
+## Retention (`sites.retention_days`, `sites.recording_retention_days`, `app.maintenance.retention`)
+- `retention_days` ∈ {30, 90, 180, 365, 730} (default 365): sessions whose `started_at` is older than that many days are deleted with their events, recording chunks and recording files; a visitor left without sessions is deleted too.
+- `recording_retention_days` ∈ {30, 60, 90} (default 90): recordings of older sessions are deleted (chunks and files); the session keeps its events, `has_recording` and `has_full_snapshot` become false and `recording_deleted_at` is set. Such a session's recording state is `expired`, not `missing`. “Kayıt oranı” counts recordings that still exist.
+- Meta tables and findings are never deleted; a finding's evidence session that no longer exists is shown as deleted.
+- The cleanup runs once a day for every site and immediately when a site shortens a period (the preview counts exactly what that run deletes). Every run that deletes something writes one `privacy_log` row (`retention`) with counts only. Deletion cannot be undone.
+
+## Visitor data request
+`GET /api/privacy/visitor/{id}` exports one visitor's sessions and events (recordings excluded; per session whether one exists). `DELETE` removes the visitor's sessions, events, recording chunks and files and the `visitors` row, and writes one `privacy_log` row (`visitor_delete`) with counts only — never the visitor id. In `daily` mode an id covers one day only.
+
 ## Cohort test (agent, `app.query.cohort.compare_cohorts`)
 Two-proportion z-test (p from `math.erfc`, no scipy). Pass iff `p < 0.05` AND `n_ad ≥ 30` AND `n_cmp ≥ 30` (`LOW_DATA_MIN`) AND the effect direction matches the hypothesis. Comparison group = sessions of **other ads** with the same device filter, same period.
 
