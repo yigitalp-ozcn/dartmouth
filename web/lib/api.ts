@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@ta
 import { request, useSites, apiUrl, ApiError } from "./client";
 import { useFilters } from "./filters";
 import type {
-  Summary, Attribution,
+  Summary, Attribution, ReportQuery, ReportResult,
   CampaignDimension, CampaignRow, Compare, CompareMetric, EventCatalogItem, Funnel, Goal, GoalInput,
   HeatmapClicks, HeatmapPage, HeatmapScroll, Overview, QueryResult, QuerySpec, Recording, SavedReport,
   SessionDetail, SessionsResponse, SetupInfo, Site,
@@ -104,6 +104,12 @@ export function heatmapSnapshotUrl(site: string, path: string, device?: string |
 export function useQueryReport(spec: QuerySpec | null) {
   return useQuery({ queryKey: ["query", spec], queryFn: () => request<QueryResult>("/api/query", { method: "POST", body: JSON.stringify(spec) }), enabled: !!spec?.site && !!spec.event });
 }
+/** report query v2: the goal filter of the panel applies to goal_sessions / cvr */
+export function useReport(spec: ReportQuery | null, goal: string | null) {
+  const body = spec && { ...spec, goal: goal ? Number(goal) : undefined };
+  return useQuery({ queryKey: ["report2", body], queryFn: () => request<ReportResult>("/api/query", { method: "POST", body: JSON.stringify(body) }),
+    enabled: !!spec?.site && spec.measures.length > 0, placeholderData: (prev) => prev });
+}
 export function useSavedReports() {
   const f = useFilters();
   return useQuery({ queryKey: ["saved", f.site], queryFn: () => request<SavedReport[]>("/api/saved_reports", { params: { site: f.site } }), enabled: f.ready });
@@ -112,7 +118,7 @@ export function useSaveReport() {
   const qc = useQueryClient();
   const { site } = useFilters();
   return useMutation({
-    mutationFn: (b: { name: string; spec: QuerySpec }) => request<SavedReport>("/api/saved_reports", { method: "POST", body: JSON.stringify({ site, ...b }) }),
+    mutationFn: (b: { name: string; spec: QuerySpec | (ReportQuery & { chart?: string }) }) => request<SavedReport>("/api/saved_reports", { method: "POST", body: JSON.stringify({ site, ...b }) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["saved"] }),
   });
 }

@@ -171,3 +171,10 @@ def test_legacy_spec_opens_as_v2():
         "filters": [], "compare": "none", "top": 10}
     v2 = {"version": 2, "measures": ["cvr"]}
     assert q.legacy_to_v2(v2) is v2
+
+
+def test_cvr_rows_carry_their_numerator():
+    res = run(measures=["cvr"], breakdown="ad")
+    a = row(res, "Reklam A")
+    assert (a["goal_sessions"], a["sessions"], a["values"]["cvr"]) == (8, 60, round(8 / 60, 4))
+    assert res["goal_sessions"] == 9 and "goal_sessions" not in run(measures=["sessions"])["rows"][0]

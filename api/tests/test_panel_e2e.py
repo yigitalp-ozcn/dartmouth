@@ -182,7 +182,7 @@ def test_sample_interactions():
         dialog.get_by_role("button", name="Kaydet", exact=True).click()
         page.wait_for_timeout(600)
         with page.expect_download() as download:
-            page.get_by_role("button", name="Dışa aktar", exact=True).click()
+            page.get_by_role("button", name="CSV indir", exact=True).click()
         download.value.save_as(str(OUT / "report.csv"))
         page.get_by_role("button", name="Raporlar", exact=True).click()
         page.get_by_role("link", name="Playwright kabul raporu").click()
@@ -277,9 +277,9 @@ def test_sample_extended_controls():
         expect(main.get_by_role("heading", name="Takip kodunu kur")).to_be_visible()
 
         open_panel(page, "/compare?site=demo")
-        for dim in ["Kaynak", "Tarayıcı", "Kampanya"]:
+        for dim in ["Kaynak", "Tarayıcı", "UTM kampanyası"]:
             choose("Satırlar", dim)
-        choose("Sütunlar", "Reklam kimliği")
+        choose("Sütunlar", "Reklam")
         for metric in ["Ziyaretçi", "Olay", "Dönüşüm oranı"]:
             choose("Ölçü", metric)
         goal = page.get_by_role("combobox", name="Hedef", exact=True)
@@ -314,6 +314,8 @@ def test_sample_extended_controls():
         settings = main.locator("aside")
         expect(settings.get_by_role("heading", name="Rapor ayarları")).to_be_visible()
         for select in settings.locator("select").all():
+            if select.is_disabled():
+                continue
             values = select.locator("option").evaluate_all("options => options.map(o => o.value)")
             for value in values:
                 select.select_option(value)
@@ -908,5 +910,57 @@ def test_phase3_ad_funnel_compare():
         assert f"ad_id={video}" in page.url
         expect(page.get_by_text(re.compile(rf"^{cell['numerator']} oturum"))).to_be_visible()
         page.screenshot(path=str(OUT / "phase3-cell-sessions.png"))
+        browser.close()
+    assert not errors, errors
+
+
+def test_phase3_report_builder():
+    """Faz 3.2: two breakdowns and two measures, the Turkish title, the query information line, rates with x / n,
+    previous period, an empty filter that is neither queried nor titled, CSV, and saving as version 2."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample screens")
+    OUT.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser, page, errors = _phase2_page(p)
+        open_panel(page, "/reports?site=demo")
+        page.get_by_text("Reklam ve cihaza göre dönüşüm").click()
+        title = page.get_by_test_id("report-title")
+        expect(title).to_have_text(re.compile(r"^Son 14 günde reklama ve cihaza göre oturumlar ve dönüşüm oranı$"))
+        info = page.get_by_test_id("report-info")
+        expect(info).to_have_text(re.compile(r"\(İstanbul\) · [\d.]+ oturum · bot \d+, test \d+, sayfasız \d+ hariç · [\d.]+ ms"))
+        heads = [h.strip() for h in page.locator("table thead th").all_inner_texts()]
+        assert heads == ["Reklam", "Cihaz", "Oturum", "Dönüşüm oranı"], heads
+        row = page.locator("table tbody tr").filter(has_text="Kış kabanı — video").filter(has_text="Mobil").first
+        expect(row).to_contain_text(re.compile(r"%[\d,]+\s*\d+ / [\d.]+"))
+
+        # previous period, then an empty filter: the title stays the same and a note says it is not applied
+        aside = page.locator("aside")
+        aside.get_by_role("group", name="Karşılaştır").get_by_role("button", name="Önceki dönem").click()
+        expect(title).to_contain_text(", önceki dönemle")
+        expect(page.get_by_test_id("delta-line").first).to_be_visible()
+        before = title.inner_text()
+        aside.get_by_role("button", name="Filtre ekle").click()
+        expect(aside.get_by_text("Değeri boş filtreler uygulanmaz.")).to_be_visible()
+        expect(title).to_have_text(before)
+        assert '""' not in before and "kaynak" not in before
+        page.wait_for_timeout(600)
+        page.screenshot(path=str(OUT / "phase3-report.png"), full_page=True)
+
+        with page.expect_download() as dl:
+            page.get_by_role("button", name="CSV indir", exact=True).click()
+        path = OUT / "phase3-report.csv"
+        dl.value.save_as(str(path))
+        head = path.read_text(encoding="utf-8-sig").splitlines()[0]
+        assert head == '"Reklam";"Cihaz";"Oturum";"Dönüşüm oranı"', head
+
+        page.get_by_role("button", name="Kaydet", exact=True).click()
+        page.get_by_role("dialog").get_by_role("textbox").fill("Faz 3 iki boyutlu rapor")
+        page.get_by_role("dialog").get_by_role("button", name="Kaydet", exact=True).click()
+        page.wait_for_timeout(600)
+        saved = page.request.get(URL + "/api/saved_reports", params={"site": "demo"}).json()
+        mine = next(r for r in saved if r["name"] == "Faz 3 iki boyutlu rapor")
+        assert mine["spec"]["version"] == 2 and mine["spec"]["breakdown"] == ["ad", "device"]
+        assert mine["spec"]["measures"] == ["sessions", "cvr"] and mine["spec"]["filters"] == []
+        page.request.delete(URL + f"/api/saved_reports/{mine['id']}")
         browser.close()
     assert not errors, errors

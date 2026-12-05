@@ -232,7 +232,7 @@ export interface AgentSuggestions {
 export interface SavedReport {
   id: number;
   name: string;
-  spec: QuerySpec;
+  spec: QuerySpec | (ReportQuery & { chart?: string });
 }
 
 export interface EventCatalogItem {
@@ -440,3 +440,28 @@ export interface SummaryAction {
   finding_id?: number;
 }
 export interface Summary { sentences: SummarySentence[]; empty: string | null; actions: SummaryAction[]; currency: string | null; as_of: string }
+
+/** POST /api/query v2 (api.md, "Report query v2") */
+export type ReportMeasure = "events" | "visitors" | "sessions" | "goal_sessions" | "cvr" | "events_per_session" | "sum_prop" | "avg_prop";
+export type ReportField = "ad" | "adset" | "campaign" | "utm_source" | "utm_medium" | "utm_campaign" | "source" | "device"
+  | "browser" | "os" | "path" | "landing_path" | "type" | "in_app_browser";
+export interface ReportFilter { field: ReportField; op: "eq" | "neq" | "in" | "contains"; value: string | string[] }
+export interface ReportQuery {
+  site: string; from?: string; to?: string; version: 2; event: string | null; measures: ReportMeasure[]; prop: string | null;
+  breakdown: ReportField[]; granularity: "total" | "day" | "week"; compare: "none" | "previous"; top: number; filters: ReportFilter[];
+}
+export interface ReportRow {
+  date: string | null; keys: (string | null)[]; labels: string[]; other: boolean;
+  values: Partial<Record<ReportMeasure, number | null>>; sessions: number; low_data: boolean; goal_sessions?: number;
+  prev?: Partial<Record<ReportMeasure, number | null>>; change?: Partial<Record<ReportMeasure, number | null>>;
+}
+export interface ReportResult {
+  version: 2;
+  columns: { key: string; label: string; kind: "date" | "dimension" | "count" | "rate" | "ratio" | "sum" }[];
+  rows: ReportRow[];
+  totals: Partial<Record<ReportMeasure, number | null>>; sessions: number; low_data: boolean; goal_sessions?: number;
+  prev_totals?: Partial<Record<ReportMeasure, number | null>>; total_change?: Partial<Record<ReportMeasure, number | null>>;
+  meta: { from: string; to: string; days: number; timezone: string; sessions: number; elapsed_ms: number; is_sample: boolean;
+    excluded: { bot: number; test: number; no_page_view: number }; partial_today: boolean;
+    previous: { from: string; to: string; cut_at: string | null } | null; ignored_filters: { field: string; op: string }[] };
+}

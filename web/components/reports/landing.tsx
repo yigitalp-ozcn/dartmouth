@@ -6,9 +6,9 @@ import { EmptyState } from "@/components/states";
 import { useDeleteReport, useSavedReports } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { PAGES } from "@/lib/copy";
-import { DEFAULT_SPEC, PRESETS, encodeSpec, fromQuery, eventLabel } from "./spec";
+import { DEFAULT_SPEC, PRESETS, encodeSpec, normalizeSpec, eventLabel, fieldLabel, measureLabel } from "./spec";
 
-const ICONS = [Megaphone, Smartphone, CalendarDays, FileText];
+const ICONS = [Megaphone, Smartphone, CalendarDays, FileText, BarChart3];
 
 export function ReportsLanding() {
   const f = useFilters();
@@ -22,7 +22,7 @@ export function ReportsLanding() {
           <h2 className="text-base font-semibold">Hazır raporlar</h2>
           <Link href={f.href("/reports", { r: encodeSpec(DEFAULT_SPEC) })} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"><Plus className="size-4" />Boş rapor</Link>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           {PRESETS.map((p, i) => {
             const Icon = ICONS[i] ?? BarChart3;
             return (
@@ -43,12 +43,13 @@ export function ReportsLanding() {
         {saved.data && saved.data.length === 0 && <EmptyState title={PAGES["/reports"].empty.title} body={PAGES["/reports"].empty.body} className="py-10" />}
         <div className="divide-y rounded-xl border bg-card shadow-sm">
           {(saved.data ?? []).map((r) => {
-            const s = fromQuery(r.spec);
+            const s = normalizeSpec(r.spec as unknown as Record<string, unknown>);
             return (
               <div key={r.id} className="flex items-center gap-3 px-4 py-3">
                 <Link href={f.href("/reports", { r: encodeSpec(s) })} className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium hover:text-primary">{r.name}</span>
-                  <span className="text-xs text-muted-foreground">{eventLabel(s.event)}{s.breakdown ? ` · ${s.breakdown}` : ""}{s.granularity === "day" ? " · günlük" : ""}</span>
+                  <span className="text-xs text-muted-foreground">{s.event ? eventLabel(s.event) : "Tüm olaylar"} · {s.measures.map(measureLabel).join(", ")}
+                    {s.breakdown.length ? ` · ${s.breakdown.map(fieldLabel).join(" × ")}` : ""}{s.granularity === "day" ? " · günlük" : s.granularity === "week" ? " · haftalık" : ""}</span>
                 </Link>
                 <Button variant="ghost" size="icon-sm" aria-label="Sil" onClick={() => del.mutate(r.id)}><Trash2 /></Button>
               </div>

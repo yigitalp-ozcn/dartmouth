@@ -268,7 +268,8 @@ def run_report(f: Filters, spec: dict) -> dict:
         labels = [OTHER] * len(keys) if r["other"] else [_label(b, k, names) for b, k in zip(s["breakdown"], keys)]
         return {"date": bucket_label(f, s["granularity"], r["d"]), "keys": [None] * len(keys) if r["other"] else keys,
                 "labels": labels, "other": bool(r["other"]), "values": _values(r, s["measures"]),
-                "sessions": int(r["sessions"]), "low_data": low(r["sessions"]), "_i": r["d"]}
+                "sessions": int(r["sessions"]), "low_data": low(r["sessions"]), "_i": r["d"],
+                **({"goal_sessions": int(r["goal_sessions"])} if "cvr" in s["measures"] else {})}
 
     out = [out_row(r) for r in rows]
     # rank inside each date bucket: by the first measure, Diğer last
@@ -280,6 +281,7 @@ def run_report(f: Filters, spec: dict) -> dict:
            + [{"key": b, "label": FIELDS[b][0], "kind": "dimension"} for b in s["breakdown"]]
            + [{"key": m, "label": _measure_label(m, s["prop"]), "kind": MEASURES[m][1]} for m in s["measures"]],
            "rows": out, "totals": _values(tot, s["measures"]), "sessions": int(tot["sessions"]),
+           **({"goal_sessions": int(tot["goal_sessions"])} if "cvr" in s["measures"] else {}),
            "low_data": low(tot["sessions"])}
     meta_prev = None
     if s["compare"] == "previous":
