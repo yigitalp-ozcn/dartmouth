@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from .. import query as q
 from ..db import fetchall, fetchone
 from ..query.core import iso
-from . import chat as chat_mod, investigate as inv_mod, llm, tools as T
+from . import chat as chat_mod, model as M, tools as T
 
 router = APIRouter()
 HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"}
@@ -45,20 +45,22 @@ def chat(body: ChatIn):
 @router.post("/api/agent/investigate")
 def investigate(site: str, ad_id: str | None = None, date_from: date | None = Query(None, alias="from"),
                 date_to: date | None = Query(None, alias="to")):
+    """The panel's "Bu reklamı incele": a chat turn with a fixed instruction for the free agent."""
     _site(site)
-    return _stream(_safe_investigate(site, ad_id, date_from, date_to))
-
-
-def _safe_investigate(site, ad_id, df, dt):
-    yield from inv_mod.investigate(site, ad_id, df, dt)
+    name = T.ad_names(site).get(ad_id, ad_id) if ad_id else None
+    msg = (f"“{name}” reklamını incele: neden satmadığını bul ve kanıtla." if name
+           else "En çok para kaybettiren reklamı incele: neden satmadığını bul ve kanıtla.")
+    ctx = {"ad_id": ad_id, "from": date_from and str(date_from), "to": date_to and str(date_to), "page": "agent"}
+    return _stream(chat_mod.chat_stream(site, None, msg, ctx))
 
 
 @router.get("/api/agent/status")
 def status(site: str | None = None, date_from: date | None = Query(None, alias="from"),
            date_to: date | None = Query(None, alias="to")):
-    """mode: llm | basic (no LLM_API_KEY, or the model is cooling down). ready: at least one ad with loss_status=ok,
-    i.e. something the investigation can work on; reason is the sentence the agent says otherwise."""
-    out = {"llm": llm.available(), "model": llm.model_name(), "mode": "llm" if llm.available() else "basic"}
+    """mode: llm | off (no LLM_API_KEY). ready: at least one ad with loss_status=ok, i.e. something the
+    investigation can work on; reason is the sentence the agent says otherwise."""
+    on = M.configured()
+    out = {"llm": on, "model": M.model_name(), "mode": "llm" if on else "off"}
     if site:
         _site(site)
         rows, _ = T.ad_table(T.base_filters(site, date_from, date_to))
