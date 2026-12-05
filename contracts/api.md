@@ -27,8 +27,8 @@ When `PANEL_PASSWORD` is set, the panel pages and every `/api/*` route require a
 | `GET /api/sites` | Array of sites with `id`, `name`, `domain`, `is_sample` and `first_event_at` |
 | `POST /api/sites` | Takes `name` and `domain`. Returns the site. Its funnel is initialized and goal definitions start empty. |
 | `GET /api/sites/{id}/setup` | Returns `snippet`, `first_event_at` and `checklist`. Entries have `key`, `label` and `done`. The `snippet` entry tracks the first event and `goal` tracks whether a goal exists. |
-| `GET /api/goals?site=…` | Returns goals with `id`, `name`, `kind`, `match` and `is_primary`. |
-| `POST /api/goals` | Creates a goal for `site` with `name`, `kind`, `match` and optional `is_primary`. |
+| `GET /api/goals?site=…` | Returns goals with `id`, `name`, `kind`, `match`, `is_primary` and `meta_action_type` (nullable). |
+| `POST /api/goals` | Creates a goal for `site` with `name`, `kind`, `match`, optional `is_primary` and optional `meta_action_type`. When `meta_action_type` is omitted the default for the goal's event applies (metrics.md, “Measurement audit”); an explicit `null` or empty string means no mapping. |
 | `PATCH /api/goals/{id}?site=…`, `DELETE /api/goals/{id}?site=…` | Updates the supplied fields or deletes the goal. When `site` is given, a goal of another site is not found. Resetting the primary goal and saving happen in one transaction. |
 
 The wizard displays the URL parameter template locally. Copying the template requires no network request.
@@ -58,14 +58,16 @@ The connection uses Facebook Login for Business with the `ads_read` permission o
 | Operation | Response |
 | --- | --- |
 | `GET /api/meta/connect?site=…&return=settings\|setup` | 302 to the Meta OAuth dialog with `client_id`, `redirect_uri`, `state`, `config_id`, `response_type=code` and `override_default_response_type=true`. The single-use `state` is stored for 10 minutes. If `META_ACCESS_TOKEN` is set, OAuth is skipped and the connection is created with `source=env`: the token is checked with `debug_token`; a token that never expires (system user) is kept as is, otherwise it is exchanged with `fb_exchange_token` for a long-lived one. The resulting token is stored encrypted like an OAuth token. If the exchange fails the original token is used, its expiry is stored and `token_warning` explains it. Permissions are checked as in the callback. The browser is then redirected straight back. Unknown site 404; missing Meta settings 503. |
-| `GET /api/meta/callback?code=…&state=…` | Validates `state`, exchanges `code` server-side, exchanges again with `fb_exchange_token` for a long-lived token, reads `/me` and `/me/permissions`, then 302 back: `/settings?site=…&tab=meta&meta=connected` (or `/setup?site=…&step=meta&meta=connected`). Failures redirect with `meta_error=state` (invalid, expired or reused state), `denied` (user cancelled, `error=access_denied`), `no_ads_read` (permission not granted) or `exchange` (Meta rejected the code). |
+| `GET /api/meta/callback?code=…&state=…` | Validates `state`, exchanges `code` server-side, exchanges again with `fb_exchange_token` for a long-lived token, reads `/me` and `/me/permissions`, then 302 back: `/settings?site=…&tab=meta&meta=connected` (or `/setup?site=…&step=meta&meta=connected`). Failures redirect with `meta_error=state` (invalid, expired or reused state), `permissions` (Meta answered `error_code=200`: the user has no role in the app or the Facebook Login for Business configuration does not include `ads_read`; checked before `error`), `denied` (user cancelled, `error=access_denied`), `no_ads_read` (permission not granted) or `exchange` (Meta rejected the code). |
 | `GET /api/meta/status?site=…` | Connection state, below. |
 | `GET /api/meta/ad-accounts?site=…` | Refreshes `/me/adaccounts` from Meta (stored copy for sample sites) and lists accounts. |
 | `POST /api/meta/ad-accounts/select` | Body `{"site":"s1a2b3c4","account_id":"1234567890"}`. Selects one account and starts the first sync in the background. 202. |
 | `POST /api/meta/sync` | Body `{"site":"s1a2b3c4"}`. Starts a sync in the background: 202 `{"sync_running":true}`. 409 when one is already running (the per-site advisory lock is held), 400 when no account is selected or no token. Sample site: 200 `{"skipped":"sample"}` with no request to Meta. |
 | `DELETE /api/meta/connection?site=…` | Deletes the token; synced campaigns, ads and insights stay. 204. |
 | `GET /api/meta/link-check?site=…` | Ad link check, below. |
-| `GET /api/meta/campaigns?site=…` | Campaign tree with spend, below. Accepts the session analytics filters and dates. |
+| `GET /api/meta/campaigns?site=…` | Campaign tree with spend and lost money, below. Accepts the session analytics filters and dates. |
+| `GET /api/meta/measurement?site=…&from=…&to=…&goal=…` | Measurement audit per ad, below. `goal` defaults to the primary goal. Accepts the session analytics filters; `ad_id` and `utm_campaign` narrow the rows. |
+| `GET /api/meta/action-types?site=…` | Distinct `action_type` values seen in the synced `actions` of the selected account, most frequent first: `[{"action_type": "offsite_conversion.fb_pixel_purchase", "days": 28}]` (`days` = number of insight rows carrying it). Empty array without synced data. |
 
 `GET /api/meta/status?site=s1a2b3c4`:
 ```json
@@ -93,16 +95,47 @@ Not connected: `{"connected": false, "source": null, "using_dev_token": false, "
 
 `GET /api/meta/campaigns?site=demo&from=2026-11-22&to=2026-12-05`:
 ```json
-{"connected": true, "currency": "TRY", "timezone_name": "Europe/Istanbul", "cost_available": true,
- "totals": {"spend": 4120.5, "impressions": 182000, "inline_link_clicks": 1540, "sessions": 1290, "click_to_site": 0.8377,
-            "goal_sessions": 61, "cvr": 0.0473, "cost_per_session": 3.19, "cost_per_goal": 67.55},
- "campaigns": [{"id": "23850000000000001", "name": "Kış 2026", "status": "ACTIVE", "spend": 4120.5, "impressions": 182000,
-   "inline_link_clicks": 1540, "sessions": 1290, "click_to_site": 0.8377, "goal_sessions": 61, "cvr": 0.0473,
-   "cost_per_session": 3.19, "cost_per_goal": 67.55,
-   "adsets": [{"id": "23851000000000001", "name": "Kaban — mobil", "status": "ACTIVE", "spend": 1500.0, "…": "same metrics",
+{"connected": true, "currency": "TRY", "timezone_name": "Europe/Istanbul", "cost_available": true, "days": 14,
+ "totals": {"spend": 2520.0, "impressions": 131000, "inline_link_clicks": 1100, "sessions": 920, "click_to_site": 0.8364,
+            "goal_sessions": 31, "cvr": 0.0337, "cost_per_session": 2.74, "cost_per_goal": 81.29,
+            "baseline_cvr": 0.0337, "expected_goals": 46.09, "lost_money": 1172.73, "lost_per_day": 83.77,
+            "loss_status": "ok", "loss_partial": true},
+ "top_loss_ad": {"id": "120210000000000001", "name": "Kış kabanı — video", "lost_money": 1172.73},
+ "campaigns": [{"id": "23850000000000001", "name": "Kış 2026", "status": "ACTIVE", "spend": 2520.0, "…": "same metrics as totals",
+   "adsets": [
+    {"id": "23851000000000001", "name": "Kaban — mobil", "status": "ACTIVE", "spend": 1500.0, "…": "same metrics",
+     "baseline_cvr": 0.015, "expected_goals": 41.25, "lost_money": 1172.73, "lost_per_day": 83.77, "loss_status": "ok", "loss_partial": false,
      "ads": [{"id": "120210000000000001", "name": "Kış kabanı — video", "status": "ACTIVE", "thumbnail_url": "/store/img/ad1.svg",
-              "link_status": "ok", "spend": 1500.0, "…": "same metrics"}]}]}],
+              "link_status": "ok", "spend": 1500.0, "impressions": 82000, "inline_link_clicks": 700, "sessions": 600,
+              "click_to_site": 0.8571, "goal_sessions": 9, "cvr": 0.015, "cost_per_session": 2.5, "cost_per_goal": 166.67,
+              "baseline_cvr": 0.0688, "expected_goals": 41.25, "lost_money": 1172.73, "lost_per_day": 83.77, "loss_status": "ok"}]},
+    {"id": "23851000000000002", "name": "Kaban — geniş kitle", "…": "same metrics",
+     "ads": [{"id": "120210000000000002", "name": "Kış kabanı — carousel", "spend": 900.0, "sessions": 300, "goal_sessions": 21,
+              "…": "same metrics", "baseline_cvr": 0.0161, "expected_goals": 4.84, "lost_money": 0.0, "lost_per_day": 0.0,
+              "loss_status": "ok"}]},
+    {"id": "23851000000000003", "name": "Triko — ilgi alanı", "…": "same metrics", "loss_status": "low_data", "loss_partial": true,
+     "lost_money": null, "lost_per_day": null, "expected_goals": null,
+     "ads": [{"id": "120210000000000003", "name": "Triko — görsel", "spend": 120.0, "sessions": 20, "goal_sessions": 1,
+              "…": "same metrics", "baseline_cvr": 0.0333, "expected_goals": 0.67, "lost_money": null, "lost_per_day": null,
+              "loss_status": "low_data"}]}]}],
  "weak": [{"campaign_name": "Kış 2026", "campaign_id": "23850000000000001", "sessions": 12, "goal_sessions": 1, "cvr": 0.0833}],
  "unmatched": [{"ad_id": "999", "sessions": 3, "goal_sessions": 0, "cvr": 0.0}]}
 ```
-Names are null when Meta has none; the panel then shows the raw ID. With no connection and no synced data: `{"connected": false, "currency": null, "timezone_name": null, "cost_available": false, "totals": null, "campaigns": [], "weak": [], "unmatched": []}`.
+In this example the video ad's comparison group is the other two ads: (21 + 1) / (300 + 20) = 0.06875, so 600 sessions should have brought 41.25 goal sessions; it brought 9, so 1500 × (1 − 9 / 41.25) = 1172.73 TRY was lost, 83.77 a day over 14 days. The carousel beat its baseline (0 lost); the knitwear ad has fewer than 30 sessions (`low_data`), so the totals are marked partial.
+
+Lost-money fields (`baseline_cvr`, `expected_goals`, `lost_money`, `lost_per_day`, `loss_status`, and `loss_partial` on ad set, campaign and totals rows) follow metrics.md, “Lost money”. With `cost_available=false` they are all null. `top_loss_ad` is the visible ad with the largest non-null, non-zero `lost_money` (null if none). `days` is the number of days in the selected period. Names are null when Meta has none; the panel then shows the raw ID. With no connection and no synced data: `{"connected": false, "currency": null, "timezone_name": null, "cost_available": true, "days": 14, "totals": null, "top_loss_ad": null, "campaigns": [], "weak": [], "unmatched": []}`. `cost_available` always reflects only the filters (false exactly when a session-only filter is active), including in this empty answer.
+
+`GET /api/meta/measurement?site=demo&from=2026-11-22&to=2026-12-05` (problem rows first: `over`, `under`, `insufficient`, `consistent`, then by |diff| descending):
+```json
+{"available": true,
+ "goal": {"id": 1, "name": "Satın alma", "meta_action_type": "offsite_conversion.fb_pixel_purchase"},
+ "rows": [
+  {"ad_id": "120210000000000004", "ad_name": "Geri dönen müşteriler — katalog", "campaign_name": "Kış 2026",
+   "meta_count": 46, "our_goal_sessions": 23, "diff": 23, "ratio": 2.0, "status": "over"},
+  {"ad_id": "120210000000000003", "ad_name": "Triko — görsel", "campaign_name": "Kış 2026",
+   "meta_count": 9, "our_goal_sessions": 18, "diff": -9, "ratio": 0.5, "status": "under"},
+  {"ad_id": "120210000000000001", "ad_name": "Kış kabanı — video", "campaign_name": "Kış 2026",
+   "meta_count": 40, "our_goal_sessions": 38, "diff": 2, "ratio": 1.0526, "status": "consistent"}],
+ "counts": {"consistent": 1, "over": 1, "under": 1, "insufficient": 0, "no_mapping": 0}}
+```
+Statuses follow metrics.md, “Measurement audit”. Without a mapping every row has `status: "no_mapping"`, `meta_count: null`, `diff: null` and `ratio: null`. While a session-only filter is active: `"available": false` and every row's `meta_count`, `our_goal_sessions`, `diff`, `ratio` and `status` are null. With no goal configured `goal` is null and `rows` is empty. Without synced data: `{"available": true, "goal": {…}, "rows": [], "counts": {"consistent": 0, "over": 0, "under": 0, "insufficient": 0, "no_mapping": 0}}`.

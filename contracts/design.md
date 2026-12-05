@@ -14,7 +14,7 @@ Postclick is a Turkish-language behavioral analytics panel. The product name is 
 | `/sessions`, `/sessions/{id}` | Oturumlar. Filter visits, inspect event timelines and play available recordings. |
 | `/heatmap` | Isı haritası. Explore clicks and scroll depth by page and device. |
 | `/events` | Olaylar ve hedefler. Review tracked event types and manage conversion goals. |
-| `/settings` | Ayarlar. Installation snippet, goal definitions, Meta connection and privacy information. |
+| `/settings` | Ayarlar. Installation snippet, goal definitions with their Meta mapping, Meta connection and privacy information. |
 
 Use the same sidebar, top bar and URL-based site/date filters throughout the panel. The top bar offers a site selector, command palette (⌘K), date range, setup checklist and theme toggle. Sample sites show “Örnek veri görüyorsunuz” with a route into installation. Empty sites have an onboarding path. Empty filtered results explain how to change the selection.
 
@@ -24,7 +24,7 @@ The full-screen `/setup` flow has four steps.
 
 1. Create or choose the site, copy its installation snippet and display “İlk olay bekleniyor…” until collection sets the first-event timestamp.
 2. Choose or define the primary conversion goal for this site.
-3. Meta hesabı (optional). “Meta hesabını bağla” starts OAuth and returns to this step (`/setup?site=…&step=meta`); after connecting, the user picks an ad account. “Bu adımı atla” continues without Meta. Connection errors are shown in Turkish on this step.
+3. Meta hesabı (optional). “Meta hesabını bağla” starts OAuth and returns to this step (`/setup?site=…&step=meta`); after connecting, the user picks an ad account. “Bu adımı atla” continues without Meta. Connection errors are shown in Turkish on this step (and in Ayarlar > Meta bağlantısı); `meta_error=permissions` reads “Meta izin vermedi. Uygulamada rolünün olduğundan ve Facebook Login for Business yapılandırmasında ads_read izninin seçili olduğundan emin ol.”
 4. Copy the URL parameter template and replace its example values before adding it to a campaign link. The panel records successful copying locally per site. With a Meta connection the step also shows the link check: how many ads are ok, partial or missing, and the text to add for each.
 
 ## Meta connection (Ayarlar > Meta bağlantısı)
@@ -33,7 +33,24 @@ A `meta` tab in Ayarlar. Not connected: a short read-only explanation (“Yalnı
 
 ## Campaigns with Meta spend
 
-The “Meta reklamları” view of `/campaigns` lists campaigns, expandable to ad sets and ads. Columns: Harcama, Gösterim, Link tıklaması, Oturum, Tıklamadan siteye geliş, Hedef, Dönüşüm oranı, Oturum başına maliyet, Hedef başına maliyet. Money uses the account currency. Meta names are shown; a missing name shows the raw ID. Ad rows show the creative thumbnail and a link-check badge when `ad_id` is missing. Below the tree, “Zayıf eşleşme (yalnızca kampanya adı)” and “Eşleşmeyen reklam kimlikleri” are separate tables without cost columns. A note explains that Meta days use the account timezone and sessions use UTC; another explains when a session-only filter hides cost figures. Without a connection or synced data the page keeps today's views, hides the spend columns and shows a “Meta hesabını bağla” call to action.
+The “Meta reklamları” view of `/campaigns` has two sub-tabs: “Harcama” (default) and “Ölçüm denetimi”.
+
+**Harcama** lists campaigns, expandable to ad sets and ads. Columns: Harcama, Gösterim, Link tıklaması, Oturum, Tıklamadan siteye geliş, Hedef, Dönüşüm oranı, Oturum başına maliyet, Hedef başına maliyet, Kaybedilen para, Günlük kayıp. Money uses the account currency. Meta names are shown; a missing name shows the raw ID. Ad rows show the creative thumbnail and a link-check badge when `ad_id` is missing. Below the tree, “Zayıf eşleşme (yalnızca kampanya adı)” and “Eşleşmeyen reklam kimlikleri” are separate tables without cost columns. A note explains that Meta days use the account timezone and sessions use UTC; another, shown only while a device, browser, source or missing-attribution filter is actually selected, explains that such a filter hides cost figures. Without a connection or synced data the page keeps today's views, hides the spend columns and shows a “Meta hesabını bağla” call to action.
+
+- Column headers sort the tree at every level (campaigns, ad sets within a campaign, ads within a set); clicking a header toggles descending/ascending. Default: Kaybedilen para, descending; null values always last.
+- Kaybedilen para / Günlük kayıp: `low_data`, `no_baseline` and `no_spend` show “—” with a Turkish tooltip (“Az veri: reklamın ya da diğer reklamların 30'dan az oturumu var.”, “Kıyaslanacak başka reklam yok ya da diğer reklamlar hiç hedef getirmedi.”, “Bu dönemde harcama yok.”). Ad set, campaign and total rows with `loss_partial` show a small “kısmi” mark with a tooltip that some ads are not included.
+- The Kaybedilen para header has an info icon; its tooltip gives the one-sentence formula and the current rate (“Reklamların ortalama dönüşümü: %3,4 — her reklam kendisi hariç diğerleriyle kıyaslanır.”).
+- Clicking an ad's name opens a right-hand sheet with the calculation step by step: Oturum, Gerçek hedef, Kıyas oranı (diğer reklamlar), Beklenen hedef, Harcama, Kaybedilen para (and Günlük kayıp), plus the status explanation when it is not `ok` and a link “Bu reklamın oturumları” to `/sessions?ad_id=…`.
+
+**Ölçüm denetimi** compares Meta's conversions with our goal sessions per ad for the selected goal. On top, an explanation box: “Meta görüntüleme sonrası dönüşümleri ve farklı atıf pencerelerini de sayar; küçük farklar normaldir. Büyük farklar ölçüm sorununa işaret eder.” and the note that we count sessions that reached the goal while Meta counts events. The goal and its Meta action type are shown with a link to Ayarlar > Hedefler; summary chips count ads per status. Table: Reklam, Meta'nın saydığı, Bizim saydığımız, Fark, Durum (badge). Problem rows first. Badges: Tutarlı, Meta fazla sayıyor, Meta az sayıyor, Yetersiz veri, Eşleme yok. Hovering “Meta fazla sayıyor” lists likely causes (the Pixel and the Conversions API both sending the event without deduplication, the event firing twice on the thank-you page or on reload, a broader event mapped) and where to check (Events Manager > the Pixel > event details / test events); “Meta az sayıyor” lists the Pixel not loading on that page, the event not being sent, consent or ad blockers, and the same Events Manager place. Without a mapping, the table is replaced by a call to set “Meta'daki karşılığı” in Ayarlar > Hedefler. With a session-only filter, an explanation replaces the table.
+
+## Overview: Kaybedilen para
+
+When the site has a Meta connection (including the sample connection) or synced data, Genel bakış shows a “Kaybedilen para” card next to the goal cards: the period total, the daily average and “En çok kaybettiren: <reklam adı>” (linking to the Meta tree). It reads the totals row of `/api/meta/campaigns`, so it equals the tree. With a session-only filter it shows “—” and the cost note; without Meta the card is not rendered.
+
+## Goals: Meta mapping (Ayarlar > Hedefler)
+
+The Hedefler tab lists the site's goals. Each row has “Meta'daki karşılığı”: a combobox suggesting the `action_type`s seen in synced data (`/api/meta/action-types`), which also accepts free text, plus “Eşleme yok” to clear it. Saving uses `PATCH /api/goals/{id}`. A short hint says to pick one type only (`purchase`, `omni_purchase` and the Pixel purchase count the same sale). The link to “Olaylar ve hedefler” stays.
 
 ## Panel access
 

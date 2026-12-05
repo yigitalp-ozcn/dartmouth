@@ -86,8 +86,27 @@ CREATE TABLE IF NOT EXISTS goals (
   kind        text NOT NULL,                     -- event | page | custom
   match       text NOT NULL,                     -- event type, path prefix, or custom event name
   is_primary  boolean NOT NULL DEFAULT false,
-  sort        integer NOT NULL DEFAULT 0
+  sort        integer NOT NULL DEFAULT 0,
+  meta_action_type text                          -- Meta action_type for the measurement audit; NULL = no mapping
 );
+
+-- Existing databases: add meta_action_type once and fill the defaults only at that moment,
+-- so a mapping the user clears later is never re-filled (contracts/metrics.md, "Measurement audit").
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_name = 'goals' AND column_name = 'meta_action_type') THEN
+    ALTER TABLE goals ADD COLUMN meta_action_type text;
+    UPDATE goals SET meta_action_type = CASE match
+        WHEN 'purchase' THEN 'offsite_conversion.fb_pixel_purchase'
+        WHEN 'add_to_cart' THEN 'offsite_conversion.fb_pixel_add_to_cart'
+        WHEN 'form_submit' THEN 'lead'
+        WHEN 'lead' THEN 'lead'
+        WHEN 'complete_registration' THEN 'offsite_conversion.fb_pixel_complete_registration'
+      END
+    WHERE kind <> 'page';
+  END IF;
+END $$;
 
 -- Fixed funnel per site (ordered). Default: landing → product → cart → checkout → purchase
 CREATE TABLE IF NOT EXISTS funnel_steps (
@@ -213,7 +232,7 @@ CREATE TABLE IF NOT EXISTS meta_insights_daily (
   clicks             bigint NOT NULL DEFAULT 0,
   inline_link_clicks bigint NOT NULL DEFAULT 0,
   currency           text,
-  actions            jsonb NOT NULL DEFAULT '[]'::jsonb, -- Meta "actions" as returned; not shown yet (future measurement audit)
+  actions            jsonb NOT NULL DEFAULT '[]'::jsonb, -- Meta "actions" as returned; read by the measurement audit
   action_values      jsonb NOT NULL DEFAULT '[]'::jsonb, -- Meta "action_values" as returned
   synced_at          timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (site_id, ad_id, date)

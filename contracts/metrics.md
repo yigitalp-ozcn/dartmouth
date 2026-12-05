@@ -1,5 +1,7 @@
 # Behavioral analytics metrics
 
+> **Kaybedilen para, tek cümle:** Her reklamı diğer reklamların ortalama dönüşümüyle kıyaslıyoruz; o kadar dönüştürseydi elde edeceği sonuçla gerçekte elde ettiği arasındaki fark, harcamasının boşa giden kısmıdır.
+
 ## Attribution and period
 
 Session metrics use the session's start time and inclusive UTC dates, defaulting to today and the preceding 13 days. The previous period has equal length. Explicit filters always include the site. The tracker reuses a visitor ID across visits and rotates the session after 30 minutes of inactivity. The 30-minute window uses the most recent activity across all tabs, so an idle tab does not split a session that another tab keeps alive. Session attribution includes the landing URL, referrer, classified source, UTM fields, click ID and any supplied ad identifiers. Ad identifiers are text.
@@ -68,9 +70,70 @@ A zero denominator returns null, never zero or infinity. Campaign and ad set row
 
 **Filters.** Date and ad/campaign filters apply to both spend and sessions. Filters that exist only on sessions (device, browser, source, missing attribution) cannot split Meta spend: while one is active, sessions still filter but `cost_per_session`, `cost_per_goal` and `click_to_site` are null and `cost_available=false`, with an explanation in the panel.
 
-**Sync window.** The first sync fetches the last 30 account-local days including today; later syncs refetch the last 3 days, because Meta revises recent data. Rows are upserted by (site, ad, date). Each row also stores Meta's `actions` and `action_values` arrays unchanged (JSONB). They are not shown or used in any metric yet; they are kept for a later measurement audit.
+**Sync window.** The first sync fetches the last 30 account-local days including today; later syncs refetch the last 3 days, because Meta revises recent data. Rows are upserted by (site, ad, date). Each row also stores Meta's `actions` and `action_values` arrays unchanged (JSONB). `actions` feeds the measurement audit below; `action_values` is stored but not used.
 
 **Link check.** The creative's `url_tags` and the query string of its destination URL are read together.
 - `ok`: an `ad_id` parameter whose value is `{{ad.id}}` or the ad's own ID.
 - `partial`: at least one `utm_*` parameter but no valid `ad_id`.
 - `missing`: neither.
+
+## Lost money
+
+Answers: “if this ad had converted as well as the other ads, how much of its spend would not have been wasted?” Computed in one place, `app.query.insights.compute_losses`; the campaign tree, the overview card and any later agent read the same result.
+
+| Field | Definition |
+| --- | --- |
+| scope | Meta ads of the selected account with spend > 0 **and** at least one matched session in the selected period. Weak matches and unmatched `ad_id`s never enter. |
+| baseline_cvr | Over the **other** in-scope ads: Σ goal_sessions / Σ sessions (ratio of sums, not an average of rates). The ad itself is excluded. Four decimals. |
+| expected_goals | ad sessions × baseline_cvr, two decimals. |
+| lost_money | spend × (1 − goal_sessions / expected_goals), two decimals. Negative → 0. goal_sessions = 0 → the whole spend. |
+| lost_per_day | lost_money / number of days in the selected period, two decimals. |
+
+`loss_status`, checked in this order (the first that applies wins):
+1. `no_spend`: spend is 0.
+2. `no_baseline`: no other in-scope ad, or the other ads have 0 goal sessions.
+3. `low_data`: the ad has fewer than 30 matched sessions, or the other ads together have fewer than 30.
+4. `ok`.
+
+Unless the status is `ok`, `lost_money` and `lost_per_day` are null (`baseline_cvr` and `expected_goals` are still given when they can be computed). Calculations use unrounded values; only the output is rounded.
+
+**Filters.** While a session-only filter (device, browser, source, missing attribution) is active, all five fields are null, like the other cost figures (`cost_available=false`). The ad and campaign filters only choose which rows are shown: the comparison group is always every ad of the account in the period, so filtering to one ad does not turn it into `no_baseline`, and an ad's number does not depend on what else is displayed. Accordingly, an ad's sessions and goal sessions in the Meta tree count every session matched to it in the period; the `utm_campaign` filter does not split them.
+
+**Ad set, campaign and totals rows.**
+- `lost_money`, `lost_per_day`, `expected_goals`: sums over the child ads whose status is `ok`; ads with null values do not enter. Null when no child ad is `ok`.
+- `loss_partial`: true when at least one child ad has a null `lost_money` (panel mark “kısmi”).
+- `baseline_cvr`: Σ goal_sessions / Σ sessions of the in-scope ads in the row. On the totals row this is the account's ad conversion rate, shown in the column header.
+- `loss_status`: `ok` if any child is `ok`; otherwise the children's common status; `low_data` if they differ.
+
+The overview's lost-money card reads the totals row of the same response, so its total always equals the sum of the ad rows.
+
+## Measurement audit
+
+Puts the conversions Meta counts per ad next to the goal sessions we count, to catch measurement problems (double counting, a Pixel that does not fire).
+
+**Mapping.** `goals.meta_action_type` (nullable) names the Meta `action_type` that corresponds to the goal. Defaults by the goal's event name, applied when a goal is created without one (and once to existing goals when the column is added):
+
+| Goal event | meta_action_type |
+| --- | --- |
+| `purchase` | `offsite_conversion.fb_pixel_purchase` |
+| `add_to_cart` | `offsite_conversion.fb_pixel_add_to_cart` |
+| `form_submit`, `lead` | `lead` |
+| `complete_registration` | `offsite_conversion.fb_pixel_complete_registration` |
+
+Page goals and other events get no default. A user can clear or change the mapping; it is never re-filled automatically.
+
+**Values per ad, selected period.**
+- `meta_count`: the sum of `value` over the entries of `meta_insights_daily.actions` whose `action_type` equals the mapping exactly, on the selected (account-local) days. Several types are never added together: `purchase`, `omni_purchase` and `offsite_conversion.fb_pixel_purchase` describe the same sale.
+- `our_goal_sessions`: matched goal sessions, as in the Meta tree.
+- `diff` = meta_count − our_goal_sessions. `ratio` = meta_count / our_goal_sessions, four decimals, null when ours is 0.
+
+`status`, checked in this order:
+1. `no_mapping`: the goal's `meta_action_type` is empty (every row then has this status).
+2. `insufficient`: both sides are below 10.
+3. `consistent`: |meta − ours| / max(meta, ours) < 0.25.
+4. `over` (Meta counts more): meta > 1.25 × ours — possible double counting or a wrong event.
+5. `under` (Meta counts less): meta < 0.75 × ours — the Pixel may not fire on that page, or the event is missing.
+
+Because `consistent` is checked first, a row is `over` only from about 1.33 × ours upwards (13 vs 10 is consistent, 14 vs 10 is over); every row that is not consistent is either `over` or `under`.
+
+Our number counts **sessions** that reached the goal; Meta's counts **events** (including view-through conversions and other attribution windows). They are not the same thing; the panel shows this note next to the table. Rows: ads of the account with spend, a matched session or a non-zero `meta_count` in the period; the ad and campaign filters narrow them. While a session-only filter is active the audit is unavailable (`available=false`, numbers and statuses null), because Meta's counts cannot be split by device, browser or source.
