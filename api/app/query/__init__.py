@@ -10,5 +10,6 @@ from .insights import action_types, audit_status, compute_losses, default_meta_a
 from . import cohort
 from .cohort import cohort_rate, compare_cohorts, evidence, filters_from_rule, lost_share
 from .summary import summary  # after meta and insights
+from .report import legacy_to_v2, run_report
 
 __all__ = [n for n in dir() if not n.startswith("_")]

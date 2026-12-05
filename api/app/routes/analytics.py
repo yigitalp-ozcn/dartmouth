@@ -84,16 +84,28 @@ class QueryIn(BaseModel):
     date_to: date | None = Field(None, alias="to")
     event: str | None = None
     measure: str = "count"
-    breakdown: str | None = None
+    breakdown: str | list[str] | None = None
     granularity: str = "total"
     filters: list[dict[str, Any]] = []
+    # v2 (api.md, "Report query v2")
+    version: int | None = None
+    measures: list[str] | None = None
+    prop: str | None = None
+    compare: str = "none"
+    top: int = 10
+    goal: int | None = None
 
 
 @router.post("/api/query")
 def query(body: QueryIn):
     if not q.site_exists(body.site):
         raise HTTPException(404, "site not found")
-    f = q.Filters(site=body.site, date_from=body.date_from, date_to=body.date_to)
+    f = q.Filters(site=body.site, date_from=body.date_from, date_to=body.date_to, goal_id=body.goal)
+    if body.measures is not None or body.version == 2:
+        spec = body.model_dump(include={"event", "measures", "prop", "breakdown", "granularity", "filters", "compare", "top"})
+        return run(q.run_report, f, spec)
+    if isinstance(body.breakdown, list):
+        raise HTTPException(422, "a list breakdown needs measures (v2)")
     return run(q.run_query, f, body.event, body.measure, body.breakdown, body.granularity, body.filters)
 
 

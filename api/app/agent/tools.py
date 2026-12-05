@@ -531,6 +531,14 @@ def compare_matrix(site: str, rows: str = "ad", cols: str = "funnel_step", metri
 
 def run_query(site: str, spec: dict, date_from=None, date_to=None) -> dict:
     base = base_filters(site, date_from, date_to)
+    if isinstance(spec, dict) and ("measures" in spec or spec.get("version") == 2):
+        try:
+            r = q.run_report(base, spec)
+        except ValueError as e:
+            return {"error": str(e)}
+        return {"columns": [c["key"] for c in r["columns"]], "totals": r["totals"], "sessions": r["sessions"],
+                "rows": [{"date": x["date"], "labels": x["labels"], "values": x["values"], "sessions": x["sessions"],
+                          "low_data": x["low_data"]} for x in r["rows"][:30]]}
     try:
         r = q.run_query(base, event=spec.get("event"), measure=spec.get("measure", "count"),
                         breakdown=spec.get("breakdown"), granularity=spec.get("granularity", "total"),
