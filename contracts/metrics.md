@@ -16,6 +16,8 @@ Source classification, checked in this order:
 
 Source is fixed when the session is created. The only later change allowed is from `direct` to `meta`, when attribution arrives in a later batch.
 
+**Ad attribution.** `last` (default): a session belongs to its own `ad_id` (last touch of that visit). `first`: a session belongs to its visitor's first ad, `visitors.first_ad_id` (first touch, for every later visit of that visitor too). Ad set and campaign follow the chosen ad through `meta_ads`. Only the comparison offers `first`; every other screen uses `last`.
+
 ## Countable sessions
 
 Every session metric (overview, campaigns, compare, funnel, sessions list, heatmaps, reports, event catalogue, lost money, cohort tests) counts only countable sessions: at least one `page_view` (`page_count > 0`), not a bot (`is_bot`) and not test traffic (`is_test`). A session is a bot when its user agent is a known crawler or tool (the ua-parser bot flag, or curl, wget, python-requests, httpx, aiohttp, Go-http-client, okhttp, axios, node-fetch, HeadlessChrome, Playwright, Puppeteer, PhantomJS, Selenium, "bot", "spider", "crawl"). A session is test traffic when the tracker was opened with `?pc_test=1` (kept for the browser tab) or a request carries `X-Postclick-Test: 1`. Bot and test sessions are stored but excluded. Seeded demo sessions (`is_synthetic`) are countable. Session detail and recording endpoints still open any session by ID.
@@ -42,6 +44,10 @@ A campaign row groups by the classified session source, the captured `utm_campai
 ## Overview and comparison
 
 Overview cards compare current values with the previous period. The series includes every day in the selected period, including days with zero sessions.
+
+**Comparison pattern.** In the comparison, each rate cell (`conversion`, `reach`) is tested against the other rows of the same column pooled together (their numerators and denominators summed) with the two-proportion z-test of the cohort test (`app.query.cohort.z_test`). The cell gets `flag = "below"` only when its rate is lower, p < 0.05, and both sides have a denominator of at least `LOW_DATA_MIN`. No other difference is highlighted. Reds that gather in one row point at the ad; reds that gather in one column point at that step of the site.
+
+**Reach.** With columns `funnel_step`, the `reach` cell is the share of the row's sessions that reached that step (the funnel's `rate_first` logic: presence within the session, steps counted independently). The landing step is always 100%.
 
 ## Today and the previous period
 

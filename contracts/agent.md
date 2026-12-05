@@ -23,6 +23,7 @@ A **free LangChain agent**: the model decides which tools to call, in what order
 | `list_event_types()` | event types of the period with counts; rules may only use these |
 | `get_findings(ad_id?)` | earlier findings with status and rule (rejected rules are not proposed again) |
 | `compare_cohorts(rule)` | rate_ad/n_ad vs rate_cmp/n_cmp (other ads, same device), p_value, passed |
+| `compare(rows, cols, metric, attribution?)` | the comparison matrix of `app.query.compare` (Karşılaştırma): row and column labels, per cell `rate`, `numerator`, `denominator`, `low_data`, `flag`; for "is it the ad or the site?" use `rows="ad", cols="funnel_step", metric="reach"`: reds gathered in a row point at the ad, in a column at the site's step |
 | `query(spec)` | POST /api/query result |
 | `draft_action(ad_id, rule, title?, detail?, action?)` | re-validates and re-tests the rule; writes a pending finding only if it passes; model text is kept only if every number in it is verified, otherwise the template |
 
