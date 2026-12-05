@@ -1,0 +1,4 @@
+# Local only: `docker compose up` loads this automatically; Coolify uses docker-compose.yml alone.
+services:
+  web:
+    ports: ["3000:3000"]
