@@ -27,8 +27,8 @@ Kalıcı veri iki volume'da durur; silinmemeleri gerekir:
 Coolify'da `api` servisinin **Terminal** sekmesinden sırayla çalıştır:
 
 ```sh
-uv run --no-dev python -m app.seed.record   # demo mağazada Playwright ile gerçek oturum kayıtları üretir (bir kez)
-uv run --no-dev python -m app.seed          # "demo" sitesine 28 günlük örnek veri yükler ve kayıtları bağlar
+python -m app.seed.record   # demo mağazada Playwright ile gerçek oturum kayıtları üretir (bir kez)
+python -m app.seed          # "demo" sitesine 28 günlük örnek veri yükler ve kayıtları bağlar
 ```
 
 İlk komut kayıtları `appdata` volume'una yazar; sonraki deploylarda tekrar gerekmez.
