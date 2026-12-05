@@ -42,14 +42,17 @@ def _cuts(days: int, rec_days: int, now: datetime | None) -> tuple[datetime, dat
     return now - timedelta(days=days), now - timedelta(days=rec_days)
 
 
+_RETAINABLE = "NOT (is_synthetic AND EXISTS (SELECT 1 FROM sites site WHERE site.id=sessions.site_id AND site.is_sample))"
 _PREVIEW = """
-WITH old AS (SELECT id, visitor_id FROM sessions WHERE site_id=%(s)s AND started_at < %(cut)s)
+WITH eligible AS (SELECT * FROM sessions WHERE site_id=%(s)s AND """ + _RETAINABLE + """),
+old AS (SELECT id, visitor_id FROM eligible WHERE started_at < %(cut)s)
 SELECT (SELECT count(*) FROM old) AS sessions,
        (SELECT count(*) FROM events e JOIN old ON old.id=e.session_id) AS events,
-       (SELECT count(*) FROM sessions s WHERE s.site_id=%(s)s AND s.started_at < GREATEST(%(cut)s, %(rcut)s)
+       (SELECT count(*) FROM eligible s WHERE s.started_at < GREATEST(%(cut)s, %(rcut)s)
           AND EXISTS (SELECT 1 FROM recording_chunks rc WHERE rc.session_id=s.id)) AS recordings,
        (SELECT count(DISTINCT old.visitor_id) FROM old WHERE NOT EXISTS (
-          SELECT 1 FROM sessions k WHERE k.site_id=%(s)s AND k.visitor_id=old.visitor_id AND k.started_at >= %(cut)s)) AS visitors
+           SELECT 1 FROM sessions k WHERE k.site_id=%(s)s AND k.visitor_id=old.visitor_id
+             AND NOT EXISTS (SELECT 1 FROM old o WHERE o.id=k.id))) AS visitors
 """
 
 
@@ -74,9 +77,13 @@ def apply_retention(site: str, now: datetime | None = None) -> dict:
     cut, rcut = _cuts(days, rec, now)
     p = {"s": site, "cut": cut, "rcut": rcut}
     with conn() as c, c.transaction():
-        old = [r["id"] for r in c.execute("SELECT id FROM sessions WHERE site_id=%(s)s AND started_at < %(cut)s", p).fetchall()]
+        c.execute("SET LOCAL lock_timeout='10s'")
+        # Serialize selection/deletion with seed restoration; a stale old-ID list must not delete refreshed data.
+        c.execute("LOCK TABLE sites,sessions,events,recording_chunks IN SHARE ROW EXCLUSIVE MODE")
+        old = [r["id"] for r in c.execute("SELECT id FROM sessions WHERE site_id=%(s)s AND started_at < %(cut)s AND " + _RETAINABLE, p).fetchall()]
         old_rec = [r["id"] for r in c.execute(
             "SELECT s.id FROM sessions s WHERE s.site_id=%(s)s AND s.started_at < %(rcut)s AND s.started_at >= %(cut)s "
+            "AND NOT (s.is_synthetic AND EXISTS (SELECT 1 FROM sites site WHERE site.id=s.site_id AND site.is_sample)) "
             "AND EXISTS (SELECT 1 FROM recording_chunks rc WHERE rc.session_id=s.id)", p).fetchall()]
         with_rec = c.execute("SELECT count(DISTINCT session_id) AS n FROM recording_chunks WHERE session_id = ANY(%(ids)s)",
                              {"ids": old}).fetchone()["n"]

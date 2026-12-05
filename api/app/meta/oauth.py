@@ -7,6 +7,7 @@ from .. import config
 from ..db import fetchone
 from . import store
 from .graph import Graph, MetaConfigError, MetaError
+from .policy import is_sample
 
 UTC = timezone.utc
 STATE_TTL = timedelta(minutes=10)
@@ -94,6 +95,8 @@ def debug_token(token: str) -> dict:
 
 def finish(site: str, token: str, *, source: str, expires_at: datetime | None, warning: str | None = None) -> None:
     """Read identity and permissions, refuse without ads_read, store the token encrypted."""
+    if is_sample(site):
+        raise OAuthFailure("sample")
     with Graph(token) as g:
         me = g.get("me", {"fields": "id"})
         perms = g.get("me/permissions").get("data") or []
@@ -111,6 +114,8 @@ def handle_callback(code: str | None, state: str | None, error: str | None,
         raise OAuthFailure("state")
     site, ret = row["site_id"], row["return_to"]
     try:
+        if is_sample(site):
+            raise OAuthFailure("sample")
         if (error_code or "").strip() == "200":  # no app role / ads_read missing from the login configuration
             raise OAuthFailure("permissions")
         if error or not code:
@@ -143,6 +148,8 @@ def _warning(expires: datetime | None) -> str:
 def connect_env(site: str) -> None:
     """META_ACCESS_TOKEN: a non-expiring (system user) token is kept; otherwise exchange for a long-lived one.
     If that fails, keep the original, store its expiry and a warning."""
+    if is_sample(site):
+        raise OAuthFailure("sample")
     raw = config.META_ACCESS_TOKEN
     info: dict = {}
     try:

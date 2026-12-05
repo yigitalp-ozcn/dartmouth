@@ -11,6 +11,7 @@ from ..routes.analytics import filters
 from . import linkcheck, oauth, store, sync
 from .crypto import CryptoUnavailable
 from .graph import MetaError
+from .policy import is_sample as _is_sample, SAMPLE_MESSAGE
 
 router = APIRouter(prefix="/api/meta")
 log = logging.getLogger("postclick.meta")
@@ -22,16 +23,16 @@ def _site(site: str) -> str:
     return site
 
 
-def _is_sample(site: str) -> bool:
-    row = store.get_connection(site)
-    return bool(row and row["source"] == "sample")
+def _real_site(site: str) -> str:
+    _site(site)
+    if _is_sample(site):
+        raise HTTPException(409, SAMPLE_MESSAGE)
+    return site
 
 
 @router.get("/connect")
 def connect(site: str, return_to: str = Query("settings", alias="return")):
-    _site(site)
-    if _is_sample(site):
-        return RedirectResponse(oauth.return_path(site, return_to, meta="sample"), 302)
+    _real_site(site)
     missing = oauth.missing_settings()
     if missing:
         raise HTTPException(503, "Meta bağlantısı yapılandırılmamış: " + ", ".join(missing) + " eksik.")
@@ -86,11 +87,9 @@ class SelectIn(BaseModel):
 
 @router.post("/ad-accounts/select", status_code=202)
 def select_account(body: SelectIn):
-    _site(body.site)
+    _real_site(body.site)
     if not store.select_account(body.site, body.account_id.removeprefix("act_")):
         raise HTTPException(404, "Reklam hesabı bulunamadı.")
-    if _is_sample(body.site):
-        return {"sync_running": False}
     sync.start_background(body.site)
     return {"sync_running": store.sync_running(body.site)}
 
@@ -101,10 +100,7 @@ class SiteIn(BaseModel):
 
 @router.post("/sync", status_code=202)
 def run_sync(body: SiteIn, response: Response):
-    site = _site(body.site)
-    if _is_sample(site):
-        response.status_code = 200
-        return {"skipped": "sample"}
+    site = _real_site(body.site)
     if not store.is_connected(store.get_connection(site)):
         raise HTTPException(400, "Meta hesabı bağlı değil.")
     if not store.selected_account(site):
@@ -117,7 +113,7 @@ def run_sync(body: SiteIn, response: Response):
 
 @router.delete("/connection", status_code=204)
 def disconnect(site: str):
-    _site(site)
+    _real_site(site)
     store.disconnect(site)
     return Response(status_code=204)
 

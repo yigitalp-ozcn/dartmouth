@@ -21,6 +21,7 @@ import { record } from 'rrweb';
       var r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16);
     });
   };
+  var pageViewId = uuid(), maxScroll = 0, lastScrollThreshold = 0;
 
   function safeStore(get) {
     var mem = {};
@@ -206,12 +207,20 @@ import { record } from 'rrweb';
   function push(ev) {
     if (!started) { pending.push(ev); return; }
     touch();
-    if (rotated) { rotated = false; queue.push(mk('page_view', { title: document.title })); try { record.takeFullSnapshot(true); } catch (e) {} }
+    if (rotated) {
+      rotated = false; pageViewId = uuid(); maxScroll = 0; lastScrollThreshold = 0;
+      queue.push(mk('page_view', { title: document.title }));
+      // ev was made before touch() noticed the new session.
+      ev.props = ev.props || {}; ev.props.page_view_id = pageViewId;
+      if (ev.type === 'scroll') { maxScroll = ev.scroll_pct; lastScrollThreshold = ev.scroll_pct; }
+      try { record.takeFullSnapshot(true); } catch (e) {}
+    }
     queue.push(ev);
   }
   function mk(type, extra) {
     var e = { type: type, ts: new Date().toISOString(), path: cleanPath() };
     for (var k in extra) if (extra[k] !== undefined) e[k] = extra[k];
+    e.props = e.props || {}; e.props.page_view_id = pageViewId;
     return e;
   }
   function emit(type, extra) { push(mk(type, extra)); }
@@ -253,22 +262,29 @@ import { record } from 'rrweb';
     var sz = pageSize();
     var x = Math.round(e.pageX), y = Math.round(e.pageY), t = now();
     var sel = selectorOf(el);
-    emit('click', { selector: sel, text: textOf(el), x: x, y: y, page_w: sz.w, page_h: sz.h });
+    var link = el.closest && el.closest('a[href]');
+    var href = link && /^https?:/.test(link.href) ? cleanUrl(link.href) : '';
+    emit('click', { selector: sel, text: textOf(el), x: x, y: y, page_w: sz.w, page_h: sz.h, props: { href: href } });
     recent = recent.filter(function (c) { return t - c.t <= 1000; });
     recent.push({ t: t, x: x, y: y });
     var near = recent.filter(function (c) { return Math.abs(c.x - x) <= 30 && Math.abs(c.y - y) <= 30; });
     if (near.length >= 3 && t - lastRage > 1000) {
       lastRage = t;
-      emit('rage_click', { selector: sel, text: textOf(el), x: x, y: y, page_w: sz.w, page_h: sz.h, props: { count: near.length } });
+      emit('rage_click', { selector: sel, text: textOf(el), x: x, y: y, page_w: sz.w, page_h: sz.h, props: { count: near.length, href: href } });
     }
   }, true);
 
   // ---- scroll ----
-  var maxScroll = 0;
   function onScroll() {
     var d = document.documentElement, h = Math.max(d.scrollHeight, 1);
     var pct = Math.min(100, Math.round(((window.pageYOffset + window.innerHeight) / h) * 100));
     if (pct > maxScroll) maxScroll = pct;
+    var threshold = Math.floor(maxScroll / 25) * 25;
+    if (threshold > lastScrollThreshold) {
+      // Highest newly crossed threshold; a large jump emits just one event.
+      lastScrollThreshold = threshold;
+      emit('scroll', { scroll_pct: threshold });
+    }
   }
   window.addEventListener('scroll', onScroll, { passive: true });
   onScroll();
@@ -383,7 +399,7 @@ import { record } from 'rrweb';
     if (!started) start('daily');
     // an idle tab whose session expired must not rotate into a ghost session
     if (now() - sharedLast() >= SESSION_MS) { flush(true); flushRecord(true); return; }
-    emit('scroll', { scroll_pct: maxScroll });
+    onScroll();
     // abandoned forms (once per form)
     document.querySelectorAll('form').forEach(function (f) {
       var st = forms.get(f);

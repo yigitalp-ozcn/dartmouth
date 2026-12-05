@@ -3,8 +3,7 @@ from ..db import fetchall
 from .core import Filters, goal_sql, low, primary_goal, where
 
 LEVELS = ("source", "campaign", "ad")
-SOURCE_LABELS = {"meta": "Meta", "google": "Google araması", "organic_social": "Organik sosyal", "referral": "Yönlendiren site",
-                 "direct": "Doğrudan", "email": "E-posta"}
+from .labels import NO_AD, SOURCE_LABELS
 OUTCOMES = {"converted": "Dönüştü", "not_converted": "Henüz dönüşmedi"}
 OTHER_SHARE = 0.03
 OTHER = "__other__"
@@ -46,7 +45,7 @@ def _namer(site: str, level: str):
             return f"ad:{ad}", ad
         src = source or ("meta" if ad else "direct")
         if level != "source" and src == "meta":
-            return "meta", "Meta (reklam bilinmiyor)"
+            return "meta", f"{SOURCE_LABELS['meta']} · {NO_AD}"
         return src, SOURCE_LABELS.get(src, src)
     return touch
 

@@ -16,7 +16,7 @@ AD1, AD2, AD3, AD4 = (f"12021000000000000{i}" for i in range(1, 5))
 ADSET_IDS = {ad: f"2385100000000000{i}" for i, ad in enumerate((AD1, AD2, AD3, AD4), 1)}
 CAMPAIGN_ID = "23850000000000001"
 CAMPAIGN_NAME = "Kış 2026"
-PRICE = {"/products/kaban": 89.90, "/products/triko": 49.90}
+PRICE = {"/products/kaban": 2890, "/products/triko": 1590}
 
 # behaviour profiles. chart = P(size chart opens | engaged product view); atc_* = P(add to cart)
 BASE = dict(bounce=0.14, chart={"mobile": 0.5, "desktop": 0.4}, atc_chart=0.36,
@@ -75,10 +75,13 @@ def sim(rng, P, device, browser, os_):
     """Returns (events[{t,type,path,...}], flags). t = seconds since session start."""
     lay = "desktop" if device == "desktop" else "mobile"
     evs: list[dict] = []
-    st = {"t": 0.0, "rage": False, "err": False}
+    st = {"t": 0.0, "rage": False, "err": False, "page_view": 0, "scroll": 0}
 
     def add(typ, path, dt=None, **kw):
         st["t"] += rng.uniform(0.8, 3.0) if dt is None else dt
+        props = dict(kw.pop("props", {}) or {})
+        props["page_view_id"] = f"pv-{st['page_view']}"
+        kw["props"] = props
         evs.append({"t": st["t"], "type": typ, "path": path, **kw})
 
     def click(path, el, dt=None):
@@ -87,9 +90,16 @@ def sim(rng, P, device, browser, os_):
         add("click", path, dt, selector=sel, text=text, x=x, y=y, page_w=w, page_h=h)
 
     def scroll(path, pct, dt=None):
-        add("scroll", path, dt, scroll_pct=pct)
+        threshold = max(0, min(100, int(pct) // 25 * 25))
+        add("scroll", path, dt, scroll_pct=threshold)
+        if threshold <= st["scroll"]:
+            evs.pop()  # consume the same random/time step without storing a duplicate threshold
+        else:
+            st["scroll"] = threshold
 
     def pageview(path, dt=None):
+        st["page_view"] += 1
+        st["scroll"] = 0
         add("page_view", path, dt, title=TITLES.get(path, path))
 
     def newsletter(path):
@@ -176,7 +186,7 @@ def sim(rng, P, device, browser, os_):
         pu = 0.03
     if rng.random() < pu:
         click("/checkout", "pay_btn", rng.uniform(4, 12))
-        add("purchase", "/checkout", 0.3, props={"value": PRICE[path], "currency": "USD",
+        add("purchase", "/checkout", 0.3, props={"value": PRICE[path], "currency": "TRY",
                                                  "item": path.rsplit("/", 1)[1]})
         pageview("/thanks", 0.6)
     else:
@@ -216,11 +226,10 @@ def pick_client(rng, P, device):
 
 
 # ---------------- run ----------------
-def run(verbose: bool = True) -> dict:
-    t_start = time.time()
+def generate(now: datetime | None = None) -> dict:
+    """Pure deterministic scenario generation; no database or filesystem changes."""
     rng = random.Random(42)
-    init_schema()
-    now = datetime.now(UTC)
+    now = (now or datetime.now(UTC)).astimezone(UTC)
     today = now.date()
     days = [today - timedelta(days=27 - i) for i in range(28)]  # prev 14 + current 14
 
@@ -324,38 +333,82 @@ def run(verbose: bool = True) -> dict:
                 RP = dict(back, ad=ret_ad) if how == "ad" else dict(back, ad=None, source=how)
                 emit(jrng, ret, RP, vid, device, browser, os_, screen_w, in_app)
 
-    # 3) replace the sample site in one transaction
-    with conn() as c:
-        with c.transaction():
-            c.execute("DELETE FROM sites WHERE id=%s", (SITE,))
-            c.execute("INSERT INTO sites (id,name,domain,is_sample,first_event_at) VALUES (%s,%s,%s,true,%s)",
-                      (SITE, "Lina Studio", "lina-studio.example", plan[0][0]))
-            for g in [(1, "Satın alma", "event", "purchase", True, 1), (2, "Sepete ekleme", "event", "add_to_cart", False, 2),
-                      (3, "Bülten kaydı", "event", "form_submit", False, 3)]:
-                c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort,meta_action_type) "
-                          "VALUES (%s,%s,%s,%s,%s,%s,%s)", (SITE, *g[1:], default_meta_action_type(g[2], g[3])))
-            for idx, key, nm, kind, match in [(0, "landing", "İniş", "session", None), (1, "product", "Ürün", "event", "view_item"),
-                                              (2, "cart", "Sepet", "event", "add_to_cart"),
-                                              (3, "checkout", "Ödeme", "event", "begin_checkout"),
-                                              (4, "purchase", "Satın alma", "event", "purchase")]:
-                c.execute("INSERT INTO funnel_steps (site_id,idx,key,name,kind,match) VALUES (%s,%s,%s,%s,%s,%s)",
-                          (SITE, idx, key, nm, kind, match))
-            with c.cursor().copy("COPY visitors (id,site_id,first_seen,first_ad_id,first_source) FROM STDIN") as cp:
-                for vid, v in visitors.items():
-                    cp.write_row((vid, SITE, v["first_seen"], v["first_ad"], v["first_source"]))
-            cols = ("id,site_id,visitor_id,started_at,ended_at,landing_url,landing_path,referrer,ad_id,adset_id,campaign_id,"
-                    "utm_source,utm_medium,utm_campaign,fbclid,source,device,browser,os,screen_w,in_app_browser,page_count,"
-                    "event_count,has_rage_click,has_error,has_recording,is_synthetic")
-            with c.cursor().copy(f"COPY sessions ({cols}) FROM STDIN") as cp:
-                for r in sessions:
-                    cp.write_row(r)
-            with c.cursor().copy("COPY events (site_id,session_id,visitor_id,ts,type,path,title,ad_id,device,selector,"
-                                 "text,x,y,page_w,page_h,scroll_pct,props) FROM STDIN") as cp:
-                for r in events:
-                    cp.write_row(r)
+    return {"as_of": now, "visitors": visitors, "sessions": sessions, "events": events}
+
+
+def write_generated(data: dict, c) -> dict:
+    """Replace seed-owned data only. Caller holds the transaction and maintenance locks."""
+    visitors, sessions, events = data["visitors"], data["sessions"], data["events"]
+    ids, vids = [r[0] for r in sessions], list(visitors)
+    if c.execute("SELECT 1 FROM sessions WHERE id=ANY(%s) AND (site_id<>%s OR NOT is_synthetic) LIMIT 1", (ids, SITE)).fetchone():
+        raise ValueError("Seed session ID collision with protected data")
+    if c.execute("SELECT 1 FROM visitors v WHERE v.id=ANY(%s) AND (v.site_id<>%s OR EXISTS "
+                 "(SELECT 1 FROM sessions s WHERE s.visitor_id=v.id AND NOT s.is_synthetic)) LIMIT 1", (vids, SITE)).fetchone():
+        raise ValueError("Seed visitor ID collision with protected data")
+    old = [r["id"] for r in c.execute("SELECT id FROM sessions WHERE site_id=%s AND is_synthetic", (SITE,))]
+    old_visitors = [r["visitor_id"] for r in c.execute("SELECT DISTINCT visitor_id FROM sessions WHERE site_id=%s AND is_synthetic", (SITE,))]
+    c.execute("INSERT INTO sites (id,name,domain,is_sample,first_event_at) VALUES (%s,%s,%s,true,%s) "
+              "ON CONFLICT (id) DO UPDATE SET is_sample=true,name=EXCLUDED.name,domain=EXCLUDED.domain, "
+              "first_event_at=LEAST(sites.first_event_at,EXCLUDED.first_event_at)",
+              (SITE, "Lina Studio", "lina-studio.example", min(r[3] for r in sessions)))
+    c.execute("DELETE FROM findings WHERE site_id=%s AND origin='seed'", (SITE,))
+    c.execute("DELETE FROM sessions WHERE site_id=%s AND is_synthetic", (SITE,))
+    c.execute("DELETE FROM visitors v WHERE site_id=%s AND id=ANY(%s) AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.visitor_id=v.id)", (SITE, old_visitors))
+    c.execute("UPDATE goals SET is_primary=false WHERE site_id=%s AND is_primary", (SITE,))
+    for name, match, primary, sort in [("Satın alma", "purchase", True, 1), ("Sepete ekleme", "add_to_cart", False, 2),
+                                      ("Bülten kaydı", "form_submit", False, 3)]:
+        goal = c.execute("SELECT id FROM goals WHERE site_id=%s AND kind='event' AND match=%s ORDER BY id LIMIT 1", (SITE, match)).fetchone()
+        action = default_meta_action_type("event", match)
+        if goal:
+            c.execute("UPDATE goals SET name=%s,is_primary=%s,sort=%s,meta_action_type=%s WHERE id=%s",
+                      (name, primary, sort, action, goal["id"]))
+        else:
+            c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort,meta_action_type) VALUES (%s,%s,'event',%s,%s,%s,%s)",
+                      (SITE, name, match, primary, sort, action))
+    for idx, key, name, kind, match in [(0, "landing", "İniş", "session", None), (1, "product", "Ürün", "event", "view_item"),
+                                       (2, "cart", "Sepet", "event", "add_to_cart"),
+                                       (3, "checkout", "Ödeme", "event", "begin_checkout"),
+                                       (4, "purchase", "Satın alma", "event", "purchase")]:
+        c.execute("INSERT INTO funnel_steps (site_id,idx,key,name,kind,match) VALUES (%s,%s,%s,%s,%s,%s) "
+                  "ON CONFLICT (site_id,idx) DO UPDATE SET key=EXCLUDED.key,name=EXCLUDED.name,kind=EXCLUDED.kind,match=EXCLUDED.match",
+                  (SITE, idx, key, name, kind, match))
+    with c.cursor().copy("COPY visitors (id,site_id,first_seen,first_ad_id,first_source) FROM STDIN") as cp:
+        for vid, v in visitors.items():
+            cp.write_row((vid, SITE, v["first_seen"], v["first_ad"], v["first_source"]))
+    cols = ("id,site_id,visitor_id,started_at,ended_at,landing_url,landing_path,referrer,ad_id,adset_id,campaign_id,"
+            "utm_source,utm_medium,utm_campaign,fbclid,source,device,browser,os,screen_w,in_app_browser,page_count,"
+            "event_count,has_rage_click,has_error,has_recording,is_synthetic")
+    with c.cursor().copy(f"COPY sessions ({cols}) FROM STDIN") as cp:
+        for r in sessions:
+            cp.write_row(r)
+    with c.cursor().copy("COPY events (site_id,session_id,visitor_id,ts,type,path,title,ad_id,device,selector,"
+                         "text,x,y,page_w,page_h,scroll_pct,props) FROM STDIN") as cp:
+        for r in events:
+            cp.write_row(r)
+    c.execute("DELETE FROM meta_oauth_states WHERE site_id=%s", (SITE,))
     from .meta_demo import seed_meta
-    seed_meta(verbose)
+    seed_meta(False, connection=c)
+    return {"sessions": len(sessions), "events": len(events), "visitors": len(visitors), "old_synthetic_ids": old}
+
+
+def run(verbose: bool = True, now: datetime | None = None) -> dict:
+    """Internal fixture helper (tests). Public CLI requires a reviewed manifest. Also attaches recording templates."""
+    t_start = time.time()
+    init_schema()
+    data = generate(now)
+    from ..db import using_connection
+    with conn() as c, c.transaction(), using_connection(c):
+        from .maintenance import lock_tables
+        lock_tables(c)
+        result = write_generated(data, c)
+        from .findings import seed_findings
+        seed_findings(data["as_of"])
+    from .maintenance import remove_old_synthetic_files
+    from .record import attach
+    # Same order as the reviewed apply: attach new recordings first, then drop the replaced sessions' folders.
+    result["recordings"] = attach(verbose=False)
+    remove_old_synthetic_files(result.pop("old_synthetic_ids"), [r[0] for r in data["sessions"]])
+    result["seconds"] = time.time() - t_start
     if verbose:
-        print(f"seeded {len(sessions)} sessions, {len(events)} events, {len(visitors)} visitors "
-              f"in {time.time() - t_start:.1f}s")
-    return {"sessions": len(sessions), "events": len(events), "visitors": len(visitors), "seconds": time.time() - t_start}
+        print(f"seeded {result['sessions']} sessions, {result['events']} events, {result['visitors']} visitors")
+    return result

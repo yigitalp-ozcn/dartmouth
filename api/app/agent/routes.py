@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from .. import query as q
 from ..db import fetchall, fetchone
 from ..query.core import iso
+from ..meta import store as meta_store
 from . import chat as chat_mod, model as M, tools as T
 
 router = APIRouter()
@@ -141,18 +142,42 @@ def status(site: str | None = None, date_from: date | None = Query(None, alias="
     out = {"llm": on, "model": M.model_name(), "mode": "llm" if on else "off"}
     if site:
         _site(site)
-        rows, _ = T.ad_table(T.base_filters(site, date_from, date_to))
-        ready = any(r["loss_status"] == "ok" for r in rows)
-        out.update(ready=ready, reason=None if ready else T.NO_DATA)
+        out.update(_readiness(site, date_from, date_to))
     return out
+
+
+def _readiness(site, date_from=None, date_to=None):
+    meta = meta_store.status(site)
+    if not meta["connected"]:
+        code, reason = "not_connected", "Meta hesabı bağlı değil."
+    elif not meta["account"]:
+        code, reason = "account_not_selected", "Reklam hesabı seçilmedi"
+    else:
+        rows, _ = T.ad_table(T.base_filters(site, date_from, date_to))
+        if any(r["loss_status"] == "ok" for r in rows):
+            return {"ready": True, "reason": None, "reason_code": None}
+        # no_data: nothing to judge yet (never synced, or no ad has spend or sessions in the period).
+        # insufficient_data: data exists but no ad reaches LOW_DATA_MIN sessions with spend (metrics.md).
+        has_data = any((r.get("spend") or 0) > 0 or (r.get("sessions") or 0) > 0 for r in rows)
+        if meta["last_sync_at"] is None and not has_data:
+            code, reason = "no_data", "Meta verisi henüz senkronize edilmedi."
+        elif not has_data:
+            code, reason = "no_data", "Seçili dönemde harcaması ya da oturumu olan reklam yok."
+        else:
+            code, reason = "insufficient_data", T.NO_DATA
+    return {"ready": False, "reason": reason, "reason_code": code}
 
 
 @router.get("/api/agent/suggestions")
 def suggestions(site: str, date_from: date | None = Query(None, alias="from"),
-                date_to: date | None = Query(None, alias="to")):
+                date_to: date | None = Query(None, alias="to"), page: str | None = None,
+                path: str | None = Query(None, max_length=2048)):
     """Names from the site's own data for the panel's suggested questions (api.md): never a sample ad name
     on a site that does not have that ad."""
     _site(site)
+    screen = page or "overview"
+    if screen not in PAGES:
+        raise HTTPException(422, "unknown page")
     f = q.Filters(site=site, date_from=date_from, date_to=date_to).resolved()
     ads = [a for c in q.meta_campaigns(f)["campaigns"] for s in c["adsets"] for a in s["ads"]]
     ad = None
@@ -167,7 +192,25 @@ def suggestions(site: str, date_from: date | None = Query(None, alias="from"),
             ad = {"id": row["key"], "name": T.ad_names(site).get(row["key"]) or row["key"]}
     pages = q.heatmap_pages(f)
     goal = q.primary_goal(site)
-    return {"ad": ad, "page": pages[0]["path"] if pages else None, "goal": goal["name"] if goal else None}
+    selected_path = path if path and path.startswith("/") else (pages[0]["path"] if pages else "/")
+    questions = {
+        "overview": ["Hangi kaynaktan gelenler hedefe ulaşıyor?", "Ziyaretçiler en çok hangi adımda çıkıyor?"],
+        "campaigns": ["Hangi trafik kaynağı en çok hedef getiriyor?", "Trafik kaynakları arasında dönüşüm farkı var mı?"],
+        "compare": ["Hangi kaynak mobilde kötü?", "Masaüstü ile mobil farkı nereden geliyor?"],
+        "funnel": ["Mobilde en çok nerede kaybediyoruz?", "Ziyaretçiler en çok hangi adımda çıkıyor?"],
+        "sessions": ["Öfkeli tıklama olan oturumlarda ortak ne var?", "Hedefe ulaşmayan oturumlar nerede bitiyor?"],
+        "reports": ["Hangi kaynakta hedefe ulaşan oturum daha fazla?", "Hedef dönüşümleri önceki döneme göre nasıl değişti?"],
+        "journeys": ["İlk temas hangi kaynaklardan geliyor?", "Dönüşümden önceki son temas hangi kaynaklardan geliyor?"],
+        "paths": ["Ziyaretçiler en çok hangi sayfadan çıkıyor?", "Hedeften önce en çok hangi sayfalar görülüyor?"],
+        "heatmap": [f"{selected_path} sayfasında insanlar nereye tıklıyor?", f"{selected_path} sayfasının ne kadarı görülüyor?"],
+        "events": ["En çok hangi olaylar gerçekleşiyor?", "Hedef olayları hangi sayfalarda gerçekleşiyor?"],
+        "settings": [],
+        "agent": ["Hangi kaynaktan gelenler hedefe ulaşıyor?", "Ziyaretçiler en çok hangi adımda çıkıyor?"],
+    }[screen]
+    if screen in ("overview", "campaigns", "agent") and _readiness(site, date_from, date_to)["ready"]:
+        questions = ["En çok para kaybettiren reklam hangisi?", "Hangi kampanya en çok hedef getiriyor?"]
+    return {"ad": ad, "page": selected_path if path else (pages[0]["path"] if pages else None),
+            "goal": goal["name"] if goal else None, "questions": questions}
 
 
 @router.get("/api/findings")

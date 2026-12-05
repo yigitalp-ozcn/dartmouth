@@ -1,8 +1,8 @@
 /* Lina Studio demo store: shared chrome, cart (localStorage) and per-page behaviour. */
 (function () {
   var PRODUCTS = {
-    kaban: { id: 'kaban', name: 'Kış Kabanı', price: 89.9, art: 'kaban', url: '/store/products/kaban/' },
-    triko: { id: 'triko', name: 'Triko Kazak', price: 49.9, art: 'triko', url: '/store/products/triko/' }
+    kaban: { id: 'kaban', name: 'Kış Kabanı', price: 2890, art: 'kaban', url: '/store/products/kaban/' },
+    triko: { id: 'triko', name: 'Triko Kazak', price: 1590, art: 'triko', url: '/store/products/triko/' }
   };
   var ART = {
     kaban: '<svg viewBox="0 0 200 260"><path d="M70 20 L100 34 L130 20 L176 52 L190 130 L160 136 L156 250 L44 250 L40 136 L10 130 L24 52 Z" fill="#3b2a20"/><path d="M100 34 L100 250" stroke="#8a6a50" stroke-width="3"/><circle cx="92" cy="90" r="4" fill="#d9c3a5"/><circle cx="92" cy="140" r="4" fill="#d9c3a5"/><circle cx="92" cy="190" r="4" fill="#d9c3a5"/></svg>',
@@ -10,10 +10,21 @@
   };
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
-  var money = function (n) { return '$' + n.toFixed(2); };
+  var money = function (n) { return n.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY', minimumFractionDigits: 0, maximumFractionDigits: 2 }); };
   var track = function (n, p) { if (window.postclick) window.postclick.track(n, p); else (window.__pcq = window.__pcq || []).push([n, p]); };
 
-  function getCart() { try { return JSON.parse(localStorage.getItem('ls_cart') || '[]'); } catch (e) { return []; } }
+  function getCart() {
+    try {
+      var saved = JSON.parse(localStorage.getItem('ls_cart') || '[]');
+      if (!Array.isArray(saved)) return [];
+      // Legacy USD carts store prices: always resolve current catalogue values.
+      return saved.filter(function (i) { return i && PRODUCTS[i.id]; }).map(function (i) {
+        var p = PRODUCTS[i.id];
+        return { id: p.id, name: p.name, price: p.price, art: p.art, size: i.size,
+          qty: Math.max(1, Math.min(99, Math.floor(Number(i.qty) || 1))) };
+      });
+    } catch (e) { return []; }
+  }
   function setCart(c) { localStorage.setItem('ls_cart', JSON.stringify(c)); }
   function cartTotal(c) { return c.reduce(function (s, i) { return s + i.price * i.qty; }, 0); }
 
@@ -54,7 +65,7 @@
   // ---- product pages ----
   if (page === 'product') {
     var pid = document.body.getAttribute('data-product'), p = PRODUCTS[pid], size = null;
-    track('view_item', { item_id: pid, name: p.name, value: p.price });
+    track('view_item', { item_id: pid, name: p.name, value: p.price, currency: 'TRY' });
     $$('.size').forEach(function (b) {
       b.addEventListener('click', function () {
         size = b.getAttribute('data-size');
@@ -67,7 +78,7 @@
       var cart = getCart(), line = cart.filter(function (i) { return i.id === pid && i.size === size; })[0];
       if (line) line.qty++; else cart.push({ id: pid, name: p.name, price: p.price, size: size, qty: 1, art: p.art });
       setCart(cart); refreshCount();
-      track('add_to_cart', { item_id: pid, name: p.name, size: size, value: p.price });
+      track('add_to_cart', { item_id: pid, name: p.name, size: size, value: p.price, currency: 'TRY' });
       toast('Sepete eklendi <a href="/store/cart/">Sepete git</a>');
     });
     var modal = $('#size-modal');
@@ -107,10 +118,10 @@
   if (page === 'checkout') {
     var cart2 = getCart(), total = cartTotal(cart2);
     $('#order-total').textContent = money(total);
-    track('begin_checkout', { value: total, items: cart2.length });
+    track('begin_checkout', { value: total, currency: 'TRY', items: cart2.length });
     var paid = false;
     $('#card').addEventListener('focus', function () {
-      if (!paid) { paid = true; track('add_payment_info', { value: total }); }
+      if (!paid) { paid = true; track('add_payment_info', { value: total, currency: 'TRY' }); }
     });
     $('#checkout-form').addEventListener('submit', function (e) {
       e.preventDefault();
@@ -120,7 +131,7 @@
         var token = window.__applePayToken;
         throw new TypeError("Cannot read properties of undefined (reading 'paymentToken'): " + token.paymentToken);
       }
-      localStorage.setItem('ls_order', JSON.stringify({ value: total, ts: Date.now() }));
+      localStorage.setItem('ls_order_v2', JSON.stringify({ value: total, currency: 'TRY', ts: Date.now() }));
       setCart([]);
       location.href = '/store/thanks/';
     });
@@ -128,8 +139,8 @@
 
   // ---- thanks ----
   if (page === 'thanks') {
-    var o; try { o = JSON.parse(localStorage.getItem('ls_order') || 'null'); } catch (e) {}
-    if (o) { track('purchase', { value: o.value, currency: 'USD' }); localStorage.removeItem('ls_order'); }
+    var o; try { o = JSON.parse(localStorage.getItem('ls_order_v2') || 'null'); } catch (e) {}
+    if (o && o.currency === 'TRY') { track('purchase', { value: o.value, currency: 'TRY' }); localStorage.removeItem('ls_order_v2'); }
     $('#order-no').textContent = 'LS-' + Math.floor(100000 + Math.random() * 900000);
   }
 })();

@@ -3,6 +3,7 @@ from ..db import fetchall, fetchone
 from .core import (DEVICE_LABELS, LOW_DATA_MIN, Filters, day_bucket, delta, delta_pp, get_goals, get_steps, goal_sql,
                    iso, low, num, period_days, primary_goal, ratio, step_selects, where)
 from .privacy import privacy_info
+from .labels import attribution_label
 
 
 # ---------------- findings (agent output; read) ----------------
@@ -104,7 +105,7 @@ def funnel(f: Filters, breakdown: str | None = None) -> dict:
         rows = fetchall(f"SELECT {col} AS k, {sums} {base} GROUP BY 1", params)
         for r in sorted(rows, key=lambda r: -r[f"r{steps[0]['idx']}"]):
             label = (DEVICE_LABELS.get(r["k"], r["k"]) if breakdown == "device"
-                     else r["k"] or "Belirtilmemiş")
+                     else attribution_label("ad", r["k"]))
             out["breakdown"].append({"key": r["k"], "label": label, "steps": _funnel_steps(r, steps)})
     return out
 

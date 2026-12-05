@@ -191,8 +191,9 @@ def _labels(site: str, fields: list[str]) -> dict:
 
 
 def _label(field: str, key: str | None, names: dict) -> str:
-    if key is None:
-        return "Reklamsız / bilinmiyor" if field in AD_DIMS else "Belirtilmemiş"
+    from .labels import attribution_label
+    if not key or field == "source":
+        return attribution_label(field, key)
     if field == "device":
         return DEVICE_LABELS.get(key, key)
     if field == "in_app_browser":

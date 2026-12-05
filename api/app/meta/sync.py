@@ -156,8 +156,9 @@ def write_insights(site: str, account_id: str, rows: list[dict], since: date, un
 
 def sync_site(site: str, now: datetime | None = None, on_locked=None) -> dict:
     """Run one sync. Returns a summary; raises SyncSkipped when nothing can run. Meta errors are recorded."""
+    from .policy import is_sample
     row = store.get_connection(site)
-    if row and row["source"] == "sample":
+    if is_sample(site) or (row and row["source"] == "sample"):
         raise SyncSkipped("sample")
     if not store.is_connected(row):
         raise SyncSkipped("not_connected")
@@ -213,4 +214,5 @@ def start_background(site: str, wait_s: float = 2.0) -> threading.Thread:
 def due_sites() -> list[str]:
     return [r["site_id"] for r in fetchall(
         "SELECT c.site_id FROM meta_connections c JOIN meta_ad_accounts a ON a.site_id=c.site_id AND a.is_selected "
-        "WHERE c.source <> 'sample' AND c.token_encrypted IS NOT NULL AND c.disconnected_at IS NULL")]
+        "JOIN sites s ON s.id=c.site_id WHERE NOT s.is_sample AND s.id <> 'demo' "
+        "AND c.source <> 'sample' AND c.token_encrypted IS NOT NULL AND c.disconnected_at IS NULL")]

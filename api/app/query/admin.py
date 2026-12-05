@@ -1,7 +1,9 @@
 """Sites, goals, saved reports (CRUD-ish; still the single data layer)."""
 import json
+import os
 import re
 import secrets
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..config import PUBLIC_API_URL
@@ -15,9 +17,19 @@ DEFAULT_STEPS = [(0, "landing", "İniş", "session", None), (1, "product", "Ür�
 
 
 # ---------- sites ----------
+def automatic_domains(site_id: str) -> list[str]:
+    """Hosts accepted without being listed: the demo store, served from PUBLIC_API_URL. Empty when that is unset
+    (never a localhost fallback); the internal STORE_URL is never exposed."""
+    if site_id != "demo":
+        return []
+    host = urlparse((os.getenv("PUBLIC_API_URL") or "").strip()).hostname
+    return [host] if host else []
+
+
 def _site(r: dict) -> dict:
     return {"id": r["id"], "name": r["name"], "domain": r["domain"], "extra_domains": list(r["extra_domains"] or []),
             "timezone": r["timezone"], "is_sample": r["is_sample"], "first_event_at": iso(r["first_event_at"]),
+            "automatic_domains": automatic_domains(r["id"]),
             "rejected_count": r["rejected_count"], "rejected_last_at": iso(r["rejected_last_at"]),
             "consent_mode": r["consent_mode"], "consent_mode_changed_at": iso(r["consent_mode_changed_at"]),
             "retention_days": r["retention_days"], "recording_retention_days": r["recording_retention_days"]}
@@ -116,9 +128,9 @@ DEMO_GOALS = [("Satın alma", "event", "purchase", True, 1), ("Sepete ekleme", "
 
 def ensure_demo_site() -> None:
     """The demo store's tracker posts to site 'demo': create it on startup if missing, so its events are
-    accepted before (or without) `python -m app.seed`. An existing row, seeded or not, is left alone."""
+    accepted before (or without) `python -m app.seed`. An existing row, seeded or not, is left alone (seed apply converts it). The new row is a sample site."""
     with conn() as c, c.transaction():
-        created = c.execute("INSERT INTO sites (id,name,domain) VALUES ('demo','Lina Studio','lina-studio.example') "
+        created = c.execute("INSERT INTO sites (id,name,domain,is_sample) VALUES ('demo','Lina Studio','lina-studio.example',true) "
                             "ON CONFLICT (id) DO NOTHING RETURNING id").fetchone()
         if not created:
             return
@@ -135,15 +147,19 @@ def setup(site_id: str) -> dict | None:
     if not r:
         return None
     goals = fetchone("SELECT count(*) n FROM goals WHERE site_id=%(i)s", {"i": site_id})["n"]
-    meta = fetchone("SELECT 1 AS x FROM meta_connections WHERE site_id=%(i)s AND disconnected_at IS NULL",
+    connected = fetchone("SELECT 1 AS x FROM meta_connections WHERE site_id=%(i)s AND disconnected_at IS NULL "
+                        "AND (source='sample' OR token_encrypted IS NOT NULL)",
                     {"i": site_id}) is not None
+    selected = fetchone("SELECT 1 AS x FROM meta_ad_accounts WHERE site_id=%(i)s AND is_selected", {"i": site_id}) is not None
+    meta = connected and selected
     snippet = f'<script async src="{PUBLIC_API_URL}/t.js" data-site="{site_id}"></script>'
     # same four steps, same order as the /setup wizard (design.md, "Setup")
     return {"snippet": snippet, "first_event_at": iso(r["first_event_at"]),
             "checklist": [
                 {"key": "snippet", "label": "Takip kodunu kur", "done": r["first_event_at"] is not None},
                 {"key": "goal", "label": "Hedef tanımla", "done": goals > 0},
-                {"key": "meta", "label": "Meta hesabını bağla", "done": meta or r["meta_skipped"]},
+                {"key": "meta", "label": "Reklam hesabını seç" if connected and not selected else "Meta hesabını bağla",
+                 "done": meta or r["meta_skipped"]},
                 {"key": "url_params", "label": "URL parametrelerini kopyala",
                  "done": r["url_params_copied_at"] is not None}]}
 

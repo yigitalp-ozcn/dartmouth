@@ -14,7 +14,7 @@ DEMO_STORE_DIR = Path(os.getenv("DEMO_STORE_DIR", str(ROOT / "demo-store")))
 COLLECT_ALLOW_LOCALHOST = os.getenv("COLLECT_ALLOW_LOCALHOST", "") in ("1", "true", "yes")
 TRACKER_JS = Path(os.getenv("TRACKER_JS", str(ROOT / "tracker" / "dist" / "t.js")))
 
-DATA_DIR.mkdir(parents=True, exist_ok=True)
+# Writers create their own directories. Importing settings must remain read-only (maintenance previews).
 
 # ---------- panel access ----------
 PANEL_PASSWORD = os.getenv("PANEL_PASSWORD", "")  # empty = protection off (local development)

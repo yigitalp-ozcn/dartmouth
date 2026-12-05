@@ -6,7 +6,7 @@ import math
 import os
 import re
 from datetime import datetime, timezone
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urljoin, parse_qsl, urlencode, urlunparse
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
@@ -16,6 +16,7 @@ from user_agents import parse as parse_ua
 
 from ..config import COLLECT_ALLOW_LOCALHOST, DATA_DIR, DEMO_STORE_DIR, PUBLIC_API_URL, TRACKER_JS
 from ..db import conn
+from ..pageviews import instance_keys
 
 router = APIRouter()
 log = logging.getLogger("postclick.collect")
@@ -142,6 +143,62 @@ def _valid_events(raw_events: list, now: datetime) -> list[tuple[Ev, datetime]]:
             continue
         out.append((e, _parse_ts(e.ts, now)))
     return out
+
+
+def _event_props(props: dict | None, base_url: str | None) -> dict:
+    out = dict(props or {})
+    page_id = out.get("page_view_id")
+    if page_id is not None:
+        if isinstance(page_id, str) and SAFE_ID.fullmatch(page_id):
+            out["page_view_id"] = page_id
+        else:
+            out.pop("page_view_id", None)
+    if "href" in out:
+        out["href"] = ""
+        href = (props or {}).get("href")
+        if isinstance(href, str):
+            try:
+                target = urlparse(urljoin(base_url or "", href))
+                base = urlparse(base_url or "")
+                if target.scheme in ("http", "https") and target.hostname and not target.username and not target.password:
+                    query = urlencode([(key, value) for key, value in parse_qsl(target.query)
+                                       if (key.startswith("utm_") or key in ("ad_id", "adset_id", "campaign_id", "fbclid"))])
+                    if (target.scheme, target.netloc) != (base.scheme, base.netloc):
+                        query = ""
+                    out["href"] = urlunparse(target._replace(query=query, fragment=""))[:2048]
+            except ValueError:
+                pass
+    return out
+
+
+def _accepted_events(c, body: CollectBody, events: list[tuple[Ev, datetime]]) -> list[tuple[Ev, datetime]]:
+    """Session is locked by the caller, so concurrent batches share one high-water mark."""
+    prior = c.execute("SELECT id,ts,type,path,scroll_pct,props FROM events WHERE session_id=%s "
+                      "AND type IN ('page_view','scroll') ORDER BY ts,id", (body.session_id,)).fetchall()
+    pending = []
+    for index, (event, ts) in enumerate(events):
+        event.props = _event_props(event.props, body.context.url)
+        pending.append({"id": "incoming:" + str(index), "ts": ts, "type": event.type,
+                        "path": (event.path or "").split("?")[0][:300] or None,
+                        "scroll_pct": _clamp(event.scroll_pct, 0, 100), "props": event.props,
+                        "incoming": index})
+    combined = sorted([*prior, *pending], key=lambda row: (row["ts"],
+                      (1, row["incoming"]) if "incoming" in row else (0, row["id"])))
+    keys = instance_keys(combined)
+    maxima = {}
+    for row, key in zip(combined, keys):
+        if "incoming" not in row and row["type"] == "scroll" and key is not None and row["scroll_pct"] is not None:
+            maxima[key] = max(maxima.get(key, -1), row["scroll_pct"])
+    accepted = set()
+    for row, key in zip(combined, keys):
+        if "incoming" not in row:
+            continue
+        if row["type"] == "scroll" and key is not None and row["scroll_pct"] is not None:
+            if row["scroll_pct"] <= maxima.get(key, -1):
+                continue
+            maxima[key] = row["scroll_pct"]
+        accepted.add(row["incoming"])
+    return [event for index, event in enumerate(events) if index in accepted]
 
 
 def _parse_ts(s: str | None, now: datetime) -> datetime:
@@ -367,7 +424,8 @@ def _collect(b: CollectBody, request: Request):
         landing_path = pv or (urlparse(url).path if url else None)
         _ensure_session(c, site, b.session_id, b.visitor_id, first_ts, ua_str, b.context.referrer,
                         attr, url, landing_path, sw, _is_test(request, b.context.test))
-        srow = c.execute("SELECT source, device FROM sessions WHERE id=%(i)s", {"i": b.session_id}).fetchone()
+        srow = c.execute("SELECT source, device FROM sessions WHERE id=%(i)s FOR UPDATE", {"i": b.session_id}).fetchone()
+        evs = _accepted_events(c, b, evs)
         c.execute(
             """INSERT INTO visitors (id, site_id, first_seen, first_ad_id, first_source)
                VALUES (%(v)s,%(s)s,%(t)s,%(ad)s,%(src)s)

@@ -6,6 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from ..config import DATA_DIR
 from ..db import fetchall, fetchone
+from ..pageviews import canonical_timeline
 from .core import (LOW_DATA_MIN, BadQuery, Filters, DEVICE_LABELS, countable, day_bucket, get_goals, get_steps, goal_sql,
                    iso, low, period_bounds, period_days, primary_goal, ratio, step_selects, where)
 
@@ -130,8 +131,8 @@ def session_detail(session_id: str) -> dict | None:
                        "type": e["type"], "path": e["path"], "selector": e["selector"], "text": e["text"],
                        "x": e["x"], "y": e["y"], "props": props})
     out["events"] = events
-    out["timeline_text"] = "\n".join(timeline_line(e) for e in events if e["type"] != "scroll"
-                                     or e["props"].get("scroll_pct") in (50, 100))
+    out["timeline_events"] = canonical_timeline(events)
+    out["timeline_text"] = "\n".join(timeline_line(e) for e in out["timeline_events"])
     return out
 
 
@@ -169,12 +170,12 @@ def recording(session_id: str, site: str | None = None) -> dict | None:
 COMPARE_DIMS = ("ad", "adset", "campaign", "utm_campaign", "device", "source", "browser", "landing_path", "funnel_step")
 DIM_ALIAS = {"ad_id": "ad"}
 METRICS = ("conversion", "visitors", "events", "reach")
-NO_AD = "Reklamsız / bilinmiyor"
+from .labels import NO_AD, attribution_label
 
 
 def _label(dim, value, names: dict | None = None):
-    if value is None:
-        return NO_AD if dim in ("ad", "adset", "campaign") else "Belirtilmemiş"
+    if not value or dim == "source":
+        return attribution_label(dim, value)
     if dim == "device":
         return DEVICE_LABELS.get(value, value)
     return (names or {}).get(value) or value

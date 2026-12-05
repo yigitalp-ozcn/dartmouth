@@ -43,6 +43,9 @@ def is_connected(row: dict | None) -> bool:
 
 def save_connection(site: str, *, token: str, source: str, meta_user_id: str | None,
                     expires_at: datetime | None, permissions: list, warning: str | None = None) -> None:
+    from .policy import is_sample, SAMPLE_MESSAGE
+    if is_sample(site):
+        raise ValueError(SAMPLE_MESSAGE)
     blob = crypto.encrypt(token)
     with conn() as c:
         c.execute(
@@ -57,6 +60,9 @@ def save_connection(site: str, *, token: str, source: str, meta_user_id: str | N
 
 
 def get_token(site: str) -> str | None:
+    from .policy import is_sample
+    if is_sample(site):
+        return None
     row = get_connection(site)
     if not is_connected(row) or row["source"] == "sample":
         return None

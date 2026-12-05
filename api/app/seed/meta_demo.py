@@ -10,6 +10,7 @@ purchases, the knitwear ad's Pixel misses half of them, everything else is about
 import json
 import random
 from collections import Counter
+from contextlib import nullcontext
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -41,9 +42,9 @@ ADS = {
 }
 
 
-def seed_meta(verbose: bool = True) -> int:
+def seed_meta(verbose: bool = True, *, connection=None) -> int:
     rng = random.Random(2026)
-    with conn() as c, c.transaction():
+    with (nullcontext(connection) if connection is not None else conn()) as c, c.transaction():
         c.execute("DELETE FROM meta_connections WHERE site_id=%s", (SITE,))
         for t in ("meta_insights_daily", "meta_ads", "meta_adsets", "meta_campaigns", "meta_ad_accounts"):
             c.execute(f"DELETE FROM {t} WHERE site_id=%s", (SITE,))
@@ -67,7 +68,7 @@ def seed_meta(verbose: bool = True) -> int:
         tz, buckets, goals = ZoneInfo(TZ), Counter(), Counter()
         for s in c.execute("SELECT s.ad_id, s.started_at, ARRAY(SELECT DISTINCT e.type FROM events e "
                            "WHERE e.session_id=s.id AND e.type = ANY(%s)) AS hit FROM sessions s "
-                           "WHERE s.site_id=%s AND s.ad_id = ANY(%s)", (list(EVENT_ACTIONS), SITE, list(ADS))):
+                            "WHERE s.site_id=%s AND s.is_synthetic AND s.ad_id = ANY(%s)", (list(EVENT_ACTIONS), SITE, list(ADS))):
             key = (s["ad_id"], s["started_at"].astimezone(tz).date())
             buckets[key] += 1
             for ev in s["hit"]:

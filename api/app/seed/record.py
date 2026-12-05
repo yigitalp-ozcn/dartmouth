@@ -1,6 +1,7 @@
 """Real rrweb recordings for the sample data.
 
-  python -m app.seed.record [--force]   drive the demo store with Playwright, save templates
+  python -m app.seed.record                    preview template inventory only
+  python -m app.seed.record --apply [--force]   generate templates in an isolated recording rig
   attach()                              (called by `python -m app.seed`) copy templates to demo sessions
 
 Templates live in data/templates/<persona>/<run>/ (00000.json.gz ... + meta.json).
@@ -253,7 +254,11 @@ def _load_templates() -> dict[str, list[dict]]:
         return out
     for name in PERSONAS:
         for d in sorted((TEMPLATES / name).glob("*/meta.json")):
+            if d.is_symlink() or not d.resolve().is_relative_to(TEMPLATES.resolve()):
+                raise ValueError("Unsafe recording template path")
             m = json.loads(d.read_text(encoding="utf-8"))
+            if not isinstance(m, dict) or not isinstance(m.get("events"), list) or "first_ts" not in m:
+                raise ValueError("Invalid recording template metadata")
             m["dir"] = d.parent
             out.setdefault(name, []).append(m)
     return out
@@ -275,21 +280,26 @@ def _persona_for(s: dict, evtypes: set[str]) -> str | None:
 
 
 def attach(site: str = "demo", verbose: bool = True) -> int:
+    if site != "demo":
+        raise ValueError("Recording templates can only be attached to synthetic demo sessions")
     tpl = _load_templates()
     if not tpl:
-        print("no recording templates; run `python -m app.seed.record` then re-run the seed")
+        if verbose:
+            print("no recording templates; generate them in an isolated rig before reviewing a seed plan")
         return 0
     rng = random.Random(7)
-    rows = fetchall("SELECT s.id,s.started_at,s.device,s.browser,s.ad_id,s.has_rage_click,s.has_error,s.page_count,"
-                    "s.landing_path FROM sessions s WHERE s.site_id=%(s)s AND s.is_synthetic ORDER BY s.id", {"s": site})
-    types: dict[str, dict[str, int]] = {}
-    for r in fetchall("SELECT session_id,type,min(extract(epoch from ts)*1000)::bigint AS ms FROM events "
-                      "WHERE site_id=%(s)s AND type IN ('purchase','add_to_cart','size_chart_open','js_error','view_item') "
-                      "GROUP BY 1,2", {"s": site}):
-        types.setdefault(r["session_id"], {})[r["type"]] = r["ms"]
     n = 0
     with conn() as c:
         with c.transaction():
+            c.execute("SET LOCAL lock_timeout='10s'")
+            c.execute("LOCK TABLE sessions,events,recording_chunks IN SHARE ROW EXCLUSIVE MODE")
+            rows = list(c.execute("SELECT s.id,s.started_at,s.device,s.browser,s.ad_id,s.has_rage_click,s.has_error,s.page_count,"
+                                  "s.landing_path FROM sessions s WHERE s.site_id=%(s)s AND s.is_synthetic ORDER BY s.id", {"s": site}))
+            types: dict[str, dict[str, int]] = {}
+            for r in c.execute("SELECT e.session_id,e.type,min(extract(epoch from e.ts)*1000)::bigint AS ms FROM events e "
+                               "JOIN sessions s ON s.id=e.session_id WHERE s.site_id=%(s)s AND s.is_synthetic "
+                               "AND e.type IN ('purchase','add_to_cart','size_chart_open','js_error','view_item') GROUP BY 1,2", {"s": site}):
+                types.setdefault(r["session_id"], {})[r["type"]] = r["ms"]
             c.execute("DELETE FROM recording_chunks WHERE session_id IN (SELECT id FROM sessions WHERE site_id=%s AND is_synthetic)", (site,))
             c.execute("UPDATE sessions SET has_recording=false, has_full_snapshot=false "
                       "WHERE site_id=%s AND is_synthetic", (site,))
@@ -308,10 +318,14 @@ def attach(site: str = "demo", verbose: bool = True) -> int:
                 else:
                     shift = started - m["first_ts"]
                 out = DATA_DIR / "recordings" / sid
+                if out.is_symlink() or not out.resolve().is_relative_to((DATA_DIR / "recordings").resolve()):
+                    raise ValueError("Unsafe synthetic recording path")
                 shutil.rmtree(out, ignore_errors=True)
                 out.mkdir(parents=True)
                 full = False
                 for seq, src in enumerate(sorted(m["dir"].glob("*.json.gz"))):
+                    if src.is_symlink() or not src.resolve().is_relative_to(TEMPLATES.resolve()):
+                        raise ValueError("Unsafe recording template chunk path")
                     with gzip.open(src, "rt", encoding="utf-8") as fh:
                         data = json.load(fh)
                     for e in data:
@@ -332,6 +346,9 @@ def attach(site: str = "demo", verbose: bool = True) -> int:
 
 if __name__ == "__main__":
     if "--attach" in sys.argv:
-        attach()
+        raise SystemExit("Use python -m app.seed and its reviewed manifest to attach recordings")
+    elif "--apply" not in sys.argv:
+        print(json.dumps({"operation": "record_templates", "templates": {k: len(v) for k, v in _load_templates().items()},
+                          "apply": "Generate templates only in an isolated rig: --apply [--force]"}, ensure_ascii=False, indent=2))
     else:
         record(force="--force" in sys.argv)
