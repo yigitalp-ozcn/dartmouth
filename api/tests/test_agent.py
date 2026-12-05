@@ -208,7 +208,7 @@ def test_no_data(monkeypatch):
     monkeypatch.setattr(config, "LLM_API_KEY", "test-key")
     with TestClient(app) as c:
         st = c.get("/api/agent/status", params={"site": EMPTY}).json()
-        assert st == {"llm": True, "model": config.LLM_MODEL, "mode": "llm", "ready": False,
+        assert st == {"llm": True, "model": config.LLM_MODEL, "mode": "llm", "redaction": True, "ready": False,
                       "reason": "Meta hesabı bağlı değil.", "reason_code": "not_connected"}
         assert c.get("/api/findings", params={"site": EMPTY}).json() == []
 
@@ -366,3 +366,29 @@ def test_thread_endpoint_returns_object_messages_with_text_and_findings():
     assert msgs[0]["content"]["text"] == "Soru?" and msgs[1]["content"]["text"] == "Yanıt"
     assert msgs[2]["content"]["finding_id"] == fid and msgs[2]["content"]["finding"]["id"] == fid
     assert body["site"] == SITE and body["title"] == "Şekil"
+
+
+def test_tool_output_is_redacted_before_the_model(monkeypatch):
+    """agent.md "Privacy": visitor data in a tool result is masked; the number guard never sees the masked digits;
+    session ids stay for evidence links."""
+    sid = "3f2b8c1e-9a4d-4e2b-8f1a-2c3d4e5f6a7b"
+    monkeypatch.setattr(T, "get_session_timeline", lambda site, session_id, **k: {
+        "session_id": session_id, "ad": AD1, "duration_s": 42,
+        "timeline": "00:03 /hesap/ayse@example.com açıldı\n00:09 '0532 987 65 43' tıklandı\n00:15 /siparis/7654321 açıldı",
+        "_types": [], "_pages": []})
+    sink = T.Sink()
+    tools = {t.name: t for t in T.make_tools(SITE, None, None, sink)}
+    out = json.loads(tools["get_session_timeline"].invoke({"session_id": sid}))
+    assert out["session_id"] == sid and out["ad"] == AD1
+    assert "ayse@example.com" not in out["timeline"] and "987 65 43" not in out["timeline"]
+    assert "[e-posta]" in out["timeline"] and "[telefon]" in out["timeline"] and "/siparis/:id" in out["timeline"]
+    assert not T.numbers_ok("7654321", sink.numbers) and not T.numbers_ok("987", sink.numbers)
+    assert "ayse" not in "".join(sink.outputs)
+
+
+def test_masked_path_inputs():
+    """A path the model copied from masked output: page_prefix becomes its prefix; get_paths explains instead."""
+    rule = T.validate_rule({"cohort": {"ad_id": AD1}, "condition": {"page_prefix": "/siparis/:id"},
+                            "outcome": {"not_event": "purchase"}}, {"purchase"})
+    assert rule["condition"]["page_prefix"] == "/siparis/"
+    assert "first_segment" in T.get_paths(SITE, "/siparis/:id")["error"]

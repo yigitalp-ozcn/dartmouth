@@ -3,6 +3,7 @@
 import time
 
 from . import model as M, prompts, tools as T
+from .redact import redact_text
 
 MAX_TOOL_CALLS = 15
 MAX_MODEL_CALLS = 20
@@ -77,7 +78,9 @@ def run(site: str, message: str, context: dict, history: list[dict]):
     system = prompts.system_prompt(site, {**context, "filters": flt}, period, currency, ad_name)
     sink = T.Sink()
     agent = build_agent(T.make_tools(site, base.date_from, base.date_to, sink, defaults), system)
-    msgs = [HumanMessage(h["content"]) if h["role"] == "user" else AIMessage(h["content"]) for h in history]
+    message = redact_text(message)  # the model sees masked text; chat.py stores the raw question
+    msgs = [HumanMessage(redact_text(h["content"])) if h["role"] == "user" else AIMessage(redact_text(h["content"]))
+            for h in history]
     msgs.append(HumanMessage(message))
 
     final, limited, t0 = None, False, time.monotonic()

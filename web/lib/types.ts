@@ -428,6 +428,7 @@ export interface AgentStatus {
   llm: boolean;
   model: string;
   mode: "llm" | "off";
+  redaction?: boolean;
   ready?: boolean;
   reason?: string | null;
   reason_code?: "not_connected" | "account_not_selected" | "no_data" | "insufficient_data" | null;

@@ -139,7 +139,8 @@ def status(site: str | None = None, date_from: date | None = Query(None, alias="
     """mode: llm | off (no LLM_API_KEY). ready: at least one ad with loss_status=ok, i.e. something the
     investigation can work on; reason is the sentence the agent says otherwise."""
     on = M.configured()
-    out = {"llm": on, "model": M.model_name(), "mode": "llm" if on else "off"}
+    out = {"llm": on, "model": M.model_name(), "mode": "llm" if on else "off",
+           "redaction": True}  # visitor data is masked before the model (agent.md, "Privacy")
     if site:
         _site(site)
         out.update(_readiness(site, date_from, date_to))

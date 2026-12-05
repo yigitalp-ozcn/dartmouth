@@ -5,6 +5,7 @@ import re
 from datetime import date
 
 from .. import query as q
+from . import redact
 from ..db import fetchall
 from ..query.core import where
 from ..query.core import LOW_DATA_MIN
@@ -150,7 +151,7 @@ def validate_rule(rule: dict, types: set[str]) -> dict:
         elif k == "page_prefix":
             if not isinstance(v, str) or not v.startswith("/"):
                 raise ValueError("page_prefix must start with /")
-            cond[k] = v
+            cond[k] = redact.unmask_prefix(v)  # a masked path copied from tool output -> its prefix
         else:
             if v not in types:
                 raise ValueError(f"unknown event type {v}")
@@ -534,7 +535,10 @@ def get_paths(site: str, start: str | None = None, direction: str = "forward", s
     """The Yollar tree (app.query.paths) in compact form: at most 3 levels and 5 branches per node."""
     f = base_filters(site, date_from, date_to, **flt)
     start = (start or "").strip() or None
-    kind = start_kind or ("session" if not start else "page" if start.startswith("/") else "event")
+    if start and redact.is_masked(start):
+        return {"error": f"Maskeli yol tam sayfa olarak aranamaz: '{redact.unmask_prefix(start)}' önekini "
+                         "group='first_segment' ile kullan ya da maskesiz bir sayfa seç."}
+    kind =start_kind or ("session" if not start else "page" if start.startswith("/") else "event")
     try:
         r = q.paths(f, kind, start, direction, max(1, min(int(steps), 3)), group)
     except ValueError as e:
@@ -629,6 +633,7 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
             obj = fn()
         except Exception as e:  # noqa: BLE001
             obj = {"error": f"{type(e).__name__}: {e}"}
+        obj = redact.redact_obj(obj)  # before the number guard and the model see it (agent.md, "Privacy")
         s = json.dumps(obj, ensure_ascii=False, default=str)[:MAX_TOOL_OUTPUT]
         sink.numbers |= digits(s)
         sink.outputs.append(s)
@@ -676,7 +681,7 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
 
     @tool("get_paths", parse_docstring=True)
     def t_paths(start: str | None = None, direction: str = "forward", ad_id: str | None = None,
-                device: str | None = None) -> str:
+                device: str | None = None, group: str = "exact") -> str:
         """Yol keşfi (Yollar): oturumların bir başlangıçtan sonra (forward) ya da hedeften önce (backward) hangi
         sayfalara gittiği; her düğümde oturum, hedefe ulaşan, çıkan (exits) ve low_data. Ardışık aynı sayfa tek adım.
 
@@ -685,8 +690,9 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
             direction: forward (sonrası) veya backward (hedeften önce).
             ad_id: İsteğe bağlı reklam; boş dize filtreyi kaldırır.
             device: mobile, desktop veya tablet; boş dize filtreyi kaldırır.
+            group: exact (tam yol) veya first_segment (ilk yol parçasına göre grupla, ör. /siparis/*).
         """
-        return emit(lambda: get_paths(site, start, direction, date_from=date_from, date_to=date_to,
+        return emit(lambda: get_paths(site, start, direction, group=group, date_from=date_from, date_to=date_to,
                                       ad_id=opt(ad_id, "ad_id"), device=opt(device, "device"),
                                       **rest("ad_id", "device")))
 

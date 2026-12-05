@@ -1,6 +1,7 @@
 """The agent's system prompt (Turkish output). Kept in one place so prompt quality is easy to review."""
 import json
 
+from .redact import redact_obj
 from .tools import NO_DATA
 
 RULE_GRAMMAR = """\
@@ -28,8 +29,8 @@ def screen(context: dict) -> str:
     """The screen the user is on, as text (agent.md, "Screen context"). Never contains the screen's numbers."""
     context = context or {}
     page = context.get("page")
-    flt = {k: v for k, v in (context.get("filters") or {}).items() if v not in (None, "", [], ())}
-    view = {k: v for k, v in (context.get("view") or {}).items() if v not in (None, "", [], {})}
+    flt = redact_obj({k: v for k, v in (context.get("filters") or {}).items() if v not in (None, "", [], ())})
+    view = redact_obj({k: v for k, v in (context.get("view") or {}).items() if v not in (None, "", [], {})})
     if not (page or flt or view):
         return "Bağlam yok: kullanıcı belirli bir ekrana bağlı olmadan soruyor; filtre uygulama."
     parts = [f"Sayfa: {PAGE_NAMES.get(page, page)}" if page else None,

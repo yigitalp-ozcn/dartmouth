@@ -38,6 +38,14 @@ Role (analyst of Meta ad visitors' post-click behaviour); context (site, period,
 ## Number guard (final answer)
 Every number in the answer must appear in a tool result of this run or in the user's question (plus 0–10 and the period length). Otherwise one correction call ("these numbers did not come from a tool …") is made; if it still fails, the answer is replaced by the created finding's title and action, or by a safe sentence without numbers.
 
+## Privacy: what reaches the model
+Visitor data is masked before it reaches the LLM provider (`agent/redact.py`); the database, the SSE stream and the panel keep the raw values.
+- Masked: every tool output (in `emit`, before the number guard collects its numbers, so a masked number can never appear in an answer), the screen context's `filters` and `view` in the system prompt, the question and the history sent to the model (the stored message stays raw), and the correction call.
+- Placeholders: e-mail `[e-posta]`, Turkish / international phone `[telefon]`, TR IBAN `[iban]`, card number passing Luhn `[kart]`, TC kimlik passing its checksum `[tc]`, IPv4 `[ip]`, JWT-like token `[anahtar]`. In URL and path segments e-mails, uuids, 16+ hex and runs of 5+ digits become `:id` (`/siparis/123456` → `/siparis/:id`). Money, percentages and dates are untouched.
+- Never masked: values under `ad_id`, `id`, `session_id`, `finding_id`, `evidence_sessions`, `sample_session`, `ad`, `ad_name`, `name`, `campaign_name`, `rule` (advertiser / system ids and names; session ids are random and needed for evidence links).
+- A masked path the model passes back: `page_prefix` is cut to the prefix before the first placeholder; `get_paths(start=…)` with a placeholder returns an error that points to the prefix and `group="first_segment"`.
+- `GET /api/agent/status` carries `redaction: true`.
+
 ## No data
 When no ad has `loss_status = "ok"`, `get_ad_metrics` carries **"İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor."**, the prompt tells the model to say exactly that, and `GET /api/agent/status` returns `ready: false` with that `reason`; the panel shows it as its empty state.
 
