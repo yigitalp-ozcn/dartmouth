@@ -103,13 +103,16 @@ def finish(site: str, token: str, *, source: str, expires_at: datetime | None, w
                           permissions=perms, warning=warning)
 
 
-def handle_callback(code: str | None, state: str | None, error: str | None) -> tuple[str, str]:
+def handle_callback(code: str | None, state: str | None, error: str | None,
+                    error_code: str | None = None) -> tuple[str, str]:
     """Returns (site, return_to). Raises OAuthFailure(code) with site info attached when known."""
     row = consume_state(state)
     if not row:
         raise OAuthFailure("state")
     site, ret = row["site_id"], row["return_to"]
     try:
+        if (error_code or "").strip() == "200":  # no app role / ads_read missing from the login configuration
+            raise OAuthFailure("permissions")
         if error or not code:
             raise OAuthFailure("denied")
         try:

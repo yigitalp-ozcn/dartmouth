@@ -33,3 +33,34 @@ def test_behavior_profiles():
 def test_previous_period_available():
     overview = q.overview(q.Filters(site="demo"))
     assert overview["cards"]["sessions"]["prev"] > 1500
+
+
+def _ads_by_name(tree):
+    return {a["name"]: a for c in tree["campaigns"] for st in c["adsets"] for a in st["ads"]}
+
+
+def test_lost_money_story():
+    """contracts/sample-scenario.md: the video ad loses by far the most, carousel and returning shoppers ~0,
+    knitwear in between; every ad has enough data in the default 14 days."""
+    tree = q.meta_campaigns(q.Filters(site="demo"))
+    ads = _ads_by_name(tree)
+    video, carousel = ads["Kış kabanı — video"], ads["Kış kabanı — carousel"]
+    knit, returning = ads["Triko — görsel"], ads["Geri dönen müşteriler — katalog"]
+    assert {a["loss_status"] for a in ads.values()} == {"ok"}
+    assert video["lost_money"] > 2 * knit["lost_money"] > 0
+    assert carousel["lost_money"] <= 0.05 * carousel["spend"] and returning["lost_money"] <= 0.05 * returning["spend"]
+    assert knit["lost_money"] > 0.2 * knit["spend"]
+    assert tree["top_loss_ad"]["name"] == "Kış kabanı — video"
+    assert tree["totals"]["lost_money"] == round(sum(a["lost_money"] for a in ads.values()), 2)
+
+
+def test_measurement_story():
+    rows = {r["ad_name"]: r for r in q.meta_measurement(q.Filters(site="demo"))["rows"]}
+    assert rows["Geri dönen müşteriler — katalog"]["status"] == "over"
+    assert 1.6 <= rows["Geri dönen müşteriler — katalog"]["ratio"] <= 2.4
+    assert rows["Triko — görsel"]["status"] == "under" and 0.3 <= rows["Triko — görsel"]["ratio"] <= 0.7
+    assert rows["Kış kabanı — video"]["status"] == "consistent"
+    assert rows["Kış kabanı — carousel"]["status"] == "consistent"
+    goals = {g["match"]: g["meta_action_type"] for g in q.get_goals("demo")}
+    assert goals == {"purchase": "offsite_conversion.fb_pixel_purchase",
+                     "add_to_cart": "offsite_conversion.fb_pixel_add_to_cart", "form_submit": "lead"}

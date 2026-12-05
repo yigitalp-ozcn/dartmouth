@@ -3,14 +3,20 @@ from ..db import fetchall, fetchone
 from ..meta.linkcheck import link_status
 from ..meta.text import tr_lower
 from .core import Filters, goal_sql, primary_goal, ratio, where
+from .insights import compute_losses, public, roll_up
 
 METRIC_KEYS = ("spend", "impressions", "inline_link_clicks", "sessions", "goal_sessions")
 
 
-def _empty(connected: bool, acct: dict | None = None) -> dict:
+def cost_available(f: Filters) -> bool:
+    """Filters Meta cannot split (device, browser, source, missing attribution) leave cost undefined."""
+    return not (f.device or f.browser or f.source or f.missing)
+
+
+def _empty(f: Filters, connected: bool, acct: dict | None = None) -> dict:
     return {"connected": connected, "currency": acct["currency"] if acct else None,
-            "timezone_name": acct["timezone_name"] if acct else None, "cost_available": False,
-            "totals": None, "campaigns": [], "weak": [], "unmatched": []}
+            "timezone_name": acct["timezone_name"] if acct else None, "cost_available": cost_available(f),
+            "days": f.days, "totals": None, "top_loss_ad": None, "campaigns": [], "weak": [], "unmatched": []}
 
 
 def _div(a, b, nd):
@@ -44,21 +50,20 @@ def meta_campaigns(f: Filters) -> dict:
                      and (conn_row["source"] == "sample" or conn_row["token_encrypted"] is not None))
     acct = fetchone("SELECT * FROM meta_ad_accounts WHERE site_id=%(s)s AND is_selected", {"s": f.site})
     if not acct:
-        return _empty(connected)
+        return _empty(f, connected)
     site, aid = f.site, acct["id"]
     camps = fetchall("SELECT id,name,effective_status FROM meta_campaigns WHERE site_id=%(s)s AND account_id=%(a)s",
                      {"s": site, "a": aid})
     if not camps and not fetchone("SELECT 1 FROM meta_ads WHERE site_id=%(s)s AND account_id=%(a)s LIMIT 1",
                                   {"s": site, "a": aid}):
-        return _empty(connected, acct)
+        return _empty(f, connected, acct)
     adsets = fetchall("SELECT id,name,campaign_id,effective_status FROM meta_adsets WHERE site_id=%(s)s "
                       "AND account_id=%(a)s", {"s": site, "a": aid})
     ads = fetchall("SELECT id,name,campaign_id,adset_id,effective_status,thumbnail_url,image_url,url_tags,link_url "
                    "FROM meta_ads WHERE site_id=%(s)s AND account_id=%(a)s", {"s": site, "a": aid})
     ad_by_id = {a["id"]: a for a in ads}
 
-    # Filters Meta cannot split (device, browser, source, missing attribution) leave cost undefined.
-    cost_ok = not (f.device or f.browser or f.source or f.missing)
+    cost_ok = cost_available(f)
     camp_filter = tr_lower(f.utm_campaign) if f.utm_campaign else None
 
     # ---- sessions per ad (matched by ad_id), weak (utm_campaign only) and unmatched ad ids ----
@@ -66,8 +71,14 @@ def meta_campaigns(f: Filters) -> dict:
     params: dict = {}
     w = where(f, params)
     match = goal_sql(goal, params)
-    per_ad = fetchall(f"SELECT NULLIF(s.ad_id,'') AS ad, count(*) AS sessions, count(*) FILTER (WHERE {match}) AS goals "
-                      f"FROM sessions s WHERE {w} AND NULLIF(s.ad_id,'') IS NOT NULL GROUP BY 1", params)
+    # Every session matched to an ad in the period: the ad and campaign filters only choose the visible rows,
+    # so the lost-money comparison group stays the whole account (metrics.md, "Lost money").
+    ad_params: dict = {}
+    ad_w = where(f, ad_params, skip=("ad_id", "utm_campaign"))
+    ad_match = goal_sql(goal, ad_params)
+    per_ad = fetchall(f"SELECT NULLIF(s.ad_id,'') AS ad, count(*) AS sessions, "
+                      f"count(*) FILTER (WHERE {ad_match}) AS goals FROM sessions s "
+                      f"WHERE {ad_w} AND NULLIF(s.ad_id,'') IS NOT NULL GROUP BY 1", ad_params)
     weak_rows = fetchall(f"SELECT tr_lower(s.utm_campaign) AS k, count(*) AS sessions, "
                          f"count(*) FILTER (WHERE {match}) AS goals FROM sessions s WHERE {w} "
                          f"AND NULLIF(s.ad_id,'') IS NULL AND NULLIF(btrim(s.utm_campaign),'') IS NOT NULL GROUP BY 1",
@@ -87,31 +98,30 @@ def meta_campaigns(f: Filters) -> dict:
         c = next((c for c in camps if c["id"] == cid), None)
         return bool(c and tr_lower(c["name"]) == camp_filter)
 
-    ad_metrics: dict[str, dict] = {}
+    all_ads: dict[str, dict] = {}
     for a in ads:
-        if f.ad_id and a["id"] != f.ad_id:
-            continue
-        if not visible_campaign(a["campaign_id"]):
-            continue
         s = spend.get(a["id"])
-        ad_metrics[a["id"]] = {"spend": float(s["spend"]) if s else 0.0, "impressions": int(s["impressions"]) if s else 0,
-                               "inline_link_clicks": int(s["ilc"]) if s else 0, "sessions": 0, "goal_sessions": 0}
+        all_ads[a["id"]] = {"spend": float(s["spend"]) if s else 0.0, "impressions": int(s["impressions"]) if s else 0,
+                            "inline_link_clicks": int(s["ilc"]) if s else 0, "sessions": 0, "goal_sessions": 0}
     unmatched = []
     for r in per_ad:
-        if r["ad"] in ad_by_id:
-            if r["ad"] in ad_metrics:
-                ad_metrics[r["ad"]]["sessions"] += r["sessions"]
-                ad_metrics[r["ad"]]["goal_sessions"] += r["goals"]
-        else:
+        if r["ad"] in all_ads:
+            all_ads[r["ad"]]["sessions"] += r["sessions"]
+            all_ads[r["ad"]]["goal_sessions"] += r["goals"]
+        elif not f.ad_id or r["ad"] == f.ad_id:
             unmatched.append({"ad_id": r["ad"], "sessions": r["sessions"], "goal_sessions": r["goals"],
                               "cvr": round(ratio(r["goals"], r["sessions"]), 4)})
     unmatched.sort(key=lambda u: (-u["sessions"], u["ad_id"]))
+    losses = compute_losses([{"id": k, **m} for k, m in all_ads.items()], f.days, cost_ok)
+    ad_metrics = {k: m for k, m in all_ads.items()
+                  if (not f.ad_id or k == f.ad_id) and visible_campaign(ad_by_id[k]["campaign_id"])}
 
     # ---- tree: campaign > ad set > ad (ad set / campaign taken from the ad) ----
     camp_by_id = {c["id"]: c for c in camps}
     set_by_id = {s["id"]: s for s in adsets}
     tree: dict[str, dict] = {}
     totals = _zero()
+    all_loss: list[dict] = []
     for ad_id, m in ad_metrics.items():
         a = ad_by_id[ad_id]
         active = a["effective_status"] == "ACTIVE"
@@ -120,13 +130,17 @@ def meta_campaigns(f: Filters) -> dict:
         cid, sid = a["campaign_id"] or "", a["adset_id"] or ""
         c = camp_by_id.get(cid, {})
         cnode = tree.setdefault(cid, {"id": cid or None, "name": c.get("name"), "status": c.get("effective_status"),
-                                      **_zero(), "_sets": {}})
+                                      **_zero(), "_sets": {}, "_loss": []})
         s = set_by_id.get(sid, {})
         snode = cnode["_sets"].setdefault(sid, {"id": sid or None, "name": s.get("name"),
-                                                "status": s.get("effective_status"), **_zero(), "ads": []})
+                                                "status": s.get("effective_status"), **_zero(), "ads": [], "_loss": []})
         snode["ads"].append({"id": ad_id, "name": a["name"], "status": a["effective_status"],
                              "thumbnail_url": a["thumbnail_url"] or a["image_url"],
-                             "link_status": link_status(a["url_tags"], a["link_url"], ad_id), **_derive(m, cost_ok)})
+                             "link_status": link_status(a["url_tags"], a["link_url"], ad_id), **_derive(m, cost_ok),
+                             **public(losses[ad_id])})
+        snode["_loss"].append(losses[ad_id])
+        cnode["_loss"].append(losses[ad_id])
+        all_loss.append(losses[ad_id])
         _add(snode, m)
         _add(cnode, m)
         _add(totals, m)
@@ -139,8 +153,10 @@ def meta_campaigns(f: Filters) -> dict:
         sets = []
         for snode in sorted(cnode.pop("_sets").values(), key=order):
             ads_out = sorted(snode.pop("ads"), key=order)
-            sets.append({**_derive(snode, cost_ok), "ads": ads_out})
-        campaigns.append({**_derive(cnode, cost_ok), "adsets": sets})
+            sets.append({**_derive(snode, cost_ok), **roll_up(snode.pop("_loss"), cost_ok), "ads": ads_out})
+        campaigns.append({**_derive(cnode, cost_ok), **roll_up(cnode.pop("_loss"), cost_ok), "adsets": sets})
+    top = max((a for c in campaigns for s in c["adsets"] for a in s["ads"] if a["lost_money"]),
+              key=lambda a: a["lost_money"], default=None)
 
     # ---- weak matches: utm_campaign == campaign name (Turkish-aware), never costed ----
     by_name: dict[str, dict] = {}
@@ -156,5 +172,7 @@ def meta_campaigns(f: Filters) -> dict:
     weak.sort(key=lambda x: -x["sessions"])
 
     return {"connected": connected, "currency": acct["currency"], "timezone_name": acct["timezone_name"],
-            "cost_available": cost_ok, "totals": _derive(totals, cost_ok), "campaigns": campaigns,
+            "cost_available": cost_ok, "days": f.days, "totals": {**_derive(totals, cost_ok), **roll_up(all_loss, cost_ok)},
+            "top_loss_ad": {"id": top["id"], "name": top["name"], "lost_money": top["lost_money"]} if top else None,
+            "campaigns": campaigns,
             "weak": weak, "unmatched": unmatched}

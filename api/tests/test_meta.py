@@ -208,6 +208,9 @@ def test_callback_denied_bad_code_and_no_ads_read(client, fake):
         state = parse_qs(urlsplit(r.headers["location"]).query)["state"][0]
         return client.get(f"/api/meta/callback?{qs}&state={state}", follow_redirects=False).headers["location"]
     assert go("error=access_denied").endswith("meta_error=denied")
+    # Facebook's error_code=200: no app role / ads_read missing from the login configuration
+    assert go("error=access_denied&error_code=200&error_reason=user_denied").endswith("meta_error=permissions")
+    assert go("error_code=200&error_message=Permissions+error").endswith("meta_error=permissions")
     assert go("code=bad").endswith("meta_error=exchange")
     fake.perms = [{"permission": "ads_read", "status": "declined"}]
     assert go("code=good").endswith("meta_error=no_ads_read")

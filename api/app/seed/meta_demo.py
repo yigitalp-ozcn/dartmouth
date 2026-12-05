@@ -2,6 +2,10 @@
 
 Link clicks = sessions / arrival rate, spend = link clicks x cost per click, impressions = link clicks / CTR,
 all per ad per account-local day (Europe/Istanbul), so cost per session lands in a believable range.
+
+`actions` also carries the conversions Meta would report, derived from our goal sessions on the same day with a
+per-ad multiplier (contracts/sample-scenario.md, "Measurement audit"): the returning-shoppers ad double counts
+purchases, the knitwear ad's Pixel misses half of them, everything else is about 1x.
 """
 import json
 import random
@@ -16,6 +20,13 @@ ACCOUNT_ID = "100000000000001"
 TZ = "Europe/Istanbul"
 CREATED = datetime(2026, 11, 1, 9, 0, tzinfo=timezone.utc)
 UTM = "utm_source=facebook&utm_medium=paid_social&utm_campaign={{campaign.name}}"
+
+# our goal event -> Meta action types written for it (omni_purchase repeats the Pixel purchase: same sales)
+EVENT_ACTIONS = {"purchase": ("offsite_conversion.fb_pixel_purchase", "omni_purchase"),
+                 "add_to_cart": ("offsite_conversion.fb_pixel_add_to_cart",),
+                 "form_submit": ("lead",)}
+# (ad, event) -> multiplier on our goal sessions; default 1.0
+MULTIPLIER = {(AD4, "purchase"): 2.0, (AD3, "purchase"): 0.5}
 
 # ad_id: (ad name, ad set name, thumbnail, title, body, url_tags, arrival rate, cost per click TRY, CTR)
 ADS = {
@@ -53,11 +64,17 @@ def seed_meta(verbose: bool = True) -> int:
                       (SITE, ad, ACCOUNT_ID, CAMPAIGN_ID, ADSET_IDS[ad], name, CREATED, CREATED, title, body, thumb,
                        thumb, "https://lina-studio.example/products/" + ("triko/" if ad == AD3 else "kaban/"), tags))
         # Bucket by account-local day in Python (the database may not ship a timezone database).
-        tz, buckets = ZoneInfo(TZ), Counter()
-        for s in c.execute("SELECT ad_id, started_at FROM sessions WHERE site_id=%s AND ad_id = ANY(%s)",
-                           (SITE, list(ADS))):
-            buckets[(s["ad_id"], s["started_at"].astimezone(tz).date())] += 1
+        tz, buckets, goals = ZoneInfo(TZ), Counter(), Counter()
+        for s in c.execute("SELECT s.ad_id, s.started_at, ARRAY(SELECT DISTINCT e.type FROM events e "
+                           "WHERE e.session_id=s.id AND e.type = ANY(%s)) AS hit FROM sessions s "
+                           "WHERE s.site_id=%s AND s.ad_id = ANY(%s)", (list(EVENT_ACTIONS), SITE, list(ADS))):
+            key = (s["ad_id"], s["started_at"].astimezone(tz).date())
+            buckets[key] += 1
+            for ev in s["hit"]:
+                goals[(*key, ev)] += 1
         counts = [{"ad_id": a, "d": d, "n": n} for (a, d), n in sorted(buckets.items())]
+        # Cumulative rounding per (ad, event): daily values wobble, the period total keeps the multiplier.
+        exact, sent = Counter(), Counter()
         for r in counts:
             *_x, arrival, cpc, ctr = ADS[r["ad_id"]]
             clicks = max(r["n"], round(r["n"] / (arrival * rng.uniform(0.95, 1.05))))
@@ -66,6 +83,13 @@ def seed_meta(verbose: bool = True) -> int:
             all_clicks = round(clicks * rng.uniform(1.3, 1.6))
             actions = [{"action_type": "link_click", "value": str(clicks)},
                        {"action_type": "landing_page_view", "value": str(r["n"])}]
+            for ev, types in EVENT_ACTIONS.items():
+                k = (r["ad_id"], ev)
+                exact[k] += goals[(r["ad_id"], r["d"], ev)] * MULTIPLIER.get(k, 1.0) * rng.uniform(0.9, 1.1)
+                n = max(0, round(exact[k]) - sent[k])
+                sent[k] += n
+                if n:
+                    actions += [{"action_type": t, "value": str(n)} for t in types]
             c.execute("INSERT INTO meta_insights_daily (site_id,ad_id,date,spend,impressions,clicks,inline_link_clicks,"
                       "currency,actions,action_values) VALUES (%s,%s,%s,%s,%s,%s,%s,'TRY',%s::jsonb,'[]'::jsonb)",
                       (SITE, r["ad_id"], r["d"], spend, impressions, all_clicks, clicks, json.dumps(actions)))

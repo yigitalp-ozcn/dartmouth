@@ -5,6 +5,7 @@ import secrets
 from ..config import PUBLIC_API_URL
 from ..db import conn, fetchall, fetchone
 from .core import iso
+from .insights import default_meta_action_type
 
 DEFAULT_STEPS = [(0, "landing", "İniş", "session", None), (1, "product", "Ürün", "event", "view_item"),
                  (2, "cart", "Sepet", "event", "add_to_cart"), (3, "checkout", "Ödeme", "event", "begin_checkout"),
@@ -54,7 +55,8 @@ def ensure_demo_site() -> None:
             c.execute("INSERT INTO funnel_steps (site_id,idx,key,name,kind,match) VALUES ('demo',%s,%s,%s,%s,%s)",
                       (idx, key, nm, kind, match))
         for g in DEMO_GOALS:
-            c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort) VALUES ('demo',%s,%s,%s,%s,%s)", g)
+            c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort,meta_action_type) "
+                      "VALUES ('demo',%s,%s,%s,%s,%s,%s)", (*g, default_meta_action_type(g[1], g[2])))
 
 
 def setup(site_id: str) -> dict | None:
@@ -70,8 +72,19 @@ def setup(site_id: str) -> dict | None:
 
 
 # ---------- goals ----------
+UNSET = object()  # meta_action_type not supplied
+
+
 def _goal(r: dict) -> dict:
-    return {"id": r["id"], "name": r["name"], "kind": r["kind"], "match": r["match"], "is_primary": r["is_primary"]}
+    return {"id": r["id"], "name": r["name"], "kind": r["kind"], "match": r["match"], "is_primary": r["is_primary"],
+            "meta_action_type": r["meta_action_type"]}
+
+
+def _clean_action(v) -> str | None:
+    v = (v or "").strip()
+    if len(v) > 200:
+        raise ValueError("meta_action_type too long")
+    return v or None
 
 
 def list_goals(site: str) -> list[dict]:
@@ -85,29 +98,33 @@ def _check_goal(kind, match, name):
         raise ValueError("name and match required")
 
 
-def create_goal(site: str, name: str, kind: str, match: str, is_primary: bool = False) -> dict:
+def create_goal(site: str, name: str, kind: str, match: str, is_primary: bool = False,
+                meta_action_type=UNSET) -> dict:
     _check_goal(kind, match, name)
+    action = default_meta_action_type(kind, match) if meta_action_type is UNSET else _clean_action(meta_action_type)
     with conn() as c, c.transaction():
         if is_primary:
             c.execute("UPDATE goals SET is_primary=false WHERE site_id=%s", (site,))
-        r = c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort) VALUES (%s,%s,%s,%s,%s,"
-                      "(SELECT coalesce(max(sort),0)+1 FROM goals WHERE site_id=%s)) RETURNING *",
-                      (site, name, kind, match, is_primary, site)).fetchone()
+        r = c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,meta_action_type,sort) "
+                      "VALUES (%s,%s,%s,%s,%s,%s,(SELECT coalesce(max(sort),0)+1 FROM goals WHERE site_id=%s)) RETURNING *",
+                      (site, name, kind, match, is_primary, action, site)).fetchone()
     return _goal(r)
 
 
-def update_goal(goal_id: int, site: str | None = None, **kw) -> dict | None:
+def update_goal(goal_id: int, site: str | None = None, meta_action_type=UNSET, **kw) -> dict | None:
     cur = fetchone("SELECT * FROM goals WHERE id=%(i)s AND (%(s)s::text IS NULL OR site_id=%(s)s)",
                    {"i": goal_id, "s": site})
     if not cur:
         return None
     new = {k: kw[k] if kw.get(k) is not None else cur[k] for k in ("name", "kind", "match", "is_primary")}
     _check_goal(new["kind"], new["match"], new["name"])
+    action = cur["meta_action_type"] if meta_action_type is UNSET else _clean_action(meta_action_type)
     with conn() as c, c.transaction():
         if new["is_primary"] and not cur["is_primary"]:
             c.execute("UPDATE goals SET is_primary=false WHERE site_id=%s", (cur["site_id"],))
-        r = c.execute("UPDATE goals SET name=%s,kind=%s,match=%s,is_primary=%s WHERE id=%s RETURNING *",
-                      (new["name"], new["kind"], new["match"], new["is_primary"], goal_id)).fetchone()
+        r = c.execute("UPDATE goals SET name=%s,kind=%s,match=%s,is_primary=%s,meta_action_type=%s WHERE id=%s "
+                      "RETURNING *", (new["name"], new["kind"], new["match"], new["is_primary"], action,
+                                      goal_id)).fetchone()
     return _goal(r)
 
 

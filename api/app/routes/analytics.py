@@ -131,6 +131,12 @@ class GoalIn(BaseModel):
     kind: str | None = None
     match: str | None = None
     is_primary: bool | None = None
+    meta_action_type: str | None = None
+
+
+def _mapping(body: GoalIn):
+    """Omitted -> q.UNSET (create: default rule, patch: unchanged); null or "" -> no mapping."""
+    return body.meta_action_type if "meta_action_type" in body.model_fields_set else q.UNSET
 
 
 @router.get("/api/goals")
@@ -143,12 +149,14 @@ def create_goal(body: GoalIn, site: str | None = None):
     s = body.site or site
     if not s or not q.site_exists(s):
         raise HTTPException(404, "site not found")
-    return run(q.create_goal, s, body.name or "", body.kind or "", body.match or "", bool(body.is_primary))
+    return run(q.create_goal, s, body.name or "", body.kind or "", body.match or "", bool(body.is_primary),
+               meta_action_type=_mapping(body))
 
 
 @router.patch("/api/goals/{goal_id}")
 def patch_goal(goal_id: int, body: GoalIn, site: str | None = None):
-    r = run(q.update_goal, goal_id, site or body.site, name=body.name, kind=body.kind, match=body.match, is_primary=body.is_primary)
+    r = run(q.update_goal, goal_id, site or body.site, name=body.name, kind=body.kind, match=body.match, is_primary=body.is_primary,
+            meta_action_type=_mapping(body))
     if r is None:
         raise HTTPException(404, "goal not found")
     return r

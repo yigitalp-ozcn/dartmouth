@@ -75,7 +75,7 @@ def where(f: Filters, params: dict, a: str = "s", pfx: str = "", skip: tuple = (
 
 # ---------- goals / funnel steps ----------
 def get_goals(site: str) -> list[dict]:
-    return fetchall("SELECT id,name,kind,match,is_primary,sort FROM goals WHERE site_id=%(s)s "
+    return fetchall("SELECT id,name,kind,match,is_primary,sort,meta_action_type FROM goals WHERE site_id=%(s)s "
                     "ORDER BY sort,id", {"s": site})
 
 

@@ -48,9 +48,10 @@ def connect(site: str, return_to: str = Query("settings", alias="return")):
 
 
 @router.get("/callback")
-def callback(code: str | None = None, state: str | None = None, error: str | None = None):
+def callback(code: str | None = None, state: str | None = None, error: str | None = None,
+             error_code: str | None = None):
     try:
-        site, ret = oauth.handle_callback(code, state, error)
+        site, ret = oauth.handle_callback(code, state, error, error_code)
     except oauth.OAuthFailure as f:
         site = getattr(f, "site", None)
         if not site:
@@ -124,6 +125,19 @@ def disconnect(site: str):
 @router.get("/link-check")
 def link_check(site: str):
     return linkcheck.link_check(_site(site))
+
+
+@router.get("/measurement")
+def measurement(f: q.Filters = Depends(filters)):
+    try:
+        return q.meta_measurement(f)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.get("/action-types")
+def action_types(site: str):
+    return q.action_types(_site(site))
 
 
 @router.get("/campaigns")

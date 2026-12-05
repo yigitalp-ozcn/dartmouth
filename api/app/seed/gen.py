@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 from ..db import conn, init_schema
+from ..query.insights import default_meta_action_type
 from .layout import click_position
 
 SITE = "demo"
@@ -25,14 +26,14 @@ PROFILES = {
     "ad1": dict(BASE, ad=AD1, cur=128, prev=60, mobile=0.88, chart={"mobile": 0.83, "desktop": 0.35},
                 rage=0.5, atc_chart=0.12, atc_nochart={"mobile": 0.12, "desktop": 0.3}, mob_co=0.45, mob_pu=0.30,
                 bounce=0.14),
-    "ad2": dict(BASE, ad=AD2, cur=37, prev=35, mobile=0.70, bounce=0.12,
+    "ad2": dict(BASE, ad=AD2, cur=37, prev=35, mobile=0.70, bounce=0.12, co=0.6, pu=0.6, pu_d=0.65,
                 chart={"mobile": 0.5, "desktop": 0.45}, atc_chart=0.38, atc_nochart={"mobile": 0.17, "desktop": 0.2}),
-    "ad3": dict(BASE, ad=AD3, cur=27, prev=26, mobile=0.75, bounce=0.42,
+    "ad3": dict(BASE, ad=AD3, cur=50, prev=48, mobile=0.75, bounce=0.42,
                 landing=[("/products/triko", 1)], chart={"mobile": 0.3, "desktop": 0.3}, atc_chart=0.3,
                 atc_nochart={"mobile": 0.16, "desktop": 0.22}),
     "ad4": dict(BASE, ad=AD4, cur=11, prev=11, mobile=0.65, bounce=0.1,
                 chart={"mobile": 0.25, "desktop": 0.25}, atc_chart=0.3, atc_nochart={"mobile": 0.25, "desktop": 0.28},
-                co=0.65, pu=0.5, pu_d=0.55),
+                co=0.75, pu=0.7, pu_d=0.7),
     "organic": dict(BASE, ad=None, cur=24, prev=23, mobile=0.55, source="google", bounce=0.28, news=0.07, nav_p=0.45,
                     landing=[("/", 40), ("/blog/kis-kombinleri", 33), ("/products/kaban", 17), ("/products/triko", 10)],
                     atc_nochart={"mobile": 0.1, "desktop": 0.16}, atc_chart=0.3, co=0.5),
@@ -297,8 +298,8 @@ def run(verbose: bool = True) -> dict:
                       (SITE, "Lina Studio", "lina-studio.example", plan[0][0]))
             for g in [(1, "Satın alma", "event", "purchase", True, 1), (2, "Sepete ekleme", "event", "add_to_cart", False, 2),
                       (3, "Bülten kaydı", "event", "form_submit", False, 3)]:
-                c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort) VALUES (%s,%s,%s,%s,%s,%s)",
-                          (SITE, *g[1:]))
+                c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort,meta_action_type) "
+                          "VALUES (%s,%s,%s,%s,%s,%s,%s)", (SITE, *g[1:], default_meta_action_type(g[2], g[3])))
             for idx, key, nm, kind, match in [(0, "landing", "İniş", "session", None), (1, "product", "Ürün", "event", "view_item"),
                                               (2, "cart", "Sepet", "event", "add_to_cart"),
                                               (3, "checkout", "Ödeme", "event", "begin_checkout"),
