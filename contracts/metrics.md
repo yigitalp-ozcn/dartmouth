@@ -67,6 +67,8 @@ The biggest drop is chosen only among transitions whose previous step has at lea
 
 Free-form reports count events in the period (site timezone), or distinct visitors or sessions that emitted those events. Every result row also carries the distinct sessions behind it (`sessions`) and its `low_data`. Goal conversion uses session start time. Report day grouping uses event time.
 
+Report measures (v2), over the events of the period (event time, site timezone) of countable sessions, after the event type and the filters: `events` = matching events; `visitors` = their distinct visitors; `sessions` = their distinct sessions; `goal_sessions` = those sessions that reached the goal (anywhere in the session); `cvr` = `goal_sessions / sessions` of the same row (0 when `sessions` is 0, shown “—”); `events_per_session` = `events / sessions`; `sum_prop` / `avg_prop` = sum / mean of the numeric values of the property `prop` on the matching events (events without a numeric value are left out of both). “Diğer” is computed like any row (distinct counts are not summed from the hidden rows). Totals are computed over all matching events, not summed from rows.
+
 ## Heatmaps
 
 The click map counts `click` events only; a `rage_click` is already a click and is not counted twice.

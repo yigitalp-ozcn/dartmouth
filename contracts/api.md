@@ -67,7 +67,31 @@ Session analytics accept a required `site`, optional inclusive `from` and `to` d
 ## Reports and heatmaps
 
 - `POST /api/query` accepts `site`, dates, optional `event`, `measure` (count, visitors or sessions), `granularity` (total or day), optional `breakdown` and `filters`. Available fields are ad/ad_id, campaign/utm_campaign, device, path, source, browser, os and type. Filters use `field`, `op` (eq, neq or in) and `value`; a missing value, or a non-text field or op, returns 422. At most 5000 rows are returned. The response has `columns` (`date`, `breakdown`, `value`, `sessions`, `low_data`), `rows` (arrays in that order: each row's distinct matching sessions and its own `low_data`), an independently computed `total`, `sessions` (distinct matching sessions) and `low_data` (`sessions` below 30).
-- `GET /api/saved_reports?site=…` lists reports. `POST /api/saved_reports` accepts `site`, `name` and query `spec`. `DELETE /api/saved_reports/{id}` removes one.
+- **Report query v2.** A body with `measures` (or `version: 2`) gets the v2 answer; the body above keeps its old answer, so older callers and the agent's `query` tool keep working.
+  - `measures`: one to four of `events`, `visitors`, `sessions`, `goal_sessions`, `cvr`, `events_per_session`, `sum_prop`, `avg_prop`. `sum_prop` and `avg_prop` need `prop`, the name of a numeric event property (letters, digits, `_`; for example `value` on `purchase`); only values that read as numbers count.
+  - `event`: optional event type; without it every event of the period counts.
+  - `breakdown`: a field name or a list of at most two: `ad`, `adset`, `campaign` (Meta, labelled with Meta names), `utm_source`, `utm_medium`, `utm_campaign`, `source`, `device`, `browser`, `os`, `path`, `landing_path`, `type`, `in_app_browser`. `ad_id` is an alias of `ad`. No country or city: they are not collected.
+  - `filters`: a list joined with AND, each `{field, op, value}` with the breakdown fields and `op` `eq`, `neq`, `in` (list) or `contains` (case-insensitive substring). A filter whose value is empty (`""` or `[]`) is ignored and listed in `meta.ignored_filters`.
+  - `granularity`: `total`, `day` or `week` (local dates of the event time in the site timezone; a week starts on Monday and is labelled by its first day).
+  - `compare`: `none` (default) or `previous` (the previous period of metrics.md, today cut at the same local time).
+  - `top`: the first N breakdown values (default 10, 1–50), ranked by the first measure over the whole period; every other value goes into one `Diğer` row per date bucket (`other: true`).
+  - Answer:
+```json
+{"version": 2,
+ "columns": [{"key": "ad", "label": "Reklam", "kind": "dimension"},
+             {"key": "goal_sessions", "label": "Hedefe ulaşan oturum", "kind": "count"},
+             {"key": "cvr", "label": "Dönüşüm oranı", "kind": "rate"}],
+ "rows": [{"date": null, "keys": ["120210000000000001"], "labels": ["Kış kabanı — video"], "other": false,
+           "values": {"goal_sessions": 23, "cvr": 0.0125}, "sessions": 1844, "low_data": false,
+           "prev": {"goal_sessions": 20, "cvr": 0.0118}, "change": {"goal_sessions": 0.15, "cvr": 0.0007}}],
+ "totals": {"goal_sessions": 137, "cvr": 0.036}, "prev_totals": {"goal_sessions": 120, "cvr": 0.037},
+ "total_change": {"goal_sessions": 0.1417, "cvr": -0.001}, "sessions": 3811, "low_data": false,
+ "meta": {"from": "2026-11-22", "to": "2026-12-05", "timezone": "Europe/Istanbul", "sessions": 3811,
+          "excluded": {"bot": 12, "test": 3, "no_page_view": 40}, "elapsed_ms": 84, "is_sample": true,
+          "previous": {"from": "2026-11-08", "to": "2026-11-21", "cut_at": "14:30"}, "ignored_filters": []}}
+```
+  `kind` of a measure: `count` (events, visitors, sessions, goal_sessions), `rate` (cvr), `ratio` (events_per_session, avg_prop), `sum` (sum_prop). `change` is the relative change for `count`, `ratio` and `sum`, and the difference in points (0–1 scale) for `rate`; null when the previous value is 0 or missing. `prev`, `change`, `prev_totals` and `total_change` are present only with `compare=previous`. `sessions` of a row is its distinct matching sessions, and `low_data` is `sessions` below 30. `meta.excluded` counts the sessions of the period (session start, site timezone) left out of every report: bots, then test traffic, then sessions without a page view, each session counted once in that order. At most 5000 rows.
+- `GET /api/saved_reports?site=…` lists reports. `POST /api/saved_reports` accepts `site`, `name` and query `spec`. The panel saves v2 specs with `version: 2`; a saved spec without `version` is the old form and opens as `events` / `visitors` / `sessions` (from `measure` `count` / `visitors` / `sessions`) with its single breakdown. `DELETE /api/saved_reports/{id}` removes one.
 - `GET /api/heatmap/pages` lists paths with `views`, `clicks_mobile` and `clicks_desktop`, most viewed first. With no device given, the panel opens a page on the device that has more clicks (desktop wins a tie). `GET /api/heatmap/clicks` accepts a path and device and returns points, maximum density, dimensions, a snapshot URL, `views` and `low_data` (fewer than 30 page views). `GET /api/heatmap/scroll` returns scroll-depth bands, snapshot metadata and `low_data`. `GET /api/heatmap/snapshot` serves the page image.
 
 ## Summary card

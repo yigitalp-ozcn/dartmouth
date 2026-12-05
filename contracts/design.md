@@ -9,7 +9,7 @@ Postclick is a Turkish-language behavioral analytics panel. The product name is 
 | `/` | Genel bakış. A row of Ziyaretçi, Oturum, Dönüşüm oranı and Kayıt oranı cards, then goal cards, then a daily chart of total sessions (area) and goal sessions (line), then source and campaign tables. |
 | `/agent` | Ajan. Ask about the data; investigate an ad; approve or reject findings. While the agent is on, every page carries the agent bar (question box + two suggestions) that opens the agent sheet with the question (see “Agent panel”). |
 | `/campaigns` | Kampanyalar. Group visitors, sessions, goal sessions and conversion by source, UTM campaign or ad ID. Open a group's matching sessions. With a Meta connection (or earlier synced data) the default view is “Meta reklamları”: a campaign > ad set > ad tree with spend. |
-| `/reports` | Raporlar. Select events, measures and breakdowns and save report definitions. |
+| `/reports` | Raporlar. Report builder (see “Raporlar: report builder”): measures, up to two breakdowns, filters, grouping, previous period; save and CSV. |
 | `/compare` | Karşılaştırma. Compare two dimensions and open the corresponding sessions. |
 | `/funnel` | Huni. Inspect step counts and open sessions reaching or dropping out of a step. |
 | `/sessions`, `/sessions/{id}` | Oturumlar. Filter visits, inspect event timelines and play available recordings. |
@@ -56,6 +56,10 @@ The Hedefler tab lists the site's goals. Each row has “Meta'daki karşılığ�
 ## Agent (Ajan)
 
 Header badge: "Model: …", or "Ajan kapalı" (grey, tooltip explains the missing `LLM_API_KEY`). While off, the page shows an "Ajan kapalı" panel, the question box, send button, suggestions and "Bu reklamı incele" are disabled or hidden, and the agent bar is hidden on every other page. Left column: new chat, threads, pending findings (daily loss in the account currency). The conversation shows the collapsible step list ("Ajan ne yaptı?"), the answer text and finding cards (ad · device, title, daily loss, this ad vs comparison rate with session counts, p-value sentence, evidence sessions with timestamps, recommended fix, approve/reject). With nothing to investigate (`status.ready = false`) the empty state says "İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor" with links to Kampanyalar and Ayarlar > Meta bağlantısı; the question box stays.
+
+## Raporlar: report builder
+
+The result on the left, a settings panel on the right with, top to bottom: Ölçü (one to four measures; property name for sum/average), Olay (optional), Kırılım (up to two), Aralık (the global date range), Gruplama (Toplam / Gün / Hafta), Karşılaştır (Önceki dönem on/off), İlk N, Filtreler (field, op, value; add / remove) and Grafik (çizgi, çubuk, tablo). The title is written from the choices in Turkish, e.g. “Son 14 günde reklama göre satın alma oturumları ve dönüşüm oranı”; filters with an empty value are not part of the title or the query. Under the result one information line: “22 Kas–5 Ara (İstanbul) · 920 oturum · bot 12, test 3, sayfasız 40 hariç · 84 ms”. The table shows every measure as a column (rates as `RateCell` with `x / n`), low-data rows faded, the Diğer row last, and with Karşılaştır a change line under each value. Kaydet stores the spec with `version: 2`; CSV indir downloads the table (UTF-8 with BOM, `;` separated, Turkish headers, numbers unformatted).
 
 ## Karşılaştırma: Reklam × huni
 
