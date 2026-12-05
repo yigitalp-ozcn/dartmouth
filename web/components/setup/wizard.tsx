@@ -7,13 +7,15 @@ import { ArrowLeft, ArrowRight, Check, CheckCircle2, Copy, ExternalLink, Loader2
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { markUrlParamsCopied, request, useCreateSite, useGoalMutations, useGoals, useSites } from "@/lib/api";
-import { BRAND } from "@/lib/copy";
+import { markUrlParamsCopied, request, useCreateSite, useGoalMutations, useGoals, useMetaStatus, useSites } from "@/lib/api";
+import { BRAND, META } from "@/lib/copy";
+import { MetaConnectionCard } from "@/components/meta/connection-card";
+import { LinkCheckTable } from "@/components/meta/link-check";
 import { cn } from "@/lib/utils";
 import { eventLabel } from "@/components/reports/spec";
 import type { EventCatalogItem, SetupInfo } from "@/lib/types";
 
-const STEPS = ["Takip kodu", "Hedef", "URL parametreleri"];
+const STEPS = ["Takip kodu", "Hedef", META.stepLabel, "URL parametreleri"];
 
 function Code({ text, onCopy }: { text: string; onCopy?: () => void }) {
   const [status, setStatus] = useState<"idle" | "copied" | "error">("idle");
@@ -62,7 +64,7 @@ function Progress({ step }: { step: number }) {
 export function SetupWizard() {
   const sp = useSearchParams();
   const sites = useSites();
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(() => (sp.get("step") === "meta" ? 2 : 0));
   const [picked, setSiteId] = useState<string | null>(null);
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [name, setName] = useState("");
@@ -191,7 +193,8 @@ export function SetupWizard() {
             </div>
           )}
           {step === 1 && <GoalStep siteId={siteId} onBack={() => setStep(0)} onNext={() => setStep(2)} />}
-          {step === 2 && <LinkStep siteId={siteId} onBack={() => setStep(1)} />}
+          {step === 2 && <MetaStep siteId={siteId} onBack={() => setStep(1)} onNext={() => setStep(3)} />}
+          {step === 3 && <LinkStep siteId={siteId} onBack={() => setStep(2)} />}
         </div>
       </main>
     </div>
@@ -236,12 +239,43 @@ function GoalStep({ siteId, onBack, onNext }: { siteId: string; onBack: () => vo
   );
 }
 
+function MetaStep({ siteId, onBack, onNext }: { siteId: string; onBack: () => void; onNext: () => void }) {
+  const status = useMetaStatus(siteId);
+  const done = !!status.data?.connected && !!status.data.account;
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-xl font-semibold">{META.stepTitle}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{META.stepBody}</p>
+      </div>
+      {siteId && <MetaConnectionCard siteId={siteId} ret="setup" />}
+      <div className="flex items-center justify-between">
+        <Button type="button" variant="ghost" onClick={onBack}><ArrowLeft />Geri</Button>
+        {done ? <Button onClick={onNext}>İleri<ArrowRight /></Button>
+          : <Button variant="outline" onClick={onNext}>{META.skip}<ArrowRight /></Button>}
+      </div>
+    </div>
+  );
+}
+
 function LinkStep({ siteId, onBack }: { siteId: string; onBack: () => void }) {
+  const status = useMetaStatus(siteId);
+  const meta = !!status.data?.connected && !!status.data.account;
   return (
     <div className="space-y-5">
       <h1 className="text-xl font-semibold">Kampanya bağlantılarının URL parametreleri</h1>
-      <p className="text-sm text-muted-foreground">Kaynak, kampanya ve reklam kimliğini kendi değerlerinle değiştir. Parametreleri bağlantıya ekle.</p>
-      <Code text="utm_source=facebook&utm_medium=paid_social&utm_campaign=kampanya_adi&ad_id=reklam_kimligi" onCopy={() => markUrlParamsCopied(siteId)} />
+      <p className="text-sm text-muted-foreground">
+        {meta ? META.paramsHint
+          : "Kaynak, kampanya ve reklam kimliğini kendi değerlerinle değiştir. Parametreleri bağlantıya ekle."}
+      </p>
+      <Code text={meta ? META.paramsTemplate
+        : "utm_source=facebook&utm_medium=paid_social&utm_campaign=kampanya_adi&ad_id=reklam_kimligi"} onCopy={() => markUrlParamsCopied(siteId)} />
+      {meta && (
+        <div className="space-y-2">
+          <h2 className="text-sm font-semibold">{META.linkTitle}</h2>
+          <LinkCheckTable siteId={siteId} compact />
+        </div>
+      )}
       <div className="flex items-center justify-between">
         <Button variant="ghost" onClick={onBack}><ArrowLeft />Geri</Button>
         <Link href={`/?site=${encodeURIComponent(siteId)}`} className={buttonVariants()}>Panele git<ArrowRight /></Link>

@@ -370,3 +370,135 @@ def test_sample_button_sweep():
         assert clicked > 20
         assert not errors, errors
         browser.close()
+
+
+META_E2E_SITE = "e2e-meta"
+
+
+def _meta_copy_of_demo(source):
+    """A real (non-sample) site whose Meta rows are a copy of the demo account, so the wizard can show them."""
+    from app.db import conn
+    with conn() as c, c.transaction():
+        c.execute("DELETE FROM sites WHERE id=%s", (META_E2E_SITE,))
+        c.execute("INSERT INTO sites (id,name,domain,first_event_at) VALUES (%s,'E2E Meta','e2e.example',now())", (META_E2E_SITE,))
+        c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary) VALUES (%s,'Satın alma','event','purchase',true)", (META_E2E_SITE,))
+        if source is None:
+            return
+        c.execute("INSERT INTO meta_connections (site_id,source,token_encrypted,permissions) VALUES (%s,%s,'\\x00'::bytea,'[]')",
+                  (META_E2E_SITE, source))
+        for t in ("meta_ad_accounts", "meta_campaigns", "meta_adsets", "meta_ads"):
+            cols = [r["column_name"] for r in c.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_name=%s AND column_name<>'site_id'", (t,)).fetchall()]
+            c.execute(f"INSERT INTO {t} (site_id,{','.join(cols)}) SELECT %s,{','.join(cols)} FROM {t} WHERE site_id='demo'",
+                      (META_E2E_SITE,))
+
+
+def test_meta_screens():
+    """Every Meta button on the sample site, the wizard's Meta step and disconnect; no browser errors."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample interaction matrix")
+    OUT.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        context = browser.new_context(viewport={"width": 1440, "height": 1000})
+        context.grant_permissions(["clipboard-read", "clipboard-write"], origin=URL)
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+
+        # Ayarlar > Meta bağlantısı (sample account)
+        open_panel(page, "/settings?site=demo&tab=meta")
+        page.get_by_text("Lina Studio Reklam Hesabı").wait_for()
+        expect(page.get_by_text("Örnek hesap", exact=True)).to_be_visible()
+        assert page.get_by_role("button", name="Bağlantıyı kes").count() == 0
+        page.get_by_role("button", name="Şimdi senkronize et").click()
+        page.get_by_text("Örnek veride senkronizasyon yapılmaz", exact=False).wait_for()
+        page.get_by_text("3 tamam · 1 kısmi · 0 eksik").wait_for()
+        page.get_by_role("button", name="Kopyala").first.click()
+        assert "ad_id={{ad.id}}" in page.evaluate("navigator.clipboard.readText()")
+        for tab in ["Takip kodu", "Hedefler", "Gizlilik", "Meta bağlantısı"]:
+            page.get_by_role("tab", name=tab, exact=True).click()
+            page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / "meta-settings.png"), full_page=True)
+
+        # Kampanyalar: Meta tree is the default view
+        open_panel(page, "/campaigns?site=demo")
+        expect(page.get_by_role("tab", name="Meta reklamları")).to_have_attribute("aria-selected", "true")
+        page.get_by_role("button", name="Kış 2026").wait_for()
+        assert page.get_by_role("link", name="Meta hesabını bağla").count() == 0
+        for name in ["Kaban — mobil", "Kaban — geniş kitle", "Triko — ilgi alanı", "Yeniden pazarlama"]:
+            page.get_by_role("button", name=name).click()
+        page.get_by_role("link", name="Kış kabanı — video").wait_for()
+        expect(page.get_by_text("Kısmi", exact=True).first).to_be_visible()
+        assert "₺" in page.locator("tfoot").inner_text()
+        page.get_by_text("Europe/Istanbul", exact=False).first.wait_for()
+        page.screenshot(path=str(OUT / "meta-campaigns.png"), full_page=True)
+        page.get_by_role("button", name="Kış 2026").click()
+        page.get_by_role("button", name="Kış 2026").click()
+        for tab in ["Kaynak", "Kampanya", "Reklam kimliği", "Meta reklamları"]:
+            page.get_by_role("tab", name=tab, exact=True).click()
+            page.wait_for_timeout(500)
+        page.get_by_role("button", name="Kaban — mobil").click()
+        page.get_by_role("link", name="Kış kabanı — video").click()
+        page.wait_for_url(re.compile(r"/sessions\?.*ad_id=120210000000000001"))
+
+        # Not connected: page works as before, spend hidden, CTA shown
+        _meta_copy_of_demo(None)
+        open_panel(page, f"/campaigns?site={META_E2E_SITE}")
+        cta = page.get_by_role("link", name="Meta hesabını bağla")
+        cta.wait_for()
+        assert "/api/meta/connect?site=" + META_E2E_SITE in cta.get_attribute("href")
+        assert page.get_by_role("tab", name="Meta reklamları").count() == 0
+
+        # Wizard, Meta step not connected: connect link + skip
+        open_panel(page, f"/setup?site={META_E2E_SITE}&step=meta")
+        link = page.get_by_role("link", name="Meta hesabını bağla")
+        assert "return=setup" in link.get_attribute("href")
+        page.get_by_role("button", name="Geri", exact=True).click()
+        page.get_by_role("button", name="İleri", exact=True).click()
+        page.get_by_role("button", name="Bu adımı atla").click()
+        page.get_by_role("button", name="Kopyala", exact=True).click()
+        assert "ad_id=reklam_kimligi" in page.evaluate("navigator.clipboard.readText()")
+        page.get_by_role("button", name="Geri", exact=True).click()
+        page.get_by_role("button", name="Bu adımı atla").wait_for()
+
+        # OAuth error coming back to the wizard is explained in Turkish
+        open_panel(page, f"/setup?site={META_E2E_SITE}&step=meta&meta_error=no_ads_read")
+        page.get_by_text("ads_read", exact=False).first.wait_for()
+        expect(page.get_by_role("alert").filter(has_text="ads_read")).to_contain_text("izni")
+
+        # Wizard with a connected account: link check in the last step
+        _meta_copy_of_demo("oauth")
+        open_panel(page, f"/setup?site={META_E2E_SITE}&step=meta")
+        page.get_by_text("Lina Studio Reklam Hesabı").wait_for()
+        page.get_by_role("button", name="İleri", exact=True).click()
+        page.get_by_text("3 tamam · 1 kısmi · 0 eksik").wait_for()
+        page.get_by_text("Triko — görsel").wait_for()
+        page.get_by_role("button", name="Kopyala", exact=True).first.click()
+        assert "{{ad.id}}" in page.evaluate("navigator.clipboard.readText()")
+        page.screenshot(path=str(OUT / "meta-wizard.png"), full_page=True)
+        page.get_by_role("link", name="Panele git").click()
+        page.wait_for_timeout(800)
+
+        # Sync with an unusable token surfaces last_error, then disconnect keeps the data
+        open_panel(page, f"/settings?site={META_E2E_SITE}&tab=meta")
+        page.get_by_role("button", name="Şimdi senkronize et").click()
+        page.get_by_text("Son hata", exact=False).wait_for(timeout=15000)
+        panel = page.get_by_role("tabpanel", name="Meta bağlantısı")
+        panel.get_by_role("button", name="Bağlantıyı kes").click()
+        page.get_by_role("dialog").get_by_role("button", name="Vazgeç").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        panel.get_by_role("button", name="Bağlantıyı kes").click()
+        page.get_by_role("dialog").get_by_role("button", name="Bağlantıyı kes").click()
+        page.get_by_role("link", name="Meta hesabını bağla").wait_for()
+        open_panel(page, f"/campaigns?site={META_E2E_SITE}")
+        page.get_by_text("Meta bağlantısı kesik", exact=False).wait_for()
+
+        from app.db import conn
+        with conn() as c:
+            c.execute("DELETE FROM sites WHERE id=%s", (META_E2E_SITE,))
+        (OUT / "meta-browser-errors.json").write_text(json.dumps(errors, indent=2), encoding="utf8")
+        assert not errors, errors
+        browser.close()

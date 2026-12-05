@@ -1,13 +1,17 @@
 """Postclick ingestion and analytics API."""
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .auth import PanelAuth, router as auth_router
 from .collect.routes import router as collect_router
 from .config import WEB_ORIGINS
 from .db import init_schema
 from .heatmap.routes import router as heatmap_router
+from .meta import scheduler as meta_scheduler
+from .meta.routes import router as meta_router
 from .query.admin import ensure_demo_site
 from .routes.analytics import router as analytics_router
 from .routes.sites import router as sites_router
@@ -49,16 +53,26 @@ class OpenCollectCORS:
 async def lifespan(app: FastAPI):
     init_schema()
     ensure_demo_site()
+    task = meta_scheduler.start()
     yield
+    if task:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(title="Postclick API", lifespan=lifespan)
+app.add_middleware(PanelAuth)  # inside CORS, so a 401 still carries CORS headers
 app.add_middleware(CORSMiddleware, allow_origins=WEB_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 app.add_middleware(OpenCollectCORS)  # added last = outermost: wins over CORSMiddleware for collection paths
 app.include_router(collect_router)
 app.include_router(sites_router)
 app.include_router(analytics_router)
 app.include_router(heatmap_router)
+app.include_router(meta_router)
+app.include_router(auth_router)
 
 
 @app.get("/health")

@@ -13,3 +13,16 @@ DEMO_STORE_DIR = Path(os.getenv("DEMO_STORE_DIR", str(ROOT / "demo-store")))
 TRACKER_JS = Path(os.getenv("TRACKER_JS", str(ROOT / "tracker" / "dist" / "t.js")))
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+# ---------- panel access ----------
+PANEL_PASSWORD = os.getenv("PANEL_PASSWORD", "")  # empty = protection off (local development)
+
+# ---------- Meta (read-only, ads_read) ----------
+META_APP_ID = os.getenv("META_APP_ID", "")
+META_APP_SECRET = os.getenv("META_APP_SECRET", "")
+META_CONFIG_ID = os.getenv("META_CONFIG_ID", "")
+META_REDIRECT_URI = os.getenv("META_REDIRECT_URI", "") or PUBLIC_API_URL.rstrip("/") + "/api/meta/callback"
+META_GRAPH_VERSION = os.getenv("META_GRAPH_VERSION", "v23.0")
+META_ACCESS_TOKEN = os.getenv("META_ACCESS_TOKEN", "")  # development fallback: skips OAuth
+TOKEN_ENCRYPTION_KEY = os.getenv("TOKEN_ENCRYPTION_KEY", "")
+META_SYNC_INTERVAL_MIN = int(os.getenv("META_SYNC_INTERVAL_MIN", "60") or 0)  # 0 = no automatic sync

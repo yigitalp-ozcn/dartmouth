@@ -7,6 +7,7 @@ import type {
   CampaignDimension, CampaignRow, Compare, CompareMetric, EventCatalogItem, Funnel, Goal, GoalInput,
   HeatmapClicks, HeatmapPage, HeatmapScroll, Overview, QueryResult, QuerySpec, Recording, SavedReport,
   SessionDetail, SessionsResponse, SetupInfo, Site,
+  AuthStatus, LinkCheck, MetaAdAccount, MetaCampaigns, MetaStatus,
 } from "./types";
 
 export { useSites, apiUrl, ApiError, request };
@@ -139,4 +140,53 @@ export function useGoalMutations(siteId?: string) {
     update: useMutation({ mutationFn: ({ id, ...g }: Partial<GoalInput> & { id: number }) => request<Goal>(`/api/goals/${id}`, { method: "PATCH", params: { site }, body: JSON.stringify(g) }), onSuccess: inv }),
     remove: useMutation({ mutationFn: (id: number) => request<void>(`/api/goals/${id}`, { method: "DELETE", params: { site } }), onSuccess: inv }),
   };
+}
+
+// ---- Meta (read-only)
+export function useMetaStatus(siteId?: string) {
+  const f = useFilters();
+  const site = siteId ?? f.site;
+  return useQuery({
+    queryKey: ["meta-status", site],
+    queryFn: () => request<MetaStatus>("/api/meta/status", { params: { site } }),
+    enabled: !!site,
+    refetchInterval: (q) => (q.state.data?.sync_running ? 2000 : false),
+  });
+}
+export function useMetaAccounts(siteId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ["meta-accounts", siteId],
+    queryFn: () => request<MetaAdAccount[]>("/api/meta/ad-accounts", { params: { site: siteId } }),
+    enabled: !!siteId && enabled,
+    retry: false,
+  });
+}
+export function useMetaLinkCheck(siteId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ["meta-link-check", siteId],
+    queryFn: () => request<LinkCheck>("/api/meta/link-check", { params: { site: siteId } }),
+    enabled: !!siteId && enabled,
+  });
+}
+export const useMetaCampaigns = () => useFiltered<MetaCampaigns>("meta-campaigns", "/api/meta/campaigns");
+export function useMetaMutations(siteId?: string) {
+  const qc = useQueryClient();
+  const f = useFilters();
+  const site = siteId ?? f.site;
+  const inv = () => {
+    for (const k of ["meta-status", "meta-accounts", "meta-link-check", "meta-campaigns"]) qc.invalidateQueries({ queryKey: [k] });
+  };
+  return {
+    sync: useMutation({ mutationFn: () => request<{ sync_running?: boolean; skipped?: string }>("/api/meta/sync", { method: "POST", body: JSON.stringify({ site }) }), onSettled: inv }),
+    select: useMutation({ mutationFn: (account_id: string) => request<{ sync_running: boolean }>("/api/meta/ad-accounts/select", { method: "POST", body: JSON.stringify({ site, account_id }) }), onSettled: inv }),
+    disconnect: useMutation({ mutationFn: () => request<void>("/api/meta/connection", { method: "DELETE", params: { site } }), onSettled: inv }),
+  };
+}
+export function metaConnectUrl(site: string, ret: "settings" | "setup" = "settings") {
+  return apiUrl("/api/meta/connect", { site, return: ret });
+}
+
+// ---- Panel access
+export function useAuthStatus() {
+  return useQuery({ queryKey: ["auth-status"], queryFn: () => request<AuthStatus>("/api/auth/status"), staleTime: 300_000 });
 }

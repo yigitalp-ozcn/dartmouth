@@ -1,9 +1,11 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { BarChart3, Columns3, Filter, Flame, LayoutDashboard, Megaphone, PlayCircle, Settings, Sparkles, Zap, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { BRAND, NAV, T } from "@/lib/copy";
+import { AUTH, BRAND, NAV, T } from "@/lib/copy";
+import { useAuthStatus } from "@/lib/api";
+import { LogOut } from "lucide-react";
 import { useFilters } from "@/lib/filters";
 
 const ICONS: Record<string, LucideIcon> = { Sparkles, LayoutDashboard, Megaphone, BarChart3, Columns3, Filter, PlayCircle, Flame, Zap, Settings };
@@ -19,6 +21,19 @@ function Item({ href, label, icon, onNavigate }: { href: string; label: string; 
         active ? "bg-sidebar-accent text-sidebar-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
       <Icon className={cn("size-4", active && "text-primary")} />{label}
     </Link>
+  );
+}
+
+function LogoutButton() {
+  const auth = useAuthStatus();
+  const router = useRouter();
+  if (!auth.data?.required) return null;
+  return (
+    <button type="button" title={AUTH.logout} aria-label={AUTH.logout}
+      onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); router.replace("/login"); }}
+      className="ml-auto rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+      <LogOut className="size-4" />
+    </button>
   );
 }
 
@@ -41,6 +56,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
           <span className="flex size-8 items-center justify-center rounded-full bg-accent text-xs font-semibold text-accent-foreground">P</span>
           <span className="text-sm font-medium">{T.user}</span>
+          <LogoutButton />
         </div>
       </div>
     </div>

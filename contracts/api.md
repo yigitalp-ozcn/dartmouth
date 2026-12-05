@@ -53,7 +53,7 @@ Session analytics accept a required `site`, optional inclusive `from` and `to` d
 
 ## Meta connection (read-only)
 
-The connection uses Facebook Login for Business with the `ads_read` permission only; nothing is ever written to Meta. Settings come from `.env`: `META_APP_ID`, `META_APP_SECRET`, `META_CONFIG_ID`, `META_REDIRECT_URI` (`{PUBLIC_API_URL}/api/meta/callback`), `META_GRAPH_VERSION`, `TOKEN_ENCRYPTION_KEY` (Fernet) and the optional development token `META_ACCESS_TOKEN`. The access token is stored encrypted and never appears in a response or a log line; Graph calls send it in the `Authorization` header, not the URL, and every Graph request carries `appsecret_proof` (hex HMAC-SHA256 of the token keyed with `META_APP_SECRET`); without `META_APP_SECRET` no request is sent. Sample sites never call Meta.
+The connection uses Facebook Login for Business with the `ads_read` permission only; nothing is ever written to Meta. Settings come from `.env`: `META_APP_ID`, `META_APP_SECRET`, `META_CONFIG_ID`, `META_REDIRECT_URI` (`{PUBLIC_API_URL}/api/meta/callback`), `META_GRAPH_VERSION`, `TOKEN_ENCRYPTION_KEY` (Fernet) and the optional development token `META_ACCESS_TOKEN`. The access token is stored encrypted and never appears in a response or a log line; Graph calls send it in the `Authorization` header, not the URL (the only exceptions are the two calls where Meta requires the token as a parameter: `fb_exchange_token` and `debug_token`'s `input_token`; request URLs are never logged), and every Graph request carries `appsecret_proof` (hex HMAC-SHA256 of the token keyed with `META_APP_SECRET`); without `META_APP_SECRET` no request is sent. Sample sites never call Meta.
 
 | Operation | Response |
 | --- | --- |

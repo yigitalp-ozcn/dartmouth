@@ -1,0 +1,122 @@
+"use client";
+import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { AlertTriangle, CheckCircle2, Info, Link2, Loader2, RefreshCw, Unplug } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { CardSkeleton, ErrorState } from "@/components/states";
+import { metaConnectUrl, useMetaAccounts, useMetaMutations, useMetaStatus } from "@/lib/api";
+import { META } from "@/lib/copy";
+import { dateTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+function Notice({ tone, children }: { tone: "warn" | "ok" | "info"; children: React.ReactNode }) {
+  const cls = tone === "warn" ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+    : tone === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-200"
+      : "bg-muted/40 text-muted-foreground";
+  const Icon = tone === "ok" ? CheckCircle2 : tone === "info" ? Info : AlertTriangle;
+  return <div role={tone === "warn" ? "alert" : "status"} className={cn("flex items-start gap-2 rounded-lg border px-3 py-2 text-sm", cls)}><Icon className="mt-0.5 size-4 shrink-0" /><div>{children}</div></div>;
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="flex items-baseline justify-between gap-4 py-1.5 text-sm"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-medium">{children}</dd></div>;
+}
+
+/** Connect / account / sync / disconnect. `ret` decides where OAuth returns. */
+export function MetaConnectionCard({ siteId, ret = "settings" }: { siteId: string; ret?: "settings" | "setup" }) {
+  const sp = useSearchParams();
+  const status = useMetaStatus(siteId);
+  const s = status.data;
+  const isSample = s?.source === "sample";
+  const accounts = useMetaAccounts(siteId, !!s?.connected && !isSample && !s?.account);
+  const m = useMetaMutations(siteId);
+  const [confirm, setConfirm] = useState(false);
+  const urlError = sp.get("meta_error");
+  const justConnected = sp.get("meta") === "connected";
+
+  if (status.isLoading) return <CardSkeleton className="h-48" />;
+  if (status.isError) return <ErrorState error={status.error} onRetry={() => status.refetch()} />;
+  const running = s!.sync_running || m.sync.isPending;
+
+  return (
+    <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-base font-semibold">{META.title}
+            {isSample && <Badge variant="secondary">{META.sample}</Badge>}
+            {s!.using_dev_token && <Badge variant="outline">{META.devToken}</Badge>}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">{META.readOnly}</p>
+        </div>
+        {!s!.connected && (
+          <a href={metaConnectUrl(siteId, ret)} className={buttonVariants()}><Link2 />{META.connect}</a>
+        )}
+      </div>
+
+      {urlError && <Notice tone="warn">{META.errors[urlError] ?? META.errors.exchange}</Notice>}
+      {justConnected && s!.connected && !urlError && <Notice tone="ok">{META.connectedToast}</Notice>}
+      {isSample && <Notice tone="info">{META.sampleBody}</Notice>}
+      {s!.token_warning && <Notice tone="warn">{s!.token_warning}</Notice>}
+      {s!.last_error && <Notice tone="warn"><b className="font-medium">{META.lastError}:</b> {s!.last_error}</Notice>}
+      {m.sync.isError && <Notice tone="warn">{META.syncError} {(m.sync.error as Error).message}</Notice>}
+      {m.sync.data?.skipped === "sample" && <Notice tone="info">{META.syncSample}</Notice>}
+
+      {s!.connected && !s!.account && !isSample && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">{META.chooseAccount}</h3>
+          <p className="text-xs text-muted-foreground">{META.chooseAccountHint}</p>
+          {accounts.isLoading && <CardSkeleton className="h-16" />}
+          {accounts.isError && <Notice tone="warn">{META.accountsError} {(accounts.error as Error).message}</Notice>}
+          {accounts.data?.length === 0 && <p className="text-sm text-muted-foreground">{META.noAccounts}</p>}
+          <ul className="space-y-1.5">
+            {accounts.data?.map((a) => (
+              <li key={a.id}>
+                <button type="button" disabled={m.select.isPending} onClick={() => m.select.mutate(a.id)}
+                  className="flex w-full items-center justify-between rounded-lg border px-3 py-2.5 text-left text-sm transition hover:border-primary/40 disabled:opacity-60">
+                  <span><b className="font-medium">{a.name ?? a.id}</b><span className="ml-2 font-mono text-xs text-muted-foreground">{a.id}</span></span>
+                  <span className="text-xs text-muted-foreground">{a.currency} · {a.timezone_name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {s!.connected && s!.account && (
+        <dl className="divide-y rounded-lg border px-3">
+          <Row label={META.connectedTo}>{s!.account.name ?? s!.account.id} <span className="ml-1 font-mono text-xs font-normal text-muted-foreground">{s!.account.id}</span></Row>
+          <Row label={META.currency}>{s!.account.currency ?? "—"}</Row>
+          <Row label={META.timezone}>{s!.account.timezone_name ?? "—"}</Row>
+          <Row label={META.lastSync}>{running ? <span className="inline-flex items-center gap-1"><Loader2 className="size-3.5 animate-spin" />{META.syncing}</span> : s!.last_sync_at ? dateTime(s!.last_sync_at) : META.never}</Row>
+          {!isSample && <Row label={META.tokenExpiry}>{s!.token_expires_at ? dateTime(s!.token_expires_at) : META.noExpiry}</Row>}
+        </dl>
+      )}
+
+      {s!.connected && (
+        <div className="flex flex-wrap gap-2">
+          {s!.account && (
+            <Button variant="outline" size="sm" disabled={running} onClick={() => m.sync.mutate()}>
+              {running ? <Loader2 className="animate-spin" /> : <RefreshCw />}{running ? META.syncing : META.syncNow}
+            </Button>
+          )}
+          {!isSample && <Button variant="ghost" size="sm" onClick={() => setConfirm(true)}><Unplug />{META.disconnect}</Button>}
+        </div>
+      )}
+
+      <Dialog open={confirm} onOpenChange={setConfirm}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{META.disconnectTitle}</DialogTitle>
+            <DialogDescription>{META.disconnectBody}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirm(false)}>{META.cancel}</Button>
+            <Button variant="destructive" disabled={m.disconnect.isPending}
+              onClick={() => m.disconnect.mutate(undefined, { onSuccess: () => setConfirm(false) })}>{META.disconnect}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}

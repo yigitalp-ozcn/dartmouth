@@ -5,5 +5,6 @@ from .core import (BadQuery, Filters, get_goals, get_steps, goal_sql, primary_go
 from .heatmap import heatmap_clicks, heatmap_pages, heatmap_scroll
 from .metrics import campaigns, funnel, overview
 from .sessions import compare, events_catalogue, recording, run_query, session_detail, sessions
+from .meta import meta_campaigns  # after core: app.meta.* imports query.core
 
 __all__ = [n for n in dir() if not n.startswith("_")]

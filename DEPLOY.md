@@ -13,8 +13,9 @@ Uygulama üç servisten oluşur: `db` (Postgres 16), `api` (FastAPI, takip kodu,
 | `POSTGRES_PASSWORD` | Uzun, rastgele bir parola |
 | `PUBLIC_API_URL` | `https://analytics.ornek.com`: takip kodu bu adresten yüklenir, mutlaka `https` olmalı |
 | `WEB_ORIGINS` | `https://analytics.ornek.com`: `/api/*` yalnızca bu adrese açıktır |
+| `PANEL_PASSWORD` | Panel ve `/api/*` için şifre; boş bırakılırsa panel herkese açıktır |
 
-Başka değişken gerekmez. `DATABASE_URL`, `DATA_DIR`, `STORE_URL` ve `INTERNAL_API_URL` compose içinde ayarlı.
+Meta reklam hesabı bağlantısı için `META_*` ve `TOKEN_ENCRYPTION_KEY` değişkenleri gerekir; adım adım liste `META.md`'de. Başka değişken gerekmez. `DATABASE_URL`, `DATA_DIR`, `STORE_URL` ve `INTERNAL_API_URL` compose içinde ayarlı.
 
 ## 3. Deploy
 **Deploy**'a bas. İlk build Chromium indirdiği için birkaç dakika sürer. Sağlık kontrolleri: `api` için `/health`, `web` için de `/health` (web üzerinden api'ye gider). İkisi de yeşil olunca panel açılır.

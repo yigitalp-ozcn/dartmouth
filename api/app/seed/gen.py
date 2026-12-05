@@ -318,6 +318,8 @@ def run(verbose: bool = True) -> dict:
                                  "text,x,y,page_w,page_h,scroll_pct,props) FROM STDIN") as cp:
                 for r in events:
                     cp.write_row(r)
+    from .meta_demo import seed_meta
+    seed_meta(verbose)
     if verbose:
         print(f"seeded {len(sessions)} sessions, {len(events)} events, {len(visitors)} visitors "
               f"in {time.time() - t_start:.1f}s")

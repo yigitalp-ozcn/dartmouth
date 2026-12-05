@@ -46,3 +46,12 @@ export function dateTime(iso: string): string {
 export function deviceLabel(d: string | null | undefined): string {
   return d === "mobile" ? "Mobil" : d === "desktop" ? "Masaüstü" : d === "tablet" ? "Tablet" : d ?? "—";
 }
+/** 1234.5, "TRY" -> "₺1.234,50"; null -> "—" */
+export function money(n: number | null | undefined, currency?: string | null): string {
+  if (n === null || n === undefined) return "—";
+  try {
+    return n.toLocaleString("tr-TR", { style: "currency", currency: currency || "TRY", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  } catch {
+    return `${nf(n, 2, 2)} ${currency ?? ""}`.trim();
+  }
+}

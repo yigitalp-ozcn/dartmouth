@@ -197,3 +197,82 @@ export interface Goal {
   is_primary: boolean;
 }
 export type GoalInput = Omit<Goal, "id">;
+
+// ---- Meta (read-only)
+export interface MetaStatus {
+  connected: boolean;
+  source: "oauth" | "env" | "sample" | null;
+  using_dev_token: boolean;
+  permissions: { permission: string; status: string }[];
+  token_expires_at: string | null;
+  token_warning: string | null;
+  account: { id: string; name: string | null; currency: string | null; timezone_name: string | null } | null;
+  last_sync_at: string | null;
+  last_error: string | null;
+  sync_running: boolean;
+}
+export interface MetaAdAccount {
+  id: string;
+  name: string | null;
+  currency: string | null;
+  timezone_name: string | null;
+  account_status: number | null;
+  is_selected: boolean;
+}
+export type LinkStatus = "ok" | "partial" | "missing";
+export interface LinkCheckRow {
+  ad_id: string;
+  ad_name: string | null;
+  campaign_name: string | null;
+  effective_status: string | null;
+  status: LinkStatus;
+  fix: string | null;
+}
+export interface LinkCheck {
+  rows: LinkCheckRow[];
+  counts: Record<LinkStatus, number>;
+}
+export interface MetaMetrics {
+  spend: number;
+  impressions: number;
+  inline_link_clicks: number;
+  sessions: number;
+  goal_sessions: number;
+  cvr: number;
+  click_to_site: number | null;
+  cost_per_session: number | null;
+  cost_per_goal: number | null;
+}
+export interface MetaAdRow extends MetaMetrics {
+  id: string;
+  name: string | null;
+  status: string | null;
+  thumbnail_url: string | null;
+  link_status: LinkStatus;
+}
+export interface MetaAdsetRow extends MetaMetrics {
+  id: string | null;
+  name: string | null;
+  status: string | null;
+  ads: MetaAdRow[];
+}
+export interface MetaCampaignRow extends MetaMetrics {
+  id: string | null;
+  name: string | null;
+  status: string | null;
+  adsets: MetaAdsetRow[];
+}
+export interface MetaCampaigns {
+  connected: boolean;
+  currency: string | null;
+  timezone_name: string | null;
+  cost_available: boolean;
+  totals: MetaMetrics | null;
+  campaigns: MetaCampaignRow[];
+  weak: { campaign_name: string; campaign_id: string; sessions: number; goal_sessions: number; cvr: number }[];
+  unmatched: { ad_id: string; sessions: number; goal_sessions: number; cvr: number }[];
+}
+export interface AuthStatus {
+  required: boolean;
+  authenticated: boolean;
+}
