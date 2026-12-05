@@ -7,7 +7,7 @@ Postclick is a Turkish-language behavioral analytics panel. The product name is 
 | Route | Purpose |
 | --- | --- |
 | `/` | Genel bakış. A row of Ziyaretçi, Oturum, Dönüşüm oranı and Kayıt oranı cards, then goal cards, then a daily chart of total sessions (area) and goal sessions (line), then source and campaign tables. |
-| `/agent` | Ajan. Ask about the data; investigate an ad; approve or reject findings. While the agent is on, every page carries the agent bar (question box + two suggestions) that opens the agent sheet with the question (see “Agent panel”). |
+| `/agent` | Ajan. Ask about the data; investigate an ad; approve or reject findings. While the agent is on, every analysis page except Settings carries the agent bar (question box + two suggestions) that opens the agent sheet with the question (see “Agent panel”). |
 | `/campaigns` | Kampanyalar. Group visitors, sessions, goal sessions and conversion by source, UTM campaign or ad ID. Open a group's matching sessions. With a Meta connection (or earlier synced data) the default view is “Meta reklamları”: a campaign > ad set > ad tree with spend. |
 | `/reports` | Raporlar. Report builder (see “Raporlar: report builder”): measures, up to two breakdowns, filters, grouping, previous period; save and CSV. |
 | `/compare` | Karşılaştırma. Compare two dimensions and open the corresponding sessions. |
@@ -85,7 +85,7 @@ Menu item “Yolculuk” (`/journeys`). Above the chart one sentence: “Aynı k
 
 ## Yollar (path exploration)
 
-Menu item “Yollar” (`/paths`). At the top: Başlangıç (Oturum başı / Sayfa / Olay, with a page or event picker), Yön (İleri / Hedeften önce), Adım (1–5), Gruplama (Tam yol / İlk bölüm), and Reklam and Cihaz filters. The tree opens left to right: one column per step, each node a box with the path, “x oturum”, “y çıktı” (going backward “y burada başladı”) and the goal rate as `RateCell`; “Diğer” is italic, low-data nodes are faded. Clicking a node's caret opens or closes its children (the first two levels open by default); clicking the box opens Oturumlar with the sessions that follow that path (a removable chip shows the path “/ → /products/kaban”).
+Menu item “Yollar” (`/paths`). At the top: Başlangıç (Oturum başı / Sayfa / Olay, with a page or event picker), Yön (İleri / Hedeften önce), Adım (1–5), Gruplama (Tam yol / İlk bölüm), and Reklam and Cihaz filters. The tree opens left to right: one column per step, each node a box with the path, “x oturum”, “y çıktı” (going backward “y burada başladı”) and the goal rate as `RateCell`; “Diğer” is italic, low-data nodes are faded. Clicking a node's caret opens or closes its children (all requested levels open by default; four steps means the anchor plus up to four page levels); clicking the box opens Oturumlar with the sessions that follow that path (a removable chip shows the path “/ → /products/kaban”). A collapsed node is marked visibly, not only by its caret: a dashed border and a “N dal kapalı” badge (`path-collapsed-badge`) counting its hidden child branches.
 
 ## Ayarlar > Gizlilik
 
@@ -120,3 +120,13 @@ Data trust rules:
 - **Agent suggestions.** Suggested questions come from `/api/agent/suggestions`: the site's own ad, page and goal names. Without data they are generic and name no ad.
 
 Keep metric labels and numbers legible in light and dark themes. Use Turkish labels consistently in navigation, tables, charts and empty states. Show an explicit label for a missing campaign or ad ID. Use the actual attribution string when present. Distinguish a zero metric from an unavailable recording, and an unavailable cost (null, shown as “—”) from zero. Display sample recordings alongside their event timeline.
+
+## Live-review interaction corrections
+
+At widths >=1024 px the agent is a docked nonmodal aside beside the page: no backdrop, blur, body scroll lock, inert background or focus trap. Page and agent scroll independently. Below 1024 px retain the modal sheet, Escape and focus return. Other sheets are unchanged. Restored threads show text and findings from nested message content.
+
+Paths initially render all requested levels (anchor plus steps); horizontal scrolling stays inside the tree. Carets visibly show open/closed state; tree-filter changes reset stale collapsed state. Comparison grand totals follow the same low-data rules as row/column totals. Funnel headers are explicitly “Cihaz” and “Reklam”.
+
+Header actions wrap at 375/390 px; no page overflow or clipped live indicator. Wide tables scroll within their container. Source labels follow api.md and are centralized in copy.ts. Separate selector/text/href heatmap groups have separate rows and markers.
+
+Suggestions use API screen/path context; ad/lost-money questions require ready=true. Settings has no question bar. Missing Meta account shows “Reklam hesabı seçilmedi” and Settings > Meta link in campaigns and agent readiness; setup links to account selection. Sample connection controls show “Bu örnek sitedir, gerçek hesabını kendi sitende bağla” instead of OAuth/disconnect. Settings displays the automatic public demo-store host read-only.

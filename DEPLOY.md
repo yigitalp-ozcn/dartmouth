@@ -25,14 +25,22 @@ Kalıcı veri iki volume'da durur; silinmemeleri gerekir:
 - `appdata`: oturum kayıtları ve ısı haritası görüntüleri (`/data`)
 
 ## 4. Örnek veri (isteğe bağlı, demo için)
-Coolify'da `api` servisinin **Terminal** sekmesinden sırayla çalıştır:
+Deploy ve API başlangıcı seed çalıştırmaz. Boş demo site satırının varlığı örnek veri yüklendiği
+anlamına gelmez. Ayrı kayıt ortamında üretilen şablonlar hazır olduğunda Coolify `api` servisinde
+önce salt okunur manifest üret ve kullanıcıya göster:
 
 ```sh
-python -m app.seed.record   # demo mağazada Playwright ile gerçek oturum kayıtları üretir (bir kez)
-python -m app.seed          # "demo" sitesine 28 günlük örnek veri yükler ve kayıtları bağlar
+python -m app.seed > reviewed-seed.json
+# Yalnız aynı manifest için açık kullanıcı onayından sonra:
+python -m app.seed --apply --plan reviewed-seed.json
 ```
 
-İlk komut kayıtları `appdata` volume'una yazar; sonraki deploylarda tekrar gerekmez.
+Önizleme DB/dosya değiştirmez ve Meta çağrısı yapmaz; eksik şema/şablon varsa uygulamadan önce çöz.
+Manifest veri veya şablon değişince geçersiz olur. Uygulama `demo` satırını silmez; yalnız sentetik
+veriyi yeniler, gerçek oturum/kayıt/sohbetleri ve diğer siteleri korur. Demo'nun gerçek OAuth token'ı
+örnek bağlantıyla değiştirilir ve başka siteye aktarılmaz. Şablon üretiminin açık yazma adımı ve
+olay temizliği dahil bakım kuralları [README.md](README.md) içindedir. Güncel 28 günlük senaryoyu
+yenilemek otomatik değildir; yeni manifest ve onay gerekir. `appdata` kalıcı volume'u korunur.
 
 **Canlı ziyaretçiyi göstermek:** Örnek veriye sahte canlı ziyaretçi eklenmez. Panelde Genel bakış açıkken başka bir sekmede `https://<api alan adı>/store/` mağazasını gez (reklamdan gelmiş gibi görünmesi için sonuna `?ad_id=120210000000000001` ekleyebilirsin). Birkaç saniye içinde Genel bakıştaki “Şu an sitede” göstergesinde görünürsün; liste 10 saniyede bir yenilenir ve son 5 dakikada olay gönderen ziyaretleri gösterir. Mağaza trafiği yalnızca `PUBLIC_API_URL` adresinden gelirse `demo` sitesine yazılır, o yüzden bu değişken API'nin gerçek adresi olmalı.
 

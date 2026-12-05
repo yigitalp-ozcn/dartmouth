@@ -73,6 +73,12 @@ Report measures (v2), over the events of the period (event time, site timezone) 
 
 The click map counts `click` events only; a `rage_click` is already a click and is not counted twice.
 
+Click elements are grouped by `(selector, normalized trimmed click text, sanitized href or empty string)`, never selector alone. Text uses the tracker's 80-character limit and collapsed whitespace. Each group returns a stable composite `key`; its label comes from that group's text, with selector fallback only for empty text. Legacy clicks without href remain valid.
+
+Scroll is measured per page-view instance, not per session and URL. The tracker assigns `props.page_view_id` to the page view and its events, and emits the highest newly crossed threshold (25, 50, 75, 100), at most once per threshold. Hide/show and pagehide must not resend an equal or lower depth. Ingestion ignores equal/lower scroll depths for that instance, including concurrent batches; only accepted events increase event counts and `events_per_session`. Legacy events use the immediately preceding chronological page_view boundary; revisiting the same URL starts another instance. Timeline and `timeline_text` show one maximum scroll row per instance; scroll heatmaps use that same instance's maximum. Raw event responses retain accepted threshold events.
+
+Historical duplicate cleanup is dry-run first, limited to explicitly identified equal/lower scroll events. Ambiguous page boundaries are reported and excluded. Applying requires the reviewed candidate manifest to still match; it never deletes sessions or recordings and recomputes affected event counters.
+
 ## Meta spend and cost
 
 Meta data is read-only and comes from the selected ad account of the site.
@@ -188,7 +194,7 @@ Per visitor. The population is visitors with at least one countable session star
 - **First touch** = the visitor's `first_source` (`visitors`; the source of their first session ever, which may lie before the period). Missing → `direct`.
 - **Last touch** = the source of the visitor's first goal-reaching session in the period; without one, the source of their last session in the period.
 - **Outcome** = "Dönüştü" when the visitor has a goal-reaching session in the period, else "Henüz dönüşmedi". The goal is the selected one (`goal`) or the primary goal.
-- `level=source` uses the source (`meta`, `google`, `organic_social`, `referral`, `direct`, `email`). With `level=campaign|ad` a Meta touch is split by the Meta campaign / ad name (first touch from `visitors.first_ad_id`, last touch from the session's `ad_id`); an unknown ad id keeps its raw id, a Meta touch without an ad id is "Meta (reklam bilinmiyor)". Non-Meta touches keep their source.
+- `level=source` uses the source (`meta`, `google`, `organic_social`, `referral`, `direct`, `email`). With `level=campaign|ad` a Meta touch is split by the Meta campaign / ad name (first touch from `visitors.first_ad_id`, last touch from the session's `ad_id`); an unknown ad id keeps its raw id, a Meta touch without an ad id is "Meta · Reklamsız / bilinmiyor". Non-Meta touches keep their source.
 - A node's `visitors` are the visitors passing through it, `conversions` those of them who converted, `rate` = conversions / visitors, `low_data` = visitors < 30 (`LOW_DATA_MIN`).
 - Nodes of the first two columns with fewer than 3% of the column's visitors merge into one "Diğer (n)" node per column, n = the number of merged channels. A merge of a single channel keeps it as is.
 - A visitor id lives in one browser: different devices count as different visitors, and the panel says so.
@@ -211,6 +217,7 @@ The site chooses how the tracker identifies a visitor; attribution never depends
 ## Retention (`sites.retention_days`, `sites.recording_retention_days`, `app.maintenance.retention`)
 - `retention_days` ∈ {30, 90, 180, 365, 730} (default 365): sessions whose `started_at` is older than that many days are deleted with their events, recording chunks and recording files; a visitor left without sessions is deleted too.
 - `recording_retention_days` ∈ {30, 60, 90} (default 90): recordings of older sessions are deleted (chunks and files); the session keeps its events, `has_recording` and `has_full_snapshot` become false and `recording_deleted_at` is set. Such a session's recording state is `expired`, not `missing`. “Kayıt oranı” counts recordings that still exist.
+- Synthetic sessions of is_sample=true sites and their recordings are exempt from retention; real sessions follow normal periods. Preview and apply share this rule; retained synthetic visitors are preserved.
 - Meta tables and findings are never deleted; a finding's evidence session that no longer exists is shown as deleted.
 - The cleanup runs once a day for every site and immediately when a site shortens a period (the preview counts exactly what that run deletes). Every run that deletes something writes one `privacy_log` row (`retention`) with counts only. Deletion cannot be undone.
 
