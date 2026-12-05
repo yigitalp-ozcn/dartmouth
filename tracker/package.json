@@ -1,0 +1,10 @@
+{
+  "name": "postclick-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/t.js --bundle --minify --target=es2018 --format=iife --outfile=dist/t.js"
+  },
+  "dependencies": { "rrweb": "^2.0.0-alpha.18" },
+  "devDependencies": { "esbuild": "^0.24.0" }
+}
