@@ -86,7 +86,7 @@ export default function FunnelPage() {
             <LowDataNote>{q.data.low_data ? T.lowDataBody(steps[0]?.count) : T.funnelLowData}</LowDataNote>
           )}
           {!q.data.low_data && worst && worst.drop > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/30 bg-accent/60 px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-strong bg-accent-subtle px-4 py-3">
               <div className="flex items-center gap-3">
                 <div className="flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground"><AlertTriangle className="size-4" /></div>
                 <div>

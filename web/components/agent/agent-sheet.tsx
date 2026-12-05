@@ -118,7 +118,7 @@ export function AgentSheetProvider({ children }: { children: React.ReactNode }) 
               </form>
               <button type="button" data-testid="agent-context" aria-pressed={withContext} onClick={() => setWithContext((v) => !v)}
                 title={withContext ? AGENT.contextOffHint : AGENT.contextOnHint}
-                className={cn("flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs transition hover:bg-accent",
+                className={cn("flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs transition hover:bg-muted",
                   withContext ? "text-muted-foreground" : "text-muted-foreground/70 line-through decoration-muted-foreground/40")}>
                 {withContext ? <Eye className="size-3.5 shrink-0 text-primary" /> : <EyeOff className="size-3.5 shrink-0" />}
                 <span className="truncate">{withContext ? AGENT.sees(label) : AGENT.noContext}</span>

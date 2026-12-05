@@ -61,7 +61,7 @@ function Chart({ data, onOpen }: { data: Journeys; onOpen: (n: JourneyNode) => v
     <div style={{ height }} className="w-full">
       <ResponsiveContainer width="100%" height="100%">
         <Sankey data={{ nodes, links }} nodeWidth={12} nodePadding={26} iterations={64} margin={{ top: 8, bottom: 8, left: 220, right: 230 }}
-          link={{ stroke: "var(--primary)", strokeOpacity: 0.16 }} node={Node as never}>
+          link={{ stroke: "var(--chart-1)", strokeOpacity: 0.25 }} node={Node as never}>
           <RTooltip formatter={(v) => `${int(Number(v))} kişi`} contentStyle={{ borderRadius: 8, fontSize: 12, border: "1px solid var(--border)", background: "var(--popover)", color: "var(--popover-foreground)" }} />
         </Sankey>
       </ResponsiveContainer>

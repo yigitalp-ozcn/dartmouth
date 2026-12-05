@@ -19,7 +19,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
         <div className="lg:pl-60">
           <Topbar />
           <SampleBand />
-          <main className="mx-auto max-w-[1400px] space-y-5 px-4 py-6 lg:px-8">{children}</main>
+          <main className="mx-auto max-w-[1440px] space-y-8 px-4 py-8 lg:px-8">{children}</main>
         </div>
       </AgentSheetProvider>
     </Suspense>

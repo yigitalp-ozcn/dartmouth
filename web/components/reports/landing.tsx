@@ -28,7 +28,7 @@ export function ReportsLanding() {
             return (
               <Link key={p.title} href={f.href("/reports", { r: encodeSpec(p.spec) })}
                 className="group flex flex-col gap-2 rounded-xl border bg-card p-4 shadow-sm transition hover:border-primary/40 hover:shadow">
-                <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground"><Icon className="size-4.5" /></span>
+                <span className="flex size-9 items-center justify-center rounded-lg bg-muted text-muted-foreground"><Icon className="size-4.5" /></span>
                 <span className="text-sm font-semibold leading-snug">{p.title}</span>
                 <span className="text-xs text-muted-foreground">{p.body}</span>
                 <span className="mt-auto flex items-center gap-1 pt-1 text-xs font-medium text-primary opacity-0 transition group-hover:opacity-100">Raporu aç<ArrowRight className="size-3" /></span>

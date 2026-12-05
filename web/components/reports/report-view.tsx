@@ -227,7 +227,7 @@ export function ReportView({ spec, title }: { spec: RSpec; title?: string }) {
                     <select aria-label="Filtre alanı" className={sel} value={fl.field} onChange={(e) => setFilter(i, { field: e.target.value as ReportField })}>
                       {FIELDS.map((x) => <option key={x.v} value={x.v}>{x.label}</option>)}
                     </select>
-                    <button type="button" aria-label="Filtreyi sil" onClick={() => set({ filters: spec.filters.filter((_, j) => j !== i) })} className="rounded-md px-1.5 text-muted-foreground hover:bg-accent"><X className="size-3.5" /></button>
+                    <button type="button" aria-label="Filtreyi sil" onClick={() => set({ filters: spec.filters.filter((_, j) => j !== i) })} className="rounded-md px-1.5 text-muted-foreground hover:bg-muted"><X className="size-3.5" /></button>
                   </div>
                   <select aria-label="Koşul" className={sel} value={fl.op} onChange={(e) => {
                     const op = e.target.value as ReportFilter["op"];

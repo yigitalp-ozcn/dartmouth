@@ -35,7 +35,7 @@ export function Timeline({ events, onSeek, currentMs, activeIndex }: { events: S
           <li key={i} className="contents">
             <button ref={(el) => { refs.current[i] = el; }} type="button" onClick={() => onSeek(e.t_ms)}
               className={cn("group flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition hover:bg-muted",
-                i === cur && "bg-accent ring-1 ring-primary/30", i > cur && cur >= 0 && "opacity-70")}>
+                i === cur && "bg-muted ring-1 ring-primary/30", i > cur && cur >= 0 && "opacity-70")}>
               <span className={cn("mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full", tone)}>{icon}</span>
               <span className="min-w-0 flex-1">
                 <span className={cn("block leading-snug", hot && "font-medium")}>{eventLabel(e)}</span>

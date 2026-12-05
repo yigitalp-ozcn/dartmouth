@@ -4,164 +4,289 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* ---------------------------------------------------------------------------
+   Postclick visual language. Single token set; `:root` is the light theme and
+   `.dark` overrides the primitives. See contracts/design.md > "Görsel dil".
+   Rules that matter:
+   - `--accent` is the brand orange (attention / brand), never loss or error.
+   - Loss, error and negative change always use `--danger`.
+   - `--subtle-foreground`, `--chart-6`, light `--accent` and light `--chart-4`
+     never carry text that has to be read; they are decorative or marks only.
+   - `--snapshot-*` stays identical in both themes: those layers sit on top of a
+     light-mode page screenshot and must not darken.
+--------------------------------------------------------------------------- */
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
+
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-raised: var(--raised);
+  --color-raised-foreground: var(--foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-subtle: var(--accent-subtle);
+  --color-accent-text: var(--accent-text);
+
+  --color-danger: var(--danger);
+  --color-danger-subtle: var(--danger-subtle);
+  --color-success: var(--success);
+  --color-success-subtle: var(--success-subtle);
+  --color-warning: var(--warning);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-destructive: var(--destructive);
+
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-grid: var(--chart-grid);
+  --color-chart-axis: var(--chart-axis);
+  --color-chart-annotation: var(--chart-annotation);
+
+  --color-heat-1: var(--heat-1);
+  --color-heat-2: var(--heat-2);
+  --color-heat-3: var(--heat-3);
+  --color-heat-4: var(--heat-4);
+  --color-heat-5: var(--heat-5);
+  --color-snapshot-bg: var(--snapshot-bg);
+  --color-snapshot-ink: var(--snapshot-ink);
+  --color-snapshot-scrim: var(--snapshot-scrim);
+
+  /* Explicit radii, not a multiplier chain: cards (`rounded-xl`) must land on
+     12px and inputs (`rounded-md`) on 10px. */
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
+  --radius-4xl: 9999px;
 }
 
+/* ---------------------------------- light ---------------------------------- */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --radius: 12px;
+
+  --background: #f4f4f2;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --raised: #ffffff;
+  --muted: #ededeb;
+  --muted-foreground: #6b6b6b;
+  --subtle-foreground: #a3a3a3;
+
+  --border: rgb(0 0 0 / 0.08);
+  --border-strong: rgb(0 0 0 / 0.16);
+
+  --accent: #ff4a00;
+  --accent-subtle: rgb(255 74 0 / 0.1);
+  /* #FF4A00 is 3.37:1 on white — surfaces and strokes only. Text uses this. */
+  --accent-text: #c53900;
+
+  --primary: #0a0a0a;
+  --primary-foreground: #ffffff;
+
+  /* Darkened from the brief so each clears 4.5:1 on card, page, muted and on
+     its own `-subtle` badge background. See contracts/design.md. */
+  --danger: #ce2547;
+  --danger-subtle: rgb(206 37 71 / 0.1);
+  --success: #127a52;
+  --success-subtle: rgb(18 122 82 / 0.1);
+  --warning: #975f00;
+  --warning-subtle: rgb(151 95 0 / 0.1);
+
+  --ring: #ff4a00;
+  --overlay: rgb(0 0 0 / 0.6);
+
+  --chart-1: #ff4a00;
+  --chart-2: #2a2a2a;
+  --chart-3: #2f6fe0;
+  --chart-4: #13998c;
+  --chart-5: #7c5ce0;
+  /* Darker than --subtle-foreground, which shares the brief's #A3A3A3: this is a
+     meaningful graphic (the "Diğer" series) and has to clear 3:1, which #A3A3A3
+     does not (2.52 on card). */
+  --chart-6: #888888;
+  --chart-grid: rgb(0 0 0 / 0.06);
+
+  /* Click-density scale. A data scale, not a theme colour: identical in both
+     themes so the heatmap reads the same over the page snapshot. */
+  --heat-1: #38bdf8;
+  --heat-2: #4ade80;
+  --heat-3: #facc15;
+  --heat-4: #fb923c;
+  --heat-5: #ef4444;
+
+  /* Layers drawn on top of a light-mode page screenshot. Never themed. */
+  --snapshot-bg: #ffffff;
+  --snapshot-ink: #0a0a0a;
+  --snapshot-ink-foreground: #ffffff;
+  --snapshot-scrim: rgb(10 10 10 / 0.1);
+
+  /* --- aliases kept so shadcn/base-ui components and `bg-sidebar*` keep
+         working. They resolve against the primitives above, so the dark theme
+         follows automatically. --- */
+  --card-foreground: var(--foreground);
+  --popover: var(--raised);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: #0a0a0a;
+  --destructive: var(--danger);
+  --destructive-foreground: var(--primary-foreground);
+  --input: var(--border-strong);
+  --chart-axis: var(--muted-foreground);
+  --chart-annotation: var(--chart-5);
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--accent);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--muted);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
+/* ----------------------------------- dark ---------------------------------- */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #0d0d0d;
+  --raised: #151515;
+  --muted: #1a1a1a;
+  --muted-foreground: #9b9b9b;
+  --subtle-foreground: #5c5c5c;
+
+  --border: rgb(255 255 255 / 0.08);
+  --border-strong: rgb(255 255 255 / 0.16);
+
+  --accent: #ff4a00;
+  --accent-subtle: rgb(255 74 0 / 0.12);
+  --accent-text: #ff6a2b;
+
+  --primary: #ffffff;
+  --primary-foreground: #0a0a0a;
+
+  --danger: #ff3b5c;
+  --danger-subtle: rgb(255 59 92 / 0.12);
+  --success: #2ebd85;
+  --success-subtle: rgb(46 189 133 / 0.12);
+  --warning: #f5b83d;
+  --warning-subtle: rgb(245 184 61 / 0.12);
+
+  --chart-2: #e6e6e6;
+  --chart-3: #4c8dff;
+  --chart-4: #2ec4b6;
+  --chart-5: #a78bfa;
+  --chart-6: #6b6b6b;
+  --chart-grid: rgb(255 255 255 / 0.06);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
+    outline-color: var(--ring);
   }
+
   body {
     @apply bg-background text-foreground;
+    /* Every number in the panel aligns in tables, KPI cards and charts. */
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
+
   html {
     @apply font-sans;
   }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  /* One focus ring everywhere, in the accent colour, with breathing room. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--accent-subtle);
+    color: var(--foreground);
+  }
 }
-/* Postclick theme: zinc neutrals + single indigo accent */
-:root {
-  --background: oklch(0.985 0 0);
-  --card: oklch(1 0 0);
-  --primary: oklch(0.511 0.262 276.966);
-  --primary-foreground: oklch(0.985 0 0);
-  --accent: oklch(0.962 0.018 272.314);
-  --accent-foreground: oklch(0.359 0.144 278.697);
-  --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.585 0.233 277.117);
-  --muted: oklch(0.967 0.001 286.375);
-  --muted-foreground: oklch(0.552 0.016 285.938);
-  --sidebar: oklch(1 0 0);
-  --sidebar-primary: oklch(0.511 0.262 276.966);
-  --sidebar-accent: oklch(0.962 0.018 272.314);
-  --sidebar-accent-foreground: oklch(0.359 0.144 278.697);
-  --chart-1: oklch(0.511 0.262 276.966);
-  --chart-2: oklch(0.705 0.015 286.067);
+
+/* Thin, dark scrollbars that do not fight the surfaces. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border: 3px solid transparent;
+    background-clip: content-box;
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--muted-foreground);
+    background-clip: content-box;
+  }
 }
-.dark {
-  --background: oklch(0.141 0.005 285.823);
-  --card: oklch(0.21 0.006 285.885);
-  --popover: oklch(0.21 0.006 285.885);
-  --primary: oklch(0.585 0.233 277.117);
-  --primary-foreground: oklch(0.985 0 0);
-  --accent: oklch(0.275 0.04 275);
-  --accent-foreground: oklch(0.87 0.065 274.039);
-  --muted: oklch(0.274 0.006 286.033);
-  --muted-foreground: oklch(0.705 0.015 286.067);
-  --sidebar: oklch(0.175 0.005 285.823);
-  --sidebar-primary: oklch(0.585 0.233 277.117);
-  --sidebar-accent: oklch(0.275 0.04 275);
-  --sidebar-accent-foreground: oklch(0.87 0.065 274.039);
-  --chart-1: oklch(0.673 0.182 276.935);
-  --chart-2: oklch(0.552 0.016 285.938);
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

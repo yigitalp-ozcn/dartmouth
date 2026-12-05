@@ -57,10 +57,10 @@ export function eventIcon(type: string): { icon: React.ReactNode; tone: string }
     case "click": return { icon: <MousePointerClick className={c} />, tone: "bg-muted text-muted-foreground" };
     case "rage_click": return { icon: <Flame className={c} />, tone: "bg-red-100 text-red-600 dark:bg-red-500/20" };
     case "scroll": return { icon: <ArrowDownToLine className={c} />, tone: "bg-muted text-muted-foreground" };
-    case "view_item": return { icon: <Eye className={c} />, tone: "bg-accent text-accent-foreground" };
+    case "view_item": return { icon: <Eye className={c} />, tone: "bg-muted text-muted-foreground" };
     case "size_chart_open": return { icon: <Ruler className={c} />, tone: "bg-amber-100 text-amber-700 dark:bg-amber-500/20" };
-    case "add_to_cart": return { icon: <ShoppingCart className={c} />, tone: "bg-accent text-accent-foreground" };
-    case "begin_checkout": case "add_payment_info": return { icon: <CreditCard className={c} />, tone: "bg-accent text-accent-foreground" };
+    case "add_to_cart": return { icon: <ShoppingCart className={c} />, tone: "bg-muted text-muted-foreground" };
+    case "begin_checkout": case "add_payment_info": return { icon: <CreditCard className={c} />, tone: "bg-muted text-muted-foreground" };
     case "purchase": return { icon: <BadgeCheck className={c} />, tone: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20" };
     case "js_error": return { icon: <Bug className={c} />, tone: "bg-red-100 text-red-600 dark:bg-red-500/20" };
     case "form_start": case "form_submit": case "form_abandon": return { icon: <TextCursorInput className={c} />, tone: "bg-muted text-muted-foreground" };

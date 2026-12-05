@@ -43,7 +43,7 @@ function ConsentCard({ site }: { site: Site }) {
       <div role="radiogroup" aria-label="Onay modu" className="grid gap-2 sm:grid-cols-3">
         {MODES.map((m) => (
           <button key={m.v} type="button" role="radio" aria-checked={mode === m.v} onClick={() => setMode(m.v)}
-            className={cn("rounded-lg border p-3 text-left transition", mode === m.v ? "border-primary bg-accent/50 ring-2 ring-primary/30" : "hover:bg-muted/50")}>
+            className={cn("rounded-lg border p-3 text-left transition", mode === m.v ? "border-accent bg-accent-subtle" : "hover:bg-muted/50")}>
             <span className="flex items-center justify-between text-sm font-semibold">{CONSENT_LABELS[m.v]}
               {site.consent_mode === m.v && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">şu an</span>}</span>
             <span className="mt-1 block text-xs text-muted-foreground">{m.body}</span>
@@ -59,7 +59,7 @@ function ConsentCard({ site }: { site: Site }) {
             {EFFECTS.map(([k, v]) => (
               <tr key={k} className="border-t">
                 <td className="px-3 py-2 font-medium">{k}</td>
-                {MODES.map((m) => <td key={m.v} className={cn("px-3 py-2 text-muted-foreground", mode === m.v && "bg-accent/30 text-foreground")}>{v[m.v]}</td>)}
+                {MODES.map((m) => <td key={m.v} className={cn("px-3 py-2 text-muted-foreground", mode === m.v && "bg-accent-subtle text-foreground")}>{v[m.v]}</td>)}
               </tr>
             ))}
           </tbody>
@@ -242,7 +242,7 @@ function RulesCard() {
       <div className="grid gap-3 sm:grid-cols-3">
         {RULES.map((i) => (
           <div key={i.title} className="flex gap-3 rounded-lg border p-3">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground"><i.icon className="size-4" /></span>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><i.icon className="size-4" /></span>
             <div><div className="text-sm font-semibold">{i.title}</div><p className="mt-0.5 text-xs text-muted-foreground">{i.body}</p></div>
           </div>
         ))}

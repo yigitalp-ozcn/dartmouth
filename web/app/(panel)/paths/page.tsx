@@ -40,7 +40,7 @@ function Branch({ node, seq, depth, open, toggle, onPick, rootLabel, backward }:
     <div className="flex items-start gap-2">
       <div data-testid="path-node" data-path={node.path} data-depth={depth}
         className={cn("relative w-52 shrink-0 rounded-lg border bg-card p-2.5 shadow-xs transition", node.low_data && "opacity-60",
-          depth === 0 && "border-primary/40 bg-accent/40")}>
+          depth === 0 && "border-border-strong bg-accent-subtle")}>
         <button type="button" onClick={() => onPick(seq, trail)} className="block w-full text-left" title="Bu yolu izleyen oturumları aç">
           <span className={cn("block truncate text-sm font-medium", node.other ? "italic text-muted-foreground" : depth > 0 && "font-mono text-[13px]")}>{label}</span>
           <span className="mt-1 flex items-end justify-between gap-2">

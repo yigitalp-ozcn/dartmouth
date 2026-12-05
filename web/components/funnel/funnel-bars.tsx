@@ -33,7 +33,7 @@ export function FunnelBars({ steps, hrefFor, highlightKey, whyFor }: { steps: Fu
           <div key={s.key}>
             {prev && <div className="my-1 ml-[7.5rem] flex items-center gap-1">{(
               hrefFor ? (
-                <Link href={hrefFor(prev, s)} title="Bu adımda düşen oturumlar" className={cn("group flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition hover:bg-accent", worst ? "font-semibold text-primary" : "text-muted-foreground")}>
+                <Link href={hrefFor(prev, s)} title="Bu adımda düşen oturumlar" className={cn("group flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition hover:bg-muted", worst ? "font-semibold text-primary" : "text-muted-foreground")}>
                   <ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span>
                   {s.low_data && <LowDataMark />}
                   <span className="hidden items-center gap-1 text-primary group-hover:flex">· düşen oturumlar<ArrowRight className="size-3" /></span>

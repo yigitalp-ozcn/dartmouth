@@ -34,18 +34,18 @@ export function OverviewChart({ data, goalLabel, asOf, timezone, consentDay = nu
   return (
     <div data-testid="overview-chart">
       <div className="mb-2 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-primary/25 ring-1 ring-primary" />{T.chartSessions}</span>
+        <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-chart-1/25 ring-1 ring-chart-1" />{T.chartSessions}</span>
         {goalLabel && <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{ background: GOAL_COLOR }} />{goalLabel}</span>}
         <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded border-t border-dashed border-muted-foreground" />{T.chartPrev}</span>
-        {data.some((p) => p.partial) && <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded border-t-2 border-dotted border-primary" />Bugün (tamamlanmadı)</span>}
+        {data.some((p) => p.partial) && <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded border-t-2 border-dotted border-chart-1" />Bugün (tamamlanmadı)</span>}
       </div>
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={data} margin={{ top: 6, right: 8, left: -12, bottom: 0 }}>
             <defs>
               <linearGradient id="pc-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--primary)" stopOpacity={0.22} />
-                <stop offset="100%" stopColor="var(--primary)" stopOpacity={0} />
+                <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.12} />
+                <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
               </linearGradient>
             </defs>
             <CartesianGrid vertical={false} stroke="var(--border)" />
@@ -68,8 +68,8 @@ export function OverviewChart({ data, goalLabel, asOf, timezone, consentDay = nu
               }}
             />
             <Line dataKey="prev" name={T.chartPrev} type="monotone" stroke="var(--muted-foreground)" strokeOpacity={0.7} strokeDasharray="4 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />
-            <Area dataKey="value" type="monotone" stroke="var(--primary)" strokeWidth={2} fill="url(#pc-fill)" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
-            <Line dataKey="valueTail" type="monotone" stroke="var(--primary)" strokeWidth={2} strokeDasharray="2 4" dot={{ r: 3, fill: "var(--card)", strokeWidth: 2 }} activeDot={{ r: 4 }} isAnimationActive={false} />
+            <Area dataKey="value" type="monotone" stroke="var(--chart-1)" strokeWidth={2} fill="url(#pc-fill)" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
+            <Line dataKey="valueTail" type="monotone" stroke="var(--chart-1)" strokeWidth={2} strokeDasharray="2 4" dot={{ r: 3, fill: "var(--card)", strokeWidth: 2 }} activeDot={{ r: 4 }} isAnimationActive={false} />
             {goalLabel && <Line dataKey="goal" type="monotone" stroke={GOAL_COLOR} strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />}
             {consentDay && <ReferenceLine x={consentDay} stroke="#a855f7" strokeWidth={1.5} strokeDasharray="3 3" ifOverflow="extendDomain"
               label={{ value: "Onay modu", position: markLabelPosition(consentDay, data.map((p) => p.date)), fontSize: 11, fill: "#a855f7" }} />}

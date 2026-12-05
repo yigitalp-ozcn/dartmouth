@@ -31,7 +31,7 @@ export function HeatTable({ data, metric, rowLabel, colLabel, onCell, whyFor }: 
   const ct = new Map(data.col_totals.map((t) => [t.key, t as Cell]));
   const tot = main(data.total as Cell, metric);
 
-  const bg = (v: number) => `color-mix(in oklab, var(--primary) ${Math.round(8 + 62 * Math.min(1, v / max))}%, var(--card))`;
+  const bg = (v: number) => `color-mix(in oklab, var(--accent) ${Math.round(6 + 34 * Math.min(1, v / max))}%, var(--card))`;
 
   return (
     <div className="overflow-auto rounded-xl border bg-card shadow-sm">
@@ -103,7 +103,7 @@ export function HeatLegend({ metric }: { metric: CompareMetric }) {
     <div data-testid="compare-legend" className="space-y-1.5 rounded-lg border bg-card px-3 py-2.5 text-xs text-muted-foreground">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
         <span className="inline-flex items-center gap-2">
-          <span className="h-2.5 w-24 rounded-sm" style={{ background: "linear-gradient(90deg, color-mix(in oklab, var(--primary) 8%, var(--card)), color-mix(in oklab, var(--primary) 70%, var(--card)))" }} />
+          <span className="h-2.5 w-24 rounded-sm" style={{ background: "linear-gradient(90deg, color-mix(in oklab, var(--accent) 6%, var(--card)), color-mix(in oklab, var(--accent) 40%, var(--card)))" }} />
           {metric === "conversion" ? T.compareLegendScale : metric === "reach" ? T.compareLegendReach : "Renk: değer, açıktan koyuya artar."}
         </span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-muted opacity-60" /><LowDataMark />{T.compareLegendLow}</span>

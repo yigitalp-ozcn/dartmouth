@@ -65,7 +65,7 @@ export default function HeatmapPage() {
         { v: "mobile", label: "Mobil", icon: <Smartphone className="size-3.5" /> }, { v: "desktop", label: "Masaüstü", icon: <Monitor className="size-3.5" /> }]} />
       <Seg value={mode} onChange={setMode} items={[
         { v: "click", label: "Tıklama", icon: <MousePointerClick className="size-3.5" /> }, { v: "scroll", label: "Kaydırma", icon: <MoveVertical className="size-3.5" /> }]} />
-      {f.adId && <span className="rounded-full bg-accent px-2.5 py-1 text-xs font-medium text-accent-foreground">Yalnızca seçili reklamdan gelenler</span>}
+      {f.adId && <span className="rounded-full bg-accent-subtle px-2.5 py-1 text-xs font-medium text-foreground">Yalnızca seçili reklamdan gelenler</span>}
     </div>
   );
 
@@ -100,7 +100,7 @@ export default function HeatmapPage() {
                 const share = total ? (e.clicks + e.rage) / total : 0;
                 return (
                   <li key={e.selector} onMouseEnter={() => setHl(i)} onMouseLeave={() => setHl(null)}
-                    className="rounded-lg border px-3 py-2 transition-colors hover:bg-accent/50">
+                    className="rounded-lg border px-3 py-2 transition-colors hover:bg-muted">
                     <div className="flex items-center gap-2">
                       <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[10px] font-bold text-white">{i + 1}</span>
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">{labelOf(e.selector, e.text)}</span>

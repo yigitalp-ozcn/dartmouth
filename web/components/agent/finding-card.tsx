@@ -64,7 +64,7 @@ export function FindingCard({ finding, currency, className }: { finding: Finding
                     <span className="shrink-0 rounded bg-muted px-1.5 text-xs">{T.evidenceDeleted}</span>
                   </span>
                 ) : <Link href={f.href(`/sessions/${e.session_id}`, { t: String(e.t_ms) }, { keepAd: false })}
-                  className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition hover:bg-accent">
+                  className="group flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition hover:bg-muted">
                   <PlayCircle className="size-4 shrink-0 text-primary" />
                   <span className="min-w-0 flex-1 truncate">{e.note}</span>
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground group-hover:text-foreground">{clock(e.t_ms)}</span>
@@ -75,7 +75,7 @@ export function FindingCard({ finding, currency, className }: { finding: Finding
         </div>
       )}
       {finding.action && (
-        <div className="flex gap-2 border-t bg-accent/50 px-5 py-3 text-sm">
+        <div className="flex gap-2 border-t bg-muted/50 px-5 py-3 text-sm">
           <Lightbulb className="mt-0.5 size-4 shrink-0 text-primary" />
           <div><span className="font-medium">{T.recommended}: </span>{finding.action}</div>
         </div>

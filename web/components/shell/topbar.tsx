@@ -13,8 +13,8 @@ import { ThemeToggle } from "./theme-toggle";
 export function Topbar() {
   const [open, setOpen] = useState(false);
   return (
-    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur lg:px-6">
-      <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Menü" onClick={() => setOpen(true)}><Menu className="size-4" /></Button>
+    <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur-md lg:px-8">
+      <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Menü" onClick={() => setOpen(true)}><Menu strokeWidth={1.5} className="size-4" /></Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="left" className="w-64 p-0"><SheetTitle className="sr-only">Menü</SheetTitle><SidebarNav onNavigate={() => setOpen(false)} /></SheetContent>
       </Sheet>

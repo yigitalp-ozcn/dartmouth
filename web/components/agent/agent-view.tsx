@@ -137,7 +137,7 @@ export function AgentView() {
               {threads.data?.map((t) => (
                 <li key={t.id}>
                   <button type="button" onClick={() => openThread(t.id)}
-                    className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition hover:bg-accent", String(t.id) === String(threadId) && "bg-accent font-medium")}>
+                    className={cn("flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition hover:bg-muted", String(t.id) === String(threadId) && "bg-muted font-medium")}>
                     <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" /><span className="truncate">{t.title}</span>
                   </button>
                 </li>

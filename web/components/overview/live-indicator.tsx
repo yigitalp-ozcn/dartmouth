@@ -40,7 +40,7 @@ export function LiveIndicator() {
               {d.rows.map((r) => (
                 <li key={r.session_id}>
                   <button type="button" data-testid="live-row" onClick={() => { setOpen(false); router.push(f.href(`/sessions/${r.session_id}`, undefined, { keepAd: false })); }}
-                    className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-accent/60">
+                    className="flex w-full items-start gap-3 px-4 py-3 text-left transition hover:bg-muted">
                     <DeviceIcon device={r.device} className="mt-0.5 text-muted-foreground" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{r.ad_name ?? sourceLabel(r.source)}</span>

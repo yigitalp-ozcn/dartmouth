@@ -16,18 +16,20 @@ export function SetupPopover() {
   return (
     <Popover>
       <PopoverTrigger render={<Button variant="outline" className="bg-card" />}>
-        <Rocket className="size-3.5 text-primary" />{T.setup}
+        <Rocket aria-hidden strokeWidth={1.5} className="size-3.5 text-muted-foreground" />{T.setup}
         <span className="tabular-nums text-muted-foreground">{done}/{list.length || "–"}</span>
+        {/* Orange dot only while the checklist is unfinished. */}
+        {list.length > 0 && done < list.length && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-accent" />}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 gap-3 p-3">
         <div>
           <div className="flex items-center justify-between text-sm font-semibold"><span>{T.setup}</span><span className="tabular-nums text-muted-foreground">{done}/{list.length}</span></div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${pctDone}%` }} /></div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pctDone}%` }} /></div>
         </div>
         <ul className="space-y-1">
           {list.map((c) => (
             <li key={c.key} className="flex items-center gap-2 rounded-md px-1 py-1 text-sm">
-              {c.done ? <CheckCircle2 className="size-4 text-primary" /> : <Circle className="size-4 text-muted-foreground/60" />}
+              {c.done ? <CheckCircle2 aria-hidden strokeWidth={1.5} className="size-4 text-success" /> : <Circle aria-hidden strokeWidth={1.5} className="size-4 text-subtle-foreground" />}
               <span className={c.done ? "text-muted-foreground line-through" : ""}>{c.label}</span>
             </li>
           ))}
