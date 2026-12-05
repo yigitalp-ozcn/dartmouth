@@ -2,7 +2,7 @@
 from ..db import fetchall, fetchone
 from ..meta.linkcheck import link_status
 from ..meta.text import tr_lower
-from .core import Filters, goal_sql, primary_goal, ratio, where
+from .core import Filters, goal_sql, low, primary_goal, ratio, today, where
 from .insights import compute_losses, public, roll_up
 
 METRIC_KEYS = ("spend", "impressions", "inline_link_clicks", "sessions", "goal_sessions")
@@ -16,7 +16,16 @@ def cost_available(f: Filters) -> bool:
 def _empty(f: Filters, connected: bool, acct: dict | None = None) -> dict:
     return {"connected": connected, "currency": acct["currency"] if acct else None,
             "timezone_name": acct["timezone_name"] if acct else None, "cost_available": cost_available(f),
-            "days": f.days, "totals": None, "top_loss_ad": None, "campaigns": [], "weak": [], "unmatched": []}
+            "days": f.days, "partial_today": _partial(f, acct), "totals": None, "top_loss_ad": None, "campaigns": [],
+            "weak": [], "unmatched": []}
+
+
+def _partial(f: Filters, acct: dict | None) -> bool:
+    """Meta days are account-local: the period is unfinished when its last day is the account's today."""
+    if not acct:
+        return False
+    f = f.resolved()
+    return f.cut is None and f.date_to == today(acct["timezone_name"], f.as_of)
 
 
 def _div(a, b, nd):
@@ -30,6 +39,7 @@ def _derive(m: dict, cost_ok: bool) -> dict:
     m["click_to_site"] = _div(m["sessions"], m["inline_link_clicks"], 4) if cost_ok else None
     m["cost_per_session"] = _div(m["spend"], m["sessions"], 2) if cost_ok else None
     m["cost_per_goal"] = _div(m["spend"], m["goal_sessions"], 2) if cost_ok else None
+    m["low_data"] = low(m["sessions"])  # matched sessions only; independent of loss_status
     return m
 
 
@@ -42,7 +52,36 @@ def _add(into: dict, m: dict) -> None:
         into[k] += m[k]
 
 
-def meta_campaigns(f: Filters) -> dict:
+PREV_KEYS = ("spend", "sessions", "goal_sessions", "cvr", "lost_money")
+
+
+def _nodes(out: dict):
+    """(key, node) for every node of a tree response; keys match across periods."""
+    if out.get("totals") is not None:
+        yield ("t",), out["totals"]
+    for c in out["campaigns"]:
+        yield ("c", c["id"]), c
+        for s in c["adsets"]:
+            yield ("s", c["id"], s["id"]), s
+            for a in s["ads"]:
+                yield ("a", a["id"]), a
+
+
+def meta_campaigns(f: Filters, compare: str | None = None) -> dict:
+    """The Meta tree; with compare='previous' every node also gets `prev` (metrics.md, "Lost money")."""
+    if compare not in (None, "", "none", "previous"):
+        raise ValueError("compare must be previous")
+    out = _tree(f)
+    if compare == "previous":
+        prev = {k: n for k, n in _nodes(_tree(f.resolved().prev()))}
+        for k, n in _nodes(out):
+            p = prev.get(k)
+            n["prev"] = ({key: p.get(key) for key in PREV_KEYS} if p else
+                         {"spend": 0.0, "sessions": 0, "goal_sessions": 0, "cvr": 0.0, "lost_money": None})
+    return out
+
+
+def _tree(f: Filters) -> dict:
     f = f.resolved()
     conn_row = fetchone("SELECT source, token_encrypted, disconnected_at FROM meta_connections WHERE site_id=%(s)s",
                         {"s": f.site})
@@ -172,7 +211,8 @@ def meta_campaigns(f: Filters) -> dict:
     weak.sort(key=lambda x: -x["sessions"])
 
     return {"connected": connected, "currency": acct["currency"], "timezone_name": acct["timezone_name"],
-            "cost_available": cost_ok, "days": f.days, "totals": {**_derive(totals, cost_ok), **roll_up(all_loss, cost_ok)},
+            "cost_available": cost_ok, "days": f.days, "partial_today": _partial(f, acct),
+            "totals": {**_derive(totals, cost_ok), **roll_up(all_loss, cost_ok)},
             "top_loss_ad": {"id": top["id"], "name": top["name"], "lost_money": top["lost_money"]} if top else None,
             "campaigns": campaigns,
             "weak": weak, "unmatched": unmatched}

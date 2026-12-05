@@ -1,6 +1,6 @@
 """Heatmap queries: pages, click points (binned), scroll reach bands."""
 from ..db import fetchall
-from .core import LOW_DATA, Filters, where
+from .core import LOW_DATA_MIN, Filters, where
 
 BIN = 8
 _DEV = {"mobile": "e.page_w < 768", "desktop": "e.page_w >= 768"}
@@ -50,7 +50,7 @@ def heatmap_clicks(f: Filters, path: str, device: str, width: int, height: int) 
     total = sum(pt["v"] for pt in pts)
     views = _views(f, path, device)
     return {"width": width, "height": height, "points": pts, "max": max((pt["v"] for pt in pts), default=0), "total": total,
-            "views": views, "low_data": views < LOW_DATA,
+            "views": views, "low_data": views < LOW_DATA_MIN,
             "elements": [{"selector": r["selector"], "text": r["text"] or "", "clicks": int(r["clicks"]), "rage": int(r["rage"]),
                           "x": round(r["cx"]), "y": round(r["cy"])} for r in elems]}
 
@@ -65,5 +65,5 @@ def heatmap_scroll(f: Filters, path: str, device: str) -> dict:
         f"FROM events e JOIN sessions s ON s.id=e.session_id WHERE e.type='page_view' AND e.path=%(path)s AND {dev} AND {w}) "
         f"SELECT count(*) AS n, " + ",".join(f"count(*) FILTER (WHERE m >= {b}) AS b{b}" for b in range(0, 100, 10)) + " FROM v", p)[0]
     n = int(row["n"])
-    return {"views": n, "low_data": n < LOW_DATA, "bands": [{"from_pct": b, "to_pct": b + 10, "reach": round(row[f"b{b}"] / n, 4) if n else 0.0}
+    return {"views": n, "low_data": n < LOW_DATA_MIN, "bands": [{"from_pct": b, "to_pct": b + 10, "reach": round(row[f"b{b}"] / n, 4) if n else 0.0}
                                   for b in range(0, 100, 10)]}

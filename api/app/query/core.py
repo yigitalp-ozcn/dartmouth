@@ -1,7 +1,7 @@
 """Shared pieces: Filters, goal / funnel-step SQL helpers, formatting. No endpoint logic here."""
 import time
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time as dtime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ..db import fetchall, fetchone
@@ -9,7 +9,12 @@ from ..db import fetchall, fetchone
 UTC = timezone.utc
 DEVICE_LABELS = {"mobile": "Mobil", "desktop": "Masaüstü", "tablet": "Tablet"}
 DEFAULT_TZ = "Europe/Istanbul"
-LOW_DATA = 30  # metrics.md, "Countable sessions": one low-data threshold for every screen
+LOW_DATA_MIN = 30  # metrics.md, "Countable sessions": the one low-data threshold for every screen
+
+
+def low(n) -> bool:
+    """A population with fewer than LOW_DATA_MIN sessions is low data (metrics.md)."""
+    return (n or 0) < LOW_DATA_MIN
 
 
 class BadQuery(ValueError):
@@ -23,8 +28,8 @@ def _zone(tz: str | None) -> ZoneInfo:
         return ZoneInfo(DEFAULT_TZ)
 
 
-def today(tz: str | None = None) -> date:
-    return datetime.now(_zone(tz)).date()
+def today(tz: str | None = None, now: datetime | None = None) -> date:
+    return (now or datetime.now(UTC)).astimezone(_zone(tz)).date()
 
 
 _TZ_CACHE: dict[str, tuple[float, str]] = {}
@@ -66,10 +71,12 @@ class Filters:
     exclude_ad_id: str | None = None   # agent cohort tests: only ad sessions of OTHER ads
     exclude_browser: str | None = None
     tz: str | None = None              # site timezone; filled by resolved()
+    cut: dtime | None = None           # last day ends at this local time (fair previous period, metrics.md)
+    now: datetime | None = None        # the clock (tests inject it); None = server time
 
     def resolved(self) -> "Filters":
         tz = self.tz or site_tz(self.site)
-        to = self.date_to or today(tz)
+        to = self.date_to or today(tz, self.now)
         frm = self.date_from or (to - timedelta(days=13))
         if frm > to:
             raise ValueError("from > to")
@@ -80,11 +87,24 @@ class Filters:
         r = self.resolved()
         return (r.date_to - r.date_from).days + 1
 
+    @property
+    def as_of(self) -> datetime:
+        return (self.now or datetime.now(UTC)).astimezone(UTC)
+
+    @property
+    def partial_today(self) -> bool:
+        """The period's last day is today in the site's timezone: that day is unfinished (metrics.md)."""
+        r = self.resolved()
+        return r.cut is None and r.date_to == today(r.tz, r.as_of)
+
     def prev(self) -> "Filters":
+        """Equal-length period just before; while today is unfinished its last day is cut at the current local
+        time of day (metrics.md, "Today and the previous period")."""
         r = self.resolved()
         d = r.days
         pt = r.date_from - timedelta(days=1)
-        return replace(r, date_from=pt - timedelta(days=d - 1), date_to=pt)
+        cut = r.as_of.astimezone(_zone(r.tz)).time().replace(tzinfo=None) if r.partial_today else None
+        return replace(r, date_from=pt - timedelta(days=d - 1), date_to=pt, cut=cut, now=r.as_of)
 
     def with_(self, **kw) -> "Filters":
         return replace(self, **kw)
@@ -97,6 +117,11 @@ def _ts(d: date, tz: str | None = None) -> datetime:
 
 def period_bounds(f: Filters) -> tuple[datetime, datetime]:
     f = f.resolved()
+    if f.cut is not None:  # wall-clock arithmetic on the local midnight: 14:30 local on the last day
+        last = _ts(f.date_to, f.tz)
+        end = last + timedelta(hours=f.cut.hour, minutes=f.cut.minute, seconds=f.cut.second,
+                               microseconds=f.cut.microsecond)
+        return _ts(f.date_from, f.tz), end.astimezone(UTC)
     return _ts(f.date_from, f.tz), _ts(f.date_to + timedelta(days=1), f.tz)
 
 
@@ -198,9 +223,17 @@ def num(v, nd=2):
 
 
 def delta(cur, prev):
-    if prev in (None, 0):
+    """Relative change for counts and money; null when the previous value is missing or zero."""
+    if prev in (None, 0) or cur is None:
         return None
     return round((cur - prev) / prev, 4)
+
+
+def delta_pp(cur, prev, prev_den):
+    """Point difference for 0-1 rates; null when the previous rate has no base (denominator missing or zero)."""
+    if prev_den in (None, 0) or prev is None or cur is None:
+        return None
+    return round(cur - prev, 4)
 
 
 def ratio(a, b):

@@ -2,9 +2,8 @@
 import math
 
 from ..db import fetchall, fetchone
-from .core import Filters, where
+from .core import LOW_DATA_MIN, Filters, where
 
-MIN_N = 30
 COHORT_KEYS = {"ad_id": "ad_id", "device": "device", "browser": "browser", "source": "source"}
 
 
@@ -93,7 +92,7 @@ def compare_cohorts(rule: dict, group_a: Filters, group_b: Filters, rule_b: dict
     b = cohort_rate(rule_b or rule, group_b, "b_")
     z, p = z_test(a["hits"], a["n"], b["hits"], b["n"])
     worse = (a["rate"] > b["rate"]) if _is_negative(rule) else (a["rate"] < b["rate"])
-    passed = p < 0.05 and a["n"] >= MIN_N and b["n"] >= MIN_N and worse
+    passed = p < 0.05 and a["n"] >= LOW_DATA_MIN and b["n"] >= LOW_DATA_MIN and worse
     return {"a": a, "b": b, "z": z, "p_value": p, "direction_ok": worse, "passed": passed}
 
 

@@ -7,14 +7,14 @@ from datetime import date
 from .. import query as q
 from ..db import fetchall
 from ..query.core import where
-from ..query.insights import MIN_SESSIONS
+from ..query.core import LOW_DATA_MIN
 
 MAX_ROWS = 8
 NO_DATA = "İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor."
 STATUS_TEXT = {  # same meaning as INSIGHTS.status in web/lib/copy.ts
     "no_spend": "bu dönemde harcaması yok",
     "no_baseline": "karşılaştırılacak diğer reklamlarda yeterli veri yok",
-    "low_data": f"henüz yeterli oturum yok (en az {MIN_SESSIONS} gerekir)",
+    "low_data": f"henüz yeterli oturum yok (en az {LOW_DATA_MIN} gerekir)",
 }
 CURRENCY_SIGN = {"TRY": "₺", "USD": "$", "EUR": "€", "GBP": "£"}
 
@@ -54,7 +54,7 @@ def ad_table(base: q.Filters) -> tuple[list[dict], float]:
         mine = cnt.get(a["id"])
         if mine and mine[0]:
             other = [t - m for t, m in zip(tot, mine)]
-            ref = other if other[0] >= MIN_SESSIONS else tot
+            ref = other if other[0] >= LOW_DATA_MIN else tot
             best = None
             for i in range(1, len(steps)):
                 gap = rate(mine, i) - rate(ref, i)
@@ -68,7 +68,7 @@ def ad_table(base: q.Filters) -> tuple[list[dict], float]:
         rows.append({"ad_id": a["id"], "name": a["name"] or a["id"], "campaign_name": c.get("name"),
                      "spend": a["spend"] or 0.0, "sessions": n, "goal_sessions": g, "cvr": round(g / n, 4) if n else 0.0,
                      "lost_money": a["lost_money"], "lost_per_day": a["lost_per_day"],
-                     "loss_status": a["loss_status"], "low_data": n < MIN_SESSIONS, "worst_step": worst,
+                     "loss_status": a["loss_status"], "low_data": n < LOW_DATA_MIN, "worst_step": worst,
                      "mobile_share": round(m["m"] / m["n"], 4) if m and m["n"] else 0.0, "currency": cur})
     rows.sort(key=lambda r: (r["lost_money"] is None, -(r["lost_money"] or 0), -r["spend"]))
     ts = sum(r["sessions"] for r in rows)

@@ -141,8 +141,8 @@ def action_types(site: str):
 
 
 @router.get("/campaigns")
-def campaigns(f: q.Filters = Depends(filters)):
+def campaigns(f: q.Filters = Depends(filters), compare: str | None = None):
     try:
-        return q.meta_campaigns(f)
+        return q.meta_campaigns(f, compare)
     except ValueError as e:
         raise HTTPException(400, str(e))

@@ -5,8 +5,8 @@ import re
 from pathlib import Path
 from ..config import DATA_DIR
 from ..db import fetchall, fetchone
-from .core import (LOW_DATA, BadQuery, Filters, DEVICE_LABELS, countable, day_bucket, get_goals, get_steps, goal_sql,
-                   iso, period_bounds, period_days, primary_goal, ratio, step_selects, where)
+from .core import (LOW_DATA_MIN, BadQuery, Filters, DEVICE_LABELS, countable, day_bucket, get_goals, get_steps, goal_sql,
+                   iso, low, period_bounds, period_days, primary_goal, ratio, step_selects, where)
 
 
 # ---------------- sessions ----------------
@@ -202,9 +202,9 @@ def compare(f: Filters, rows: str, cols: str, metric: str = "conversion") -> dic
     return {
         "rows": [{"key": k, "label": _label(rows, k)} for k in rkeys],
         "cols": [{"key": k, "label": _label(cols, k)} for k in ckeys],
-        "cells": [{"row": r["k0"], "col": r["k1"], **val(r), "low_data": r["sessions"] < LOW_DATA} for r in cells],
-        "row_totals": [{"key": r["k0"], **val(r)} for r in rt],
-        "col_totals": [{"key": r["k0"], **val(r)} for r in ct],
+        "cells": [{"row": r["k0"], "col": r["k1"], **val(r), "low_data": low(r["sessions"])} for r in cells],
+        "row_totals": [{"key": r["k0"], **val(r), "low_data": low(r["sessions"])} for r in rt],
+        "col_totals": [{"key": r["k0"], **val(r), "low_data": low(r["sessions"])} for r in ct],
         "total": val(tt[0]) if tt else {"goal_sessions": 0, "sessions": 0, "rate": 0.0},
     }
 
@@ -258,14 +258,14 @@ def run_query(f: Filters, event: str | None = None, measure: str = "count", brea
     date_e = day_bucket("e.ts", f, params) if granularity == "day" else "NULL::int"
     bd_e = f"NULLIF({FIELDS[breakdown]}, '')" if breakdown else "NULL::text"
     frm = "FROM events e JOIN sessions s ON s.id=e.session_id"
-    sql = (f"SELECT {date_e} AS d, {bd_e} AS b, {m} AS v {frm} "
+    sql = (f"SELECT {date_e} AS d, {bd_e} AS b, {m} AS v, count(DISTINCT e.session_id) AS n {frm} "
            f"WHERE {' AND '.join(cond)} GROUP BY 1,2 ORDER BY 1,2 LIMIT {MAX_ROWS}")
     rows = fetchall(sql, params)
     tot = fetchone(f"SELECT {m} AS v, count(DISTINCT e.session_id) AS n {frm} WHERE {' AND '.join(cond)}", params)
     days = period_days(f)
-    out = [[str(days[r["d"] - 1]) if r["d"] else None, r["b"], r["v"]] for r in rows]
-    return {"columns": ["date", "breakdown", "value"], "rows": out, "total": tot["v"],
-            "sessions": tot["n"], "low_data": tot["n"] < LOW_DATA}
+    out = [[str(days[r["d"] - 1]) if r["d"] else None, r["b"], r["v"], r["n"], low(r["n"])] for r in rows]
+    return {"columns": ["date", "breakdown", "value", "sessions", "low_data"], "rows": out, "total": tot["v"],
+            "sessions": tot["n"], "low_data": low(tot["n"])}
 
 
 # ---------------- events catalogue ----------------

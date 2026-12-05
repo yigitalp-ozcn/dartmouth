@@ -73,7 +73,8 @@ F = q.Filters(site=SITE, date_from=datetime.now(UTC).date(), date_to=datetime.no
 def test_campaign_metrics_and_missing_values():
     rows = q.campaigns(F, "ad_id")["rows"]
     by = {r["key"]: r for r in rows}
-    assert by["q1"] == {"key": "q1", "visitors": 40, "sessions": 40, "goal_sessions": 4, "cvr": 0.1}
+    assert by["q1"] == {"key": "q1", "visitors": 40, "sessions": 40, "goal_sessions": 4, "cvr": 0.1,
+                       "low_data": False}
     assert by["q2"]["cvr"] == 0.3
     assert by[None]["sessions"] == by[None]["goal_sessions"] == 1
     assert len(q.sessions(F.with_(missing=("utm_campaign",)))["rows"]) == 1
@@ -87,7 +88,8 @@ def test_overview_consistency():
     assert ov["cards"]["visitors"]["value"] == 41
     assert ov["sources"] == q.campaigns(F, "source")["rows"]
     assert ov["campaigns"] == q.campaigns(F, "utm_campaign")["rows"]
-    assert ov["campaigns"][0] == {"key": "Kış", "visitors": 40, "sessions": 80, "goal_sessions": 16, "cvr": 0.2}
+    assert ov["campaigns"][0] == {"key": "Kış", "visitors": 40, "sessions": 80, "goal_sessions": 16, "cvr": 0.2,
+                                  "low_data": False}
     assert sum(r["sessions"] for r in ov["series"]) == ov["cards"]["sessions"]["value"] == 91
     assert sum(r["goal_sessions"] for r in ov["series"]) == ov["cards"]["goal_sessions"]["value"] == 17
     assert ov["cards"]["cvr"]["prev"] == 0.0 and ov["cards"]["cvr"]["delta_pct"] is None

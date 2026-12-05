@@ -1,9 +1,8 @@
 """Meta insights: lost money and the measurement audit. Definitions: contracts/metrics.md, "Lost money" and
 "Measurement audit". The campaign tree, the overview card and any later agent use these functions only."""
 from ..db import fetchall, fetchone
-from .core import Filters, goal_sql, primary_goal, where
+from .core import LOW_DATA_MIN, Filters, goal_sql, primary_goal, where
 
-MIN_SESSIONS = 30      # lost money: below this the ad or its comparison group is low_data
 MIN_EVENTS = 10        # audit: both sides below this -> insufficient
 LOSS_KEYS = ("baseline_cvr", "expected_goals", "lost_money", "lost_per_day", "loss_status")
 
@@ -46,7 +45,7 @@ def compute_losses(ads: list[dict], days: int, cost_ok: bool = True) -> dict[str
             status = "no_spend"
         elif others == 0 or not other_g:
             status = "no_baseline"
-        elif a["sessions"] < MIN_SESSIONS or other_s < MIN_SESSIONS:
+        elif a["sessions"] < LOW_DATA_MIN or other_s < LOW_DATA_MIN:
             status = "low_data"
         else:
             status = "ok"

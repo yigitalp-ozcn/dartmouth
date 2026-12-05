@@ -1,7 +1,7 @@
 """Campaigns, overview and funnel. Metric definitions live in contracts/metrics.md."""
 from ..db import fetchall, fetchone
-from .core import (DEVICE_LABELS, LOW_DATA, Filters, day_bucket, delta, get_goals, get_steps, goal_sql, iso, num,
-                   period_days, primary_goal, ratio, step_selects, where)
+from .core import (DEVICE_LABELS, LOW_DATA_MIN, Filters, day_bucket, delta, delta_pp, get_goals, get_steps, goal_sql,
+                   iso, low, num, period_days, primary_goal, ratio, step_selects, where)
 
 
 # ---------------- findings (agent output; read) ----------------
@@ -51,6 +51,7 @@ def campaigns(f: Filters, group_by: str = "utm_campaign") -> dict:
         f"FROM sessions s WHERE {w} GROUP BY 1 ORDER BY sessions DESC, key NULLS LAST", params)
     for row in rows:
         row["cvr"] = round(ratio(row["goal_sessions"], row["sessions"]), 4)
+        row["low_data"] = low(row["sessions"])
     return {"rows": rows}
 
 
@@ -62,10 +63,10 @@ def _funnel_steps(row: dict, steps: list[dict]) -> list[dict]:
     for k, st in enumerate(steps):
         c = counts.get(st["idx"], 0)
         prev = counts.get(steps[k - 1]["idx"], 0) if k else c
-        out.append({"key": st["key"], "name": st["name"], "count": c,
+        out.append({"key": st["key"], "name": st["name"], "count": c, "prev_count": prev,
                     "rate_prev": round(ratio(c, prev), 4) if k else 1.0,
                     "rate_first": round(ratio(c, first), 4) if k else 1.0,
-                    "low_data": prev < LOW_DATA})
+                    "low_data": prev < LOW_DATA_MIN})
     return out
 
 
@@ -83,7 +84,7 @@ def funnel(f: Filters, breakdown: str | None = None) -> dict:
     base = f"FROM (SELECT {', '.join(inner)} FROM sessions s WHERE {w}) q"
     tot = fetchone(f"SELECT {sums} {base}", params)
     out = {"steps": _funnel_steps(tot, steps), "breakdown": [],
-           "low_data": tot[f"r{steps[0]['idx']}"] < LOW_DATA}
+           "low_data": tot[f"r{steps[0]['idx']}"] < LOW_DATA_MIN}
     if breakdown:
         col = "device" if breakdown == "device" else "NULLIF(ad_id, '')"
         rows = fetchall(f"SELECT {col} AS k, {sums} {base} GROUP BY 1", params)
@@ -105,12 +106,23 @@ def _period_counts(f: Filters, goals: list[dict]) -> dict:
     return fetchone(f"SELECT {', '.join(sel)} FROM sessions s WHERE {w}", params)
 
 
+def _daily(f: Filters, goal: dict | None) -> dict[int, dict]:
+    """Sessions and goal sessions per site-local day of the period, keyed by 1-based day index."""
+    params: dict = {}
+    w = where(f, params)
+    return {r["d"]: r for r in fetchall(
+        f"SELECT {day_bucket('s.started_at', f, params)} AS d, count(*) n, "
+        f"count(*) FILTER (WHERE {goal_sql(goal, params)}) g FROM sessions s WHERE {w} GROUP BY 1", params)}
+
+
 def overview(f: Filters) -> dict:
     f = f.resolved()
     goals = get_goals(f.site)
     goal = primary_goal(f.site, f.goal_id)
+    pf = f.prev()  # cut at the current local time while today is unfinished (metrics.md)
+    partial = f.partial_today
     cur = _period_counts(f, goals)
-    prv = _period_counts(f.prev(), goals)
+    prv = _period_counts(pf, goals)
     gid = f"g{goal['id']}" if goal else None
 
     def card(c, p, k):
@@ -121,23 +133,26 @@ def overview(f: Filters) -> dict:
     cards = {"visitors": card(cur, prv, "visitors"), "sessions": card(cur, prv, "sessions"),
              "goal_sessions": {"value": cur[gid] if gid else 0, "prev": prv[gid] if gid else 0,
                                "delta_pct": delta(cur[gid], prv[gid]) if gid else None},
-             "cvr": {"value": round(cvr_c, 4), "prev": round(cvr_p, 4), "delta_pct": delta(cvr_c, cvr_p)}}
-    # series: days cut in the site's timezone
-    params: dict = {}
-    w = where(f, params)
-    sess = {r["d"]: r for r in fetchall(
-        f"SELECT {day_bucket('s.started_at', f, params)} AS d, count(*) n, "
-        f"count(*) FILTER (WHERE {goal_sql(goal, params)}) g FROM sessions s WHERE {w} GROUP BY 1", params)}
+             "cvr": {"value": round(cvr_c, 4), "prev": round(cvr_p, 4),
+                     "delta_pct": delta(cvr_c, cvr_p) if prv["sessions"] else None,
+                     "delta_pp": delta_pp(cvr_c, cvr_p, prv["sessions"]) if gid else None}}
+    # series: days cut in the site's timezone; the previous period aligned by position (day i <-> day i)
+    sess, psess = _daily(f, goal), _daily(pf, goal)
+    days = period_days(f)
     series = []
-    for i, d in enumerate(period_days(f), start=1):
-        s = sess.get(i)
-        series.append({"date": str(d), "sessions": s["n"] if s else 0, "goal_sessions": s["g"] if s else 0})
-    return {"period": {"from": str(f.date_from), "to": str(f.date_to), "days": f.days},
-            "timezone": f.tz, "low_data": cur["sessions"] < LOW_DATA,
+    for i, d in enumerate(days, start=1):
+        s, p = sess.get(i), psess.get(i)
+        series.append({"date": str(d), "sessions": s["n"] if s else 0, "goal_sessions": s["g"] if s else 0,
+                       "prev_sessions": p["n"] if p else 0, "prev_goal_sessions": p["g"] if p else 0,
+                       "partial": partial and i == len(days)})
+    return {"period": {"from": str(f.date_from), "to": str(f.date_to), "days": f.days,
+                       "partial_today": partial, "as_of": iso(f.as_of)},
+            "timezone": f.tz, "low_data": low(cur["sessions"]),
             "recording_rate": round(ratio(cur["playable"], cur["sessions"]), 4) if cur["sessions"] else None,
             "goal": {"id": goal["id"], "name": goal["name"]} if goal else None,
             "goals": [{"id": g["id"], "name": g["name"], "value": cur[f"g{g['id']}"],
-                       "prev": prv[f"g{g['id']}"], "delta_pct": delta(cur[f"g{g['id']}"], prv[f"g{g['id']}"])}
+                       "prev": prv[f"g{g['id']}"], "delta_pct": delta(cur[f"g{g['id']}"], prv[f"g{g['id']}"]),
+                       "sessions": cur["sessions"], "low_data": low(cur["sessions"])}
                       for g in goals],
             "cards": cards, "series": series, "sources": campaigns(f, "source")["rows"],
             "campaigns": campaigns(f, "utm_campaign")["rows"]}
