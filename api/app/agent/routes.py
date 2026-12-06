@@ -224,7 +224,7 @@ def suggestions(site: str, date_from: date | None = Query(None, alias="from"),
         "agent": ["Hangi kaynaktan gelenler hedefe ulaşıyor?", "Ziyaretçiler en çok hangi adımda çıkıyor?"],
     }[screen]
     if screen in ("overview", "campaigns", "agent") and _readiness(site, date_from, date_to)["ready"]:
-        questions = ["En çok para kaybettiren reklam hangisi?", "Hangi kampanya en çok hedef getiriyor?"]
+        questions = ["En çok para kaybettiren reklam hangisi?", "Sitede satışı en çok engelleyen sorun ne?"]
     return {"ad": ad, "page": selected_path if path else (pages[0]["path"] if pages else None),
             "goal": goal["name"] if goal else None, "questions": questions}
 

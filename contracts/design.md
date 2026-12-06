@@ -21,7 +21,7 @@ Adnostic (formerly Postclick) is a Turkish-language behavioral analytics panel. 
 
 Sidebar, top to bottom: Genel bakış, Ajan; group **Reklamlar**: Kampanyalar (sub-tabs Harcama, Ölçüm denetimi, Pixel sağlığı), Karşılaştırma, Yolculuk; group **Site**: Huni (with the Yollar tab), Oturumlar, Hatalar, Isı haritası, Raporlar; at the bottom: Olaylar ve hedefler, Ayarlar. Group titles are small mono uppercase labels; the order lives in `copy.ts` `NAV`. Yollar has no menu item: `/paths` redirects to `/funnel?tab=paths` keeping every query parameter, and the command palette (⌘K) still lists “Yollar” pointing there.
 
-Use the same sidebar, top bar and URL-based site/date filters throughout the panel. The top bar offers a site selector, command palette (⌘K), date range, setup checklist and theme toggle. Sample sites show “Örnek veri görüyorsunuz” with a route into installation. Empty sites have an onboarding path. Empty filtered results explain how to change the selection.
+Use the same sidebar, top bar and URL-based site/date filters throughout the panel. The top bar offers a site selector, command palette (⌘K), date range, setup checklist and theme toggle. Sample sites carry only the small “örnek” tag in the site selector (no banner). Empty sites have an onboarding path. Empty filtered results explain how to change the selection.
 
 ## Setup
 
@@ -135,7 +135,7 @@ overrides the primitives. Every colour comes from a token; no component carries 
 | `--subtle-foreground` | `#5C5C5C` | `#A3A3A3` | Disabled and decorative only — never readable information |
 | `--accent` | `#FF4A00` | `#FF4A00` | Attention and brand: active nav dot, focus ring, main series, live marker |
 | `--accent-text` | `#FF6A2B` | `#C53900` | Orange **text**; plain `--accent` fails 4.5:1 on light surfaces |
-| `--accent-subtle` | `rgb(255 74 0 / 0.12)` | `rgb(255 74 0 / 0.10)` | Accent grounds: sample band, selected tab, active filter chip |
+| `--accent-subtle` | `rgb(255 74 0 / 0.12)` | `rgb(255 74 0 / 0.10)` | Accent grounds: selected tab, active filter chip |
 | `--primary` / `--primary-foreground` | `#FFFFFF` / `#0A0A0A` | `#0A0A0A` / `#FFFFFF` | Main pill button |
 | `--danger` (= `--destructive`) | `#FF3B5C` | `#CE2547` | Lost money, errors, negative change |
 | `--danger-foreground` | `#0A0A0A` | `#FFFFFF` | Ink on a solid danger button — it flips between themes, because white on the dark `--danger` is only 3.48:1 |

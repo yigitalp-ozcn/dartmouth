@@ -3,7 +3,6 @@ import { Suspense, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
-import { SampleBand } from "@/components/sample-band";
 import { useSites } from "@/lib/api";
 import { ErrorState, PageSkeleton } from "@/components/states";
 import { AgentSheetProvider } from "@/components/agent/agent-sheet";
@@ -22,7 +21,6 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
         <Sidebar />
         <div className="lg:pl-60">
           <Topbar />
-          <SampleBand />
           <main className="mx-auto max-w-[1440px] space-y-8 px-4 py-8 lg:px-8">{children}</main>
         </div>
       </AgentSheetProvider>

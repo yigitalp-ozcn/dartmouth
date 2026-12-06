@@ -307,3 +307,16 @@
 .dark [class*="shadow"]:not(.landing, .landing *) {
   box-shadow: none !important;
 }
+
+/* Agent reasoning: a light sweep over the text of the step that is running (components/agent/steps.tsx). */
+@keyframes agent-shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+.agent-shimmer {
+  background: linear-gradient(90deg, var(--muted-foreground) 0%, var(--muted-foreground) 40%, var(--foreground) 50%,
+    var(--muted-foreground) 60%, var(--muted-foreground) 100%);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: agent-shimmer 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .agent-shimmer { animation: none; color: var(--foreground); background: none; } }

@@ -7,7 +7,11 @@ import { AGENT } from "@/lib/copy";
 import type { Finding } from "@/lib/types";
 import type { Step } from "@/components/agent/steps";
 
-export interface Msg { id: number; role: "user" | "assistant"; text: string; steps: Step[]; findings: Finding[]; running?: boolean; error?: string }
+/** startedAt / endedAt: the thinking time (question sent → first answer text). */
+export interface Msg { id: number; role: "user" | "assistant"; text: string; steps: Step[]; findings: Finding[]; running?: boolean; error?: string; startedAt?: number; endedAt?: number }
+
+/** Close every open step at `now` (a step ends when the next one starts or the answer is done). */
+const closeSteps = (steps: Step[], now: number) => steps.map((s) => (s.done ? s : { ...s, done: true, end: now }));
 
 /** Screen context sent with a question (api.md, POST /api/agent/chat): filters and a screen description, no numbers. */
 export interface AgentContext {
@@ -49,19 +53,22 @@ export function useAgentChat() {
     const ac = new AbortController();
     abort.current = ac;
     setBusy(true);
-    setMsgs((ms) => [...ms, ...(userText ? [{ id: uid++, role: "user", text: userText, steps: [], findings: [] } as Msg] : []), { id: uid++, role: "assistant", text: "", steps: [], findings: [], running: true }]);
+    setMsgs((ms) => [...ms, ...(userText ? [{ id: uid++, role: "user", text: userText, steps: [], findings: [] } as Msg] : []), { id: uid++, role: "assistant", text: "", steps: [], findings: [], running: true, startedAt: Date.now() }]);
     try {
       await streamSse(path, {
         body, params, signal: ac.signal,
         onEvent: (e) => {
           if (e.event === "thread") { setThreadId(e.data.thread_id); threadRef.current = e.data.thread_id; }
-          else if (e.event === "step") patchLast((m) => ({ ...m, steps: [...m.steps.map((s) => ({ ...s, done: true })), { id: uid++, tool: e.data.tool, label: e.data.label, done: false }] }));
-          else if (e.event === "text") patchLast((m) => ({ ...m, text: m.text + e.data.delta }));
+          else if (e.event === "step") {
+            const now = Date.now();
+            patchLast((m) => ({ ...m, steps: [...closeSteps(m.steps, now), { id: uid++, tool: e.data.tool, label: e.data.label, done: false, at: now }] }));
+          }
+          else if (e.event === "text") patchLast((m) => ({ ...m, text: m.text + e.data.delta, endedAt: m.endedAt ?? Date.now(), steps: closeSteps(m.steps, Date.now()) }));
           else if (e.event === "finding") patchLast((m) => ({ ...m, findings: [...m.findings, e.data] }));
-          else if (e.event === "done") patchLast((m) => ({ ...m, running: false, steps: m.steps.map((s) => ({ ...s, done: true })) }));
+          else if (e.event === "done") patchLast((m) => ({ ...m, running: false, endedAt: m.endedAt ?? Date.now(), steps: closeSteps(m.steps, Date.now()) }));
         },
       });
-      patchLast((m) => ({ ...m, running: false, steps: m.steps.map((s) => ({ ...s, done: true })) }));
+      patchLast((m) => ({ ...m, running: false, endedAt: m.endedAt ?? Date.now(), steps: closeSteps(m.steps, Date.now()) }));
     } catch (err) {
       if ((err as Error).name === "AbortError") patchLast((m) => ({ ...m, running: false }));
       else patchLast((m) => ({ ...m, running: false, error: AGENT.unreachable }));

@@ -168,19 +168,21 @@ export function AgentView() {
                   <h2 className="text-base font-semibold">{AGENT.offTitle}</h2>
                   <p className="mt-1 text-sm text-muted-foreground">{AGENT.offBody}</p>
                 </div>
-              ) : notReady ? (
-                <div data-testid="agent-not-ready" className="w-full rounded-xl border border-dashed bg-card px-5 py-4 text-left">
-                  <h2 className="text-base font-semibold">{(st?.reason_code && AGENT.reasons[st.reason_code]?.title) || AGENT.notReadyTitle}</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">{(st?.reason_code && AGENT.reasons[st.reason_code]?.body) || AGENT.notReadyBody}</p>
-                  <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium">
-                    <Link href={f.href("/campaigns")} className="inline-flex items-center gap-1 text-accent-text hover:underline">{AGENT.notReadyCampaigns}<ArrowRight className="size-4" /></Link>
-                    <Link href={f.href("/settings", { tab: "meta" })} className="inline-flex items-center gap-1 text-accent-text hover:underline">{AGENT.notReadyMeta}<ArrowRight className="size-4" /></Link>
-                  </div>
-                </div>
               ) : (
                 <div>
                   <h2 className="text-2xl font-semibold tracking-tight">{PAGES["/agent"].empty.title}</h2>
                   <p className="mt-1 text-sm text-muted-foreground">{PAGES["/agent"].empty.body}</p>
+                </div>
+              )}
+              {!off && notReady && (
+                // ad-loss readiness is a note, not a gate: the analyst answers traffic, site and measurement questions anyway
+                <div data-testid="agent-not-ready" className="w-full rounded-xl border border-dashed bg-card px-4 py-3 text-left">
+                  <h3 className="text-sm font-medium">{(st?.reason_code && AGENT.reasons[st.reason_code]?.title) || AGENT.notReadyTitle}</h3>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{AGENT.notReadyBody}</p>
+                  <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs font-medium">
+                    <Link href={f.href("/campaigns")} className="inline-flex items-center gap-1 text-accent-text hover:underline">{AGENT.notReadyCampaigns}<ArrowRight className="size-3.5" /></Link>
+                    <Link href={f.href("/settings", { tab: "meta" })} className="inline-flex items-center gap-1 text-accent-text hover:underline">{AGENT.notReadyMeta}<ArrowRight className="size-3.5" /></Link>
+                  </div>
                 </div>
               )}
               <div className="w-full text-left">{box(true)}</div>

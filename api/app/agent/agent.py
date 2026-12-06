@@ -41,6 +41,15 @@ def _label(name: str, args: dict) -> str:
     return base
 
 
+def _thought(text: str) -> str | None:
+    """The model's short note next to a tool call, shown as a reasoning step. Numbers are not shown here: only the
+    final answer carries numbers, and those pass the number guard (agent.md)."""
+    text = redact_text(" ".join((text or "").split()))
+    if not text or any(ch.isdigit() for ch in text):
+        return None
+    return text if len(text) <= 240 else text[:237].rstrip() + "…"
+
+
 def _content(msg) -> str:
     c = msg.content
     if isinstance(c, list):
@@ -91,6 +100,8 @@ def run(site: str, message: str, context: dict, history: list[dict]):
             for node, val in (update or {}).items():
                 for m in (val or {}).get("messages", []) if isinstance(val, dict) else []:
                     if isinstance(m, AIMessage) and node == "model":
+                        if m.tool_calls and (thought := _thought(_content(m))):
+                            yield _step(thought, "thought")   # the model's own "what and why" before its tools
                         for tc in m.tool_calls or []:
                             yield _step(_label(tc["name"], tc.get("args") or {}), tc["name"])
                         if not m.tool_calls and _content(m):

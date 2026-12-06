@@ -58,7 +58,7 @@ export const PAGES: Record<string, { title: string; description: string; empty: 
   "/errors": { title: "Hatalar", description: "Sitede hangi JavaScript ve istek hataları oluyor, kaç oturumu etkiliyor, hangi reklamdan gelenleri?", empty: { title: "Bu aralıkta hata yok", body: "Seçili tarih ve filtrelerde JavaScript ya da API hatası kaydedilmedi." } },
   "/heatmap": { title: "Isı haritası", description: "Sayfada insanlar nereye tıklıyor, ne kadarını görüyor?", empty: { title: "Isı haritası için tıklama yok", body: "Seçili sayfa ve aralıkta kayıtlı tıklama yok." } },
   "/events": { title: "Olaylar ve hedefler", description: "Toplanan olaylar ve hangilerinin hedef sayıldığı.", empty: { title: "Henüz olay yok", body: "Takip kodu kurulunca gelen olaylar burada listelenir.", cta: "Takip kodunu kur" } },
-  "/agent": { title: "Ajan", description: "Verine soru sor; ajan oturumları ve metrikleri okuyup kanıtla yanıt verir.", empty: { title: "Ajana bir soru sor", body: "Örneğin hangi reklamın para kaybettirdiğini sor; yalnızca okuduğu veriye dayanarak yanıtlar." } },
+  "/agent": { title: "Ajan", description: "Veri analistin: trafiği, site davranışını, hataları, ölçümü ve reklamları birlikte inceler, sorunun nerede olduğunu kanıtla söyler.", empty: { title: "Veri analistine sor", body: "Trafiğin nereden geldiğini, ziyaretçilerin nerede takıldığını, hangi hatanın satışa mal olduğunu, Meta'nın neden farklı saydığını ya da hangi reklamın boşa harcandığını sor. Sorunun reklamda mı, sitede mi, ölçümde mi olduğunu ayırır; yalnızca okuduğu veriye dayanarak yanıtlar." } },
   "/settings": { title: "Ayarlar", description: "Takip kodu, hedefler, Meta bağlantısı ve gizlilik ayarları.", empty: { title: "Ayar bulunamadı", body: "Önce bir site seç." } },
 };
 
@@ -71,8 +71,6 @@ export const T = {
   reject: "Reddet",
   approved: "Onaylandı",
   rejected: "Reddedildi",
-  sampleTag: "Örnek veri",
-  sampleBand: "Örnek veri görüyorsunuz — takip kodunu kurunca kendi verin görünür.",
   sampleCta: "Takip kodunu kur",
   search: "Ara…",
   searchPlaceholder: "Sayfa, kampanya veya oturum kimliği ara…",
@@ -375,14 +373,21 @@ export const INSIGHTS = {
   goalsSuggestEmpty: "Henüz senkronize olay türü yok; elle yazabilirsin.",
 };
 
+/** The agent's reasoning timeline (components/agent/steps.tsx). */
+export const AGENT_STEPS = {
+  running: "Analiz ediyor…",
+  done: (tools: number) => (tools ? `${tools} adımda analiz etti` : "Düşündü"),
+  seconds: (s: number) => (s < 60 ? `${s} sn` : `${Math.floor(s / 60)} dk ${s % 60} sn`),
+};
+
 export const AGENT = {
   off: "Ajan kapalı",
   offHint: "Ajan bir dil modeliyle çalışır ve model anahtarı (LLM_API_KEY) tanımlı değil. Anahtar sunucuya eklenince ajan açılır.",
   offTitle: "Ajan kapalı",
-  offBody: "Ajan, verini okuyup inceleme yapmak için bir dil modeli kullanır. Model anahtarı (LLM_API_KEY) henüz tanımlı değil; site yöneticisi anahtarı sunucuya eklediğinde soru sorabilir ve reklam inceletebilirsin.",
+  offBody: "Ajan, verini okuyup inceleme yapmak için bir dil modeli kullanır. Model anahtarı (LLM_API_KEY) henüz tanımlı değil; site yöneticisi anahtarı sunucuya eklediğinde trafiğin, sitenin ve reklamların hakkında soru sorabilirsin.",
   model: (name: string) => `Model: ${name}`,
-  notReadyTitle: "İnceleme için en az 30 oturumu ve harcaması olan bir reklam gerekiyor",
-  notReadyBody: "Ajan, kaybedilen parası hesaplanabilen reklamları inceler: seçili dönemde harcaması olan ve en az 30 oturum getiren bir reklam. Meta reklam hesabını bağlayıp hesap seçtiğinde ve takip kodu veri topladığında burada inceleme başlatabilirsin.",
+  notReadyTitle: "Reklam kaybı incelemesi henüz hazır değil",
+  notReadyBody: "Trafik, huni, oturum, hata ve ölçüm sorularını şimdi sorabilirsin. Reklam bazında kaybedilen parayı incelemek için seçili dönemde harcaması olan ve en az 30 oturum getiren bir reklam gerekir; Meta reklam hesabını bağlayıp hesap seçtiğinde bu da açılır.",
   // reason_code from /api/agent/status
   reasons: {
     not_connected: {

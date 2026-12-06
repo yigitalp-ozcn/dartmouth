@@ -121,6 +121,23 @@ def test_tool_loop_finding_and_money_from_compute_losses(script):
     assert roles == ["user", "assistant", "assistant"]  # question, answer text, finding
 
 
+def test_model_note_next_to_a_tool_call_is_a_reasoning_step(script):
+    note = AIMessage(content="Önce reklamların kaybına bakıyorum, sorun bir reklamda toplanıyor olabilir.",
+                     tool_calls=[{"name": "get_ad_metrics", "args": {}, "id": "t1"}])
+    with_number = AIMessage(content="Şimdi 3 adımlı huniye bakıyorum.",
+                            tool_calls=[{"name": "get_funnel", "args": {"ad_id": AD1}, "id": "t2"}])
+    script([note, with_number, AIMessage(content="Tamam.")])
+    steps = of(run(chat_mod.chat_stream(SITE, None, "Ne oluyor?", {})), "step")
+    assert [s["tool"] for s in steps] == ["thought", "get_ad_metrics", "get_funnel"]   # a note with a digit is not shown
+    assert steps[0]["label"].startswith("Önce reklamların kaybına bakıyorum")
+
+
+def test_prompt_is_a_data_analyst_named_adnostic():
+    from app.agent import prompts
+    text = prompts.system_prompt(SITE, {}, {"from": "2026-11-23", "to": "2026-12-06", "days": 14}, "TRY", None)
+    assert "Adnostic" in text and "veri analisti" in text and "Postclick" not in text
+
+
 def test_invented_number_corrected_or_replaced(script):
     script([call("get_ad_metrics", {}), AIMessage(content="Bu reklam ₺9999 kaybettirdi."),
             AIMessage(content="Yine ₺9999.")])
@@ -336,7 +353,7 @@ def test_suggestions_question_sets_by_screen(monkeypatch):
         assert r.status_code == 200
         return r.json()["questions"]
 
-    ad_loss = ["En çok para kaybettiren reklam hangisi?", "Hangi kampanya en çok hedef getiriyor?"]
+    ad_loss = ["En çok para kaybettiren reklam hangisi?", "Sitede satışı en çok engelleyen sorun ne?"]
     for page in ("overview", "campaigns"):
         assert questions(page, True) == ad_loss
         assert questions(page, False) != ad_loss
