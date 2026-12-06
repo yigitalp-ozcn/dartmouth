@@ -37,6 +37,18 @@ function signed(n: number | null) {
   return (n > 0 ? "+" : "") + n.toLocaleString("tr-TR", { maximumFractionDigits: 2 });
 }
 
+/** Meta's count (top) and ours (bottom) on one scale: the gap reads at a glance (design.md "Ölçüm denetimi"). */
+function PairBars({ meta, ours, max, status }: { meta: number | null; ours: number; max: number; status: string | null }) {
+  const w = (v: number) => `${Math.max(2, (v / max) * 100)}%`;
+  const tone = status === "over" ? "bg-danger" : status === "under" ? "bg-warning" : "bg-chart-1";
+  return (
+    <div className="space-y-1" aria-hidden>
+      <div className="h-1.5 rounded-full bg-muted"><div className={cn("h-1.5 rounded-full", tone)} style={{ width: meta === null ? 0 : w(meta) }} /></div>
+      <div className="h-1.5 rounded-full bg-muted"><div className="h-1.5 rounded-full bg-foreground/60" style={{ width: w(ours) }} /></div>
+    </div>
+  );
+}
+
 export function MeasurementAudit() {
   const f = useFilters();
   const q = useMetaMeasurement();
@@ -47,6 +59,7 @@ export function MeasurementAudit() {
   const goalsHref = f.href("/settings", { tab: "goals" });
   const mapped = !!data.goal?.meta_action_type;
 
+  const barMax = Math.max(1, ...(data?.rows ?? []).map((r) => Math.max(r.meta_count ?? 0, r.our_goal_sessions ?? 0)));
   return (
     <div className="space-y-4">
       <AlertBox tone="info" icon={<Info />}>
@@ -85,7 +98,7 @@ export function MeasurementAudit() {
       )}
 
       {data.goal && data.available && mapped && (
-        <div className="overflow-auto rounded-xl border bg-card">
+        <div className="overflow-auto rounded-xl border bg-card" data-bar-max={barMax}>
           <table className="w-full text-sm">
             <thead className="text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
               <tr>
@@ -93,11 +106,12 @@ export function MeasurementAudit() {
                 <th className="px-3 py-2.5 text-right font-medium">{INSIGHTS.auditColMeta}</th>
                 <th className="px-3 py-2.5 text-right font-medium">{INSIGHTS.auditColOurs}</th>
                 <th className="px-3 py-2.5 text-right font-medium">{INSIGHTS.auditColDiff}</th>
+                <th className="hidden w-48 px-3 py-2.5 text-left font-medium md:table-cell">{INSIGHTS.auditColBars}</th>
                 <th className="px-3 py-2.5 text-left font-medium">{INSIGHTS.auditColStatus}</th>
               </tr>
             </thead>
             <tbody className="divide-y">
-              {data.rows.length === 0 && <tr><td colSpan={5} className="py-10 text-center text-muted-foreground">{INSIGHTS.auditNoRows}</td></tr>}
+              {data.rows.length === 0 && <tr><td colSpan={6} className="py-10 text-center text-muted-foreground">{INSIGHTS.auditNoRows}</td></tr>}
               {data.rows.map((r) => (
                 <tr key={r.ad_id}>
                   <td className="px-3 py-2">
@@ -107,6 +121,7 @@ export function MeasurementAudit() {
                   <td className="px-3 py-2 text-right tabular-nums">{r.meta_count === null ? "—" : r.meta_count.toLocaleString("tr-TR", { maximumFractionDigits: 2 })}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{int(r.our_goal_sessions)}</td>
                   <td className={cn("px-3 py-2 text-right tabular-nums", (r.status === "over" || r.status === "under") && "font-medium")}>{signed(r.diff)}</td>
+                  <td className="hidden px-3 py-2 md:table-cell"><PairBars meta={r.meta_count} ours={r.our_goal_sessions ?? 0} max={barMax} status={r.status} /></td>
                   <td className="px-3 py-2">{r.status ? <AuditBadge status={r.status} /> : "—"}</td>
                 </tr>
               ))}

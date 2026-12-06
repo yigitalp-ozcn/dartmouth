@@ -254,11 +254,39 @@ export const META = {
   paramsTemplate: "utm_source=facebook&utm_medium=paid_social&utm_campaign={{campaign.name}}&ad_id={{ad.id}}",
 };
 
+/** Kampanyalar > Meta reklamları > Harcama: summary cards, loss ranking, table column sets (design.md "Kampanyalar"). */
+export const SPEND = {
+  summaryLabel: "Dönem özeti",
+  spend: "Harcama",
+  spendSub: (days: number, clicks: string) => `${days} gün · ${clicks} link tıklaması`,
+  sessions: "Reklamdan gelen oturum",
+  sessionsSub: (rate: string) => `Tıklayanların ${rate}'i siteye ulaştı`,
+  goals: "Hedefe ulaşan oturum",
+  goalsSub: (cvr: string, base: string) => `Dönüşüm ${cvr} · reklam ortalaması ${base}`,
+  lost: "Kaybedilen para",
+  lostSub: (perDay: string, share: string) => `Günde ${perDay} · harcamanın ${share}'i`,
+  lostNone: "Bu dönemde ortalamanın altında kalan reklam yok.",
+  rankTitle: "Para nereye kaçıyor?",
+  rankHint: "Reklamlar kaybettirdikleri paraya göre sıralı. Çubuk harcamayı, kırmızı kısmı kaybedilen parayı gösterir.",
+  rankCvr: (cvr: string, base: string) => `Dönüşüm ${cvr} · kıyas ${base}`,
+  perDay: (v: string) => `günde ${v}`,
+  noLoss: "Ortalamanın üstünde",
+  notJudged: "Hesaplanamadı",
+  detail: (name: string) => `${name}: kayıp hesabını aç`,
+  detailShort: "Hesap",
+  more: (n: number) => `${n} reklam daha aşağıdaki tabloda.`,
+  tableTitle: "Kampanya, reklam seti ve reklam",
+  allCols: "Tüm sütunlar",
+  fewCols: "Özet sütunlar",
+  tzLabel: "Saat dilimleri",
+};
+
 export const INSIGHTS = {
   // sub-tabs of Kampanyalar > Meta reklamları
   tabSpend: "Harcama",
   tabAudit: "Ölçüm denetimi",
   // lost money
+  auditColBars: "Meta (üst) / bizim (alt)",
   colLost: "Kaybedilen para",
   colLostPerDay: "Günlük kayıp",
   oneLiner: "Her reklamı diğer reklamların ortalama dönüşümüyle kıyaslıyoruz; o kadar dönüştürseydi elde edeceği sonuçla gerçekte elde ettiği arasındaki fark, harcamasının boşa giden kısmıdır.",

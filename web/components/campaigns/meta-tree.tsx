@@ -4,14 +4,15 @@ import { UI, WHY } from "@/lib/copy";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Info, ImageOff, Clock } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Columns3, Info, ImageOff, Clock } from "lucide-react";
 import { DeltaLine } from "@/components/delta-badge";
 import { LOW_ROW, LowDataMark, RateCell } from "@/components/rate-cell";
 import { AdLossSheet } from "@/components/campaigns/ad-loss-sheet";
+import { LossRanking, SpendSummary } from "@/components/campaigns/spend-overview";
 import { LinkStatusBadge } from "@/components/meta/link-check";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFilters } from "@/lib/filters";
-import { FRUSTRATION, INSIGHTS, META, QUALITY, T } from "@/lib/copy";
+import { FRUSTRATION, INSIGHTS, META, QUALITY, SPEND, T } from "@/lib/copy";
 import { int, money, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { MetaAdRow, MetaCampaigns, MetaMetrics } from "@/lib/types";
@@ -41,21 +42,23 @@ function sortRows<T extends MetaMetrics & { name: string | null; id: string | nu
   });
 }
 
-const COLS: { key: SortKey; label: string; kind: "money" | "int" | "pct" | "loss" | "frustration" | "quality_avg" | "quality_share" }[] = [
-  { key: "spend", label: META.colSpend, kind: "money" },
+type Col = { key: SortKey; label: string; kind: "money" | "int" | "pct" | "loss" | "frustration" | "quality_avg" | "quality_share"; core?: boolean };
+/** Core columns fit a laptop screen with the loss next to the spend; "Tüm sütunlar" adds the rest. */
+const ALL_COLS: Col[] = [
+  { key: "spend", label: META.colSpend, kind: "money", core: true },
+  { key: "lost_money", label: INSIGHTS.colLost, kind: "loss", core: true },
+  { key: "lost_per_day", label: INSIGHTS.colLostPerDay, kind: "loss", core: true },
   { key: "impressions", label: META.colImpressions, kind: "int" },
   { key: "inline_link_clicks", label: META.colLinkClicks, kind: "int" },
-  { key: "sessions", label: META.colSessions, kind: "int" },
+  { key: "sessions", label: META.colSessions, kind: "int", core: true },
   { key: "click_to_site", label: META.colClickToSite, kind: "pct" },
-  { key: "goal_sessions", label: META.colGoals, kind: "int" },
-  { key: "cvr", label: META.colCvr, kind: "pct" },
-  { key: "frustrated_share", label: FRUSTRATION.frustratedShare, kind: "frustration" },
+  { key: "goal_sessions", label: META.colGoals, kind: "int", core: true },
+  { key: "cvr", label: META.colCvr, kind: "pct", core: true },
   { key: "cost_per_session", label: META.colCps, kind: "money" },
   { key: "cost_per_goal", label: META.colCpg, kind: "money" },
-  { key: "lost_money", label: INSIGHTS.colLost, kind: "loss" },
-  { key: "lost_per_day", label: INSIGHTS.colLostPerDay, kind: "loss" },
+  { key: "frustrated_share", label: FRUSTRATION.frustratedShare, kind: "frustration", core: true },
   { key: "avg_quality", label: QUALITY.avgCol, kind: "quality_avg" },
-  { key: "qualified_share", label: QUALITY.sharePctCol, kind: "quality_share" },
+  { key: "qualified_share", label: QUALITY.sharePctCol, kind: "quality_share", core: true },
 ];
 
 function Explained({ text, children, className }: { text: string; children: React.ReactNode; className?: string }) {
@@ -86,8 +89,8 @@ const PREV_COLS: Partial<Record<SortKey, { rate?: boolean; invert?: boolean }>> 
   spend: {}, sessions: {}, goal_sessions: {}, cvr: { rate: true }, lost_money: { invert: true },
 };
 
-function Cells({ m, currency, costOk, compare, why }: { m: MetaMetrics; currency: string | null; costOk: boolean; compare?: boolean; why?: { name: string; view: Record<string, string> } }) {
-  return <>{COLS.map((c) => {
+function Cells({ cols, m, currency, costOk, compare, why }: { cols: Col[]; m: MetaMetrics; currency: string | null; costOk: boolean; compare?: boolean; why?: { name: string; view: Record<string, string> } }) {
+  return <>{cols.map((c) => {
     const v = (m[c.key] ?? null) as number | null;
     const pc = compare && m.prev ? PREV_COLS[c.key] : undefined;
     return <td key={c.key} className="whitespace-nowrap px-3 py-2 text-right align-top tabular-nums">
@@ -110,7 +113,7 @@ function NameMark({ m }: { m: MetaMetrics }) {
 }
 
 function HeaderCell({ col, sort, onSort, baseline }: {
-  col: (typeof COLS)[number]; sort: Sort; onSort: (k: SortKey) => void; baseline: number | null | undefined;
+  col: Col; sort: Sort; onSort: (k: SortKey) => void; baseline: number | null | undefined;
 }) {
   const active = sort.key === col.key;
   const Arrow = sort.dir === "desc" ? ArrowDown : ArrowUp;
@@ -153,6 +156,8 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
   const filtered = useSessionOnlyFilter();
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
   const [detail, setDetail] = useState<MetaAdRow | null>(null);
+  const [allCols, setAllCols] = useState(false);
+  const cols = allCols ? ALL_COLS : ALL_COLS.filter((c) => c.core);
   const campaigns = useMemo(() => sortRows(data.campaigns, sort).map((c) => ({
     ...c, adsets: sortRows(c.adsets, sort).map((s) => ({ ...s, ads: sortRows(s.ads, sort) })),
   })), [data.campaigns, sort]);
@@ -166,32 +171,48 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
     <div className="space-y-4">
       {!data.connected && <Note>{META.disconnectedNote}</Note>}
       {!data.cost_available && filtered && <Note>{META.costHidden}</Note>}
-      {data.timezone_name && <Note>{META.tzNote(data.timezone_name, f.siteObj?.timezone)}</Note>}
-      {data.partial_today && (
-        <p data-testid="meta-partial-today" className="flex items-start gap-1.5 text-xs text-warning">
-          <Clock className="mt-0.5 size-3.5 shrink-0" />{T.metaPartialToday}
-        </p>
-      )}
-      {onCompare && (
-        <label className="inline-flex cursor-pointer select-none items-center gap-2 text-sm">
-          <button type="button" role="switch" aria-checked={!!compare} data-testid="meta-compare" onClick={() => onCompare(!compare)}
-            className={cn("relative h-5 w-9 rounded-full border transition", compare ? "border-accent bg-accent" : "bg-muted")}>
-            <span className={cn("absolute top-0.5 size-3.5 rounded-full bg-background shadow transition-all", compare ? "left-[1.15rem]" : "left-0.5")} />
-          </button>
-          {T.comparePrev}
-        </label>
-      )}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+        {data.partial_today && (
+          <span data-testid="meta-partial-today" className="inline-flex items-center gap-1.5 text-warning">
+            <Clock className="size-3.5 shrink-0" />{T.metaPartialToday}
+          </span>
+        )}
+        {data.timezone_name && (
+          <Explained text={META.tzNote(data.timezone_name, f.siteObj?.timezone)} className="inline-flex items-center gap-1.5">
+            <Info className="size-3.5" />{SPEND.tzLabel}
+          </Explained>
+        )}
+        {onCompare && (
+          <label className="ml-auto inline-flex cursor-pointer select-none items-center gap-2 text-sm text-foreground">
+            <button type="button" role="switch" aria-checked={!!compare} data-testid="meta-compare" onClick={() => onCompare(!compare)}
+              className={cn("relative h-5 w-9 rounded-full border transition", compare ? "border-accent bg-accent" : "bg-muted")}>
+              <span className={cn("absolute top-0.5 size-3.5 rounded-full bg-background shadow transition-all", compare ? "left-[1.15rem]" : "left-0.5")} />
+            </button>
+            {T.comparePrev}
+          </label>
+        )}
+      </div>
 
+      <SpendSummary data={data} compare={compare} />
+      <LossRanking data={data} onOpen={setDetail} />
+
+      <div className="flex items-center justify-between gap-3 pt-2">
+        <h2 className="text-sm font-semibold">{SPEND.tableTitle}</h2>
+        <button type="button" onClick={() => setAllCols((v) => !v)} aria-pressed={allCols} data-testid="meta-all-cols"
+          className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground">
+          <Columns3 className="size-3.5" />{allCols ? SPEND.fewCols : SPEND.allCols}
+        </button>
+      </div>
       <div className="overflow-auto rounded-xl border bg-card">
         <table className="w-full text-sm">
           <thead className="sticky top-0 z-10 bg-card text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
             <tr>
               <th className="min-w-64 px-3 py-2.5 text-left font-medium">{META.colName}</th>
-              {COLS.map((c) => <HeaderCell key={c.key} col={c} sort={sort} onSort={onSort} baseline={data.totals?.baseline_cvr} />)}
+              {cols.map((c) => <HeaderCell key={c.key} col={c} sort={sort} onSort={onSort} baseline={data.totals?.baseline_cvr} />)}
             </tr>
           </thead>
           <tbody className="divide-y">
-            {campaigns.length === 0 && <tr><td colSpan={COLS.length + 1} className="py-10 text-center text-muted-foreground">{META.noRows}</td></tr>}
+            {campaigns.length === 0 && <tr><td colSpan={cols.length + 1} className="py-10 text-center text-muted-foreground">{META.noRows}</td></tr>}
             {campaigns.map((c) => {
               const ck = `c:${c.id}`;
               return (
@@ -203,7 +224,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
                       </button>
                       <NameMark m={c} />
                     </td>
-                    <Cells m={c} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: c.name ?? c.id ?? "", view: { campaign_id: c.id ?? "" } }} />
+                    <Cells cols={cols} m={c} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: c.name ?? c.id ?? "", view: { campaign_id: c.id ?? "" } }} />
                   </tr>
                   {open.has(ck) && c.adsets.map((s) => {
                     const sk = `s:${c.id}:${s.id}`;
@@ -216,7 +237,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
                             </button>
                             <NameMark m={s} />
                           </td>
-                          <Cells m={s} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: s.name ?? s.id ?? "", view: { adset_id: s.id ?? "" } }} />
+                          <Cells cols={cols} m={s} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: s.name ?? s.id ?? "", view: { adset_id: s.id ?? "" } }} />
                         </tr>
                         {open.has(sk) && s.ads.map((a) => (
                           <tr key={a.id} className={cn("text-[13px]", a.low_data && LOW_ROW)}>
@@ -233,7 +254,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
                                 </div>
                               </div>
                             </td>
-                            <Cells m={a} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: a.name ?? a.id, view: { ad_id: a.id } }} />
+                            <Cells cols={cols} m={a} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: a.name ?? a.id, view: { ad_id: a.id } }} />
                           </tr>
                         ))}
                       </Fragment>
@@ -245,7 +266,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
           </tbody>
           {data.totals && campaigns.length > 0 && (
             <tfoot className="border-t-2 font-semibold">
-              <tr><td className="px-3 py-2">{META.total}<NameMark m={data.totals} /></td><Cells m={data.totals} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: UI.allAds, view: { level: "total" } }} /></tr>
+              <tr><td className="px-3 py-2">{META.total}<NameMark m={data.totals} /></td><Cells cols={cols} m={data.totals} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: UI.allAds, view: { level: "total" } }} /></tr>
             </tfoot>
           )}
         </table>

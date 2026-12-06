@@ -1721,6 +1721,8 @@ def test_final_faz3_visitor_quality():
             # Kampanyalar: the Meta tree's quality columns
             open_panel(page, "/campaigns?site=demo")
             expect(page.get_by_test_id("qualified-share").first).to_be_visible(timeout=20000)
+            assert page.get_by_test_id("avg-quality").count() == 0      # summary columns by default
+            page.get_by_test_id("meta-all-cols").click()
             expect(page.get_by_test_id("avg-quality").first).to_be_visible()
             page.get_by_test_id("qualified-share").first.scroll_into_view_if_needed()
             page.wait_for_timeout(300)
