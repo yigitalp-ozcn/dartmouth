@@ -6,7 +6,7 @@ Postclick is a Turkish-language behavioral analytics panel. The product name is 
 
 | Route | Purpose |
 | --- | --- |
-| `/` | Genel bakış. A row of Ziyaretçi, Oturum, Dönüşüm oranı and Kayıt oranı cards, then goal cards, then a daily chart of total sessions (area) and goal sessions (line), then source and campaign tables. |
+| `/dashboard` | Genel bakış. A row of Ziyaretçi, Oturum, Dönüşüm oranı and Kayıt oranı cards, then goal cards, then a daily chart of total sessions (area) and goal sessions (line), then source and campaign tables. |
 | `/agent` | Ajan. Ask about the data; investigate an ad; approve or reject findings. While the agent is on, every analysis page except Settings carries the agent bar (question box + two suggestions) that opens the agent sheet with the question (see “Agent panel”). |
 | `/campaigns` | Kampanyalar. Group visitors, sessions, goal sessions and conversion by source, UTM campaign or ad ID. Open a group's matching sessions. With a Meta connection (or earlier synced data) the default view is “Meta reklamları”: a campaign > ad set > ad tree with spend. |
 | `/reports` | Raporlar. Report builder (see “Raporlar: report builder”): measures, up to two breakdowns, filters, grouping, previous period; save and CSV. Carries the agent bar like every analysis page. A time chart whose last day/week contains today draws that part dashed (“bugün tamamlanmadı”). |
@@ -102,11 +102,15 @@ In `daily` mode the overview card “Ziyaretçi” reads “Günlük tekil ziyar
 
 ## Not found
 
-Every unknown URL renders a Turkish 404 inside the root layout: "Sayfa bulunamadı", one sentence and a "Genel bakış'a dön" link to `/`.
+Every unknown URL renders a Turkish 404 inside the root layout: "Sayfa bulunamadı", one sentence and a "Genel bakış'a dön" link to `/dashboard`.
 
 ## Panel access
 
-When `PANEL_PASSWORD` is set, `/login` shows a single password field (“Panel şifresi”) and a “Giriş yap” button; a wrong password shows “Şifre yanlış.”. After login the user returns to the requested page. The sidebar offers “Çıkış yap” only while protection is on.
+`/login` and `/signup` use the landing style (see "Landing"): a dark brand panel on the left, a white form on the right. Login asks for e-mail and password (“E-posta ya da şifre yanlış.” on failure) and offers “Yönetici şifresiyle giriş” for the admin password; sign-up asks for name, e-mail and password (at least 8 characters). After either, the user goes to the requested page (`next`, same-site only) or `/dashboard`. The sidebar footer shows the account's name and e-mail, and “Çıkış yap” whenever there is a session.
+
+## Landing
+
+`/` is the public landing page and `/cozumler/e-ticaret`, `/cozumler/ajanslar` are solution pages (route group `app/(marketing)`, components in `components/landing/`, copy in `lib/landing-copy.ts`). Order: floating glass pill navbar (Ürün, Nasıl çalışır, Çözümler menu, Fiyatlandırma, Güvenlik; “Giriş yap” and an orange “Dashboard” button), dark hero with an animated session demo, feature strip, value proposition with the agent feed, feature bento, “Kimler için?”, security, pricing (monthly/yearly), FAQ, “Detaylı bilgi al” form (`POST /api/leads`), footer. The landing is exempt from the panel's token rules: it uses the zinc/stone palette, the fixed brand colours `brand` (#FF4A00), `brand-soft`, `brand-amber`, `brand-deep` (`globals.css`), the Geist family, and keeps its shadows in the dark theme (`.landing`). Prices in `lib/landing-copy.ts` are placeholders.
 
 ## Görsel dil
 

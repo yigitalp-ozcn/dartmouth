@@ -20,7 +20,10 @@ TRACKER_JS =Path(os.getenv("TRACKER_JS", str(ROOT / "tracker" / "dist" / "t.js")
 # Writers create their own directories. Importing settings must remain read-only (maintenance previews).
 
 # ---------- panel access ----------
-PANEL_PASSWORD = os.getenv("PANEL_PASSWORD", "")  # empty = protection off (local development only)
+PANEL_PASSWORD = os.getenv("PANEL_PASSWORD", "")  # admin password: sees every site (empty = no admin login)
+# Signs account sessions (e-mail/password users). Empty AUTH_SECRET and PANEL_PASSWORD = protection off
+# (local development only).
+AUTH_SECRET = os.getenv("AUTH_SECRET", "")
 ENV = os.getenv("ENV", "").strip().lower()
 COMMIT = os.getenv("SOURCE_COMMIT", "").strip() or "unknown"  # deployed git commit (Coolify sets SOURCE_COMMIT)
 
@@ -33,10 +36,14 @@ def is_production(env: str | None = None, public_url: str | None = None) -> bool
     return env == "production" or host not in ("localhost", "127.0.0.1", "::1", "")
 
 
-def check_panel_password(env: str | None = None, public_url: str | None = None, password: str | None = None) -> None:
-    if is_production(env, public_url) and not (PANEL_PASSWORD if password is None else password):
-        raise RuntimeError("PANEL_PASSWORD boş: production ortamında panel şifresiz açılamaz. "
-                           "Coolify'da PANEL_PASSWORD değişkenini ayarla (yerel geliştirmede PUBLIC_API_URL localhost olmalı).")
+def check_panel_password(env: str | None = None, public_url: str | None = None, password: str | None = None,
+                         secret: str | None = None) -> None:
+    pw = PANEL_PASSWORD if password is None else password
+    sec = AUTH_SECRET if secret is None else secret
+    if is_production(env, public_url) and not (pw or sec):
+        raise RuntimeError("AUTH_SECRET ve PANEL_PASSWORD boş: production ortamında panel korumasız açılamaz. "
+                           "Coolify'da AUTH_SECRET (hesaplar) ve/veya PANEL_PASSWORD (yönetici) değişkenini ayarla "
+                           "(yerel geliştirmede PUBLIC_API_URL localhost olmalı).")
 
 # ---------- Meta (read-only, ads_read) ----------
 META_APP_ID = os.getenv("META_APP_ID", "")

@@ -26,10 +26,10 @@ export default function OverviewPage() {
   const chart = overview ? toChart(overview.series, !!overview.goal) : [];
   const consentDay = overview ? consentMark(overview.privacy?.consent_mode_changed_at, overview.timezone, overview.series.map((p) => p.date)) : null;
   const c = overview?.cards;
-  const empty = PAGES["/"].empty;
+  const empty = PAGES["/dashboard"].empty;
 
   return (
-    <PageFrame routeKey="/" adFilter actions={<LiveIndicator />}>
+    <PageFrame routeKey="/dashboard" adFilter actions={<LiveIndicator />}>
       {query.isLoading && <><KpiSkeletons /><CardSkeleton className="h-80" /><TableSkeleton /></>}
       {query.isError && <ErrorState error={query.error} onRetry={() => query.refetch()} />}
       {overview && (overview.cards.sessions.value === 0

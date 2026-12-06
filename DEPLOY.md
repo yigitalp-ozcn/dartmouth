@@ -13,7 +13,8 @@ Uygulama üç servisten oluşur: `db` (Postgres 16), `api` (FastAPI, takip kodu,
 | `POSTGRES_PASSWORD` | Uzun, rastgele bir parola |
 | `PUBLIC_API_URL` | `https://analytics.ornek.com`: takip kodu bu adresten yüklenir, mutlaka `https` olmalı |
 | `WEB_ORIGINS` | `https://analytics.ornek.com`: `/api/*` yalnızca bu adrese açıktır |
-| `PANEL_PASSWORD` | Panel ve `/api/*` için şifre. **Production'da zorunlu:** `ENV=production` ise ya da `PUBLIC_API_URL` localhost dışı bir adresse ve şifre boşsa API açılmaz (`PANEL_PASSWORD boş` hatası) ve web 503 döner. Yalnız yerel geliştirmede boş bırakılabilir. |
+| `AUTH_SECRET` | E-posta/şifre hesaplarının oturum çerezini imzalar (uzun, rastgele bir değer). API ve web servisinde **aynı** olmalı. Değiştirmek tüm hesapların oturumunu kapatır. |
+| `PANEL_PASSWORD` | Yönetici şifresi: giriş ekranındaki “Yönetici şifresiyle giriş” ile tüm siteleri görür. **Production'da `AUTH_SECRET` ve `PANEL_PASSWORD`'den en az biri zorunlu:** ikisi de boşsa API açılmaz ve web 503 döner. Yalnız yerel geliştirmede ikisi de boş bırakılabilir. Hesaplardan önce oluşturulmuş sitelerin sahibi yoktur; bir hesaba vermek için: `uv run python -m app.maintenance.users --claim e-posta@ornek.com --all-unowned --apply`. Landing formundan gelen talepler: `uv run python -m app.maintenance.leads`. |
 | `ENV` | İsteğe bağlı. `production` yazılırsa adres ne olursa olsun production kuralları uygulanır. |
 | `SOURCE_COMMIT` | Coolify bunu kendisi doldurur (gerekirse **Include Source Commit in Build** ayarını aç); `/health` cevabındaki `commit` alanı buradan gelir. |
 | `ENABLE_DEMO_SITE` | İsteğe bağlı. `1` olursa API açılışta boş `demo` örnek site satırını oluşturur. Varsayılan kapalı: ilk ziyaret onboarding akışına (`/setup`) gider. |

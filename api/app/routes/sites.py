@@ -1,8 +1,9 @@
 """/api/sites*"""
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from .. import query as q
+from ..auth import principal
 from ..onboarding import service as onboarding
 
 router = APIRouter()
@@ -32,15 +33,21 @@ class SitePatch(BaseModel):
     confirm_delete: bool = False
 
 
+def _owner(request: Request) -> int | None:
+    """The account a request acts for; None for the admin and open development mode (every site)."""
+    p = principal(request)
+    return p.user_id if p is not None and p.kind == "user" else None
+
+
 @router.get("/api/sites")
-def sites():
-    return q.list_sites()
+def sites(request: Request):
+    return q.list_sites(_owner(request))
 
 
 @router.post("/api/sites")
-def create_site(body: SiteIn):
+def create_site(body: SiteIn, request: Request):
     try:
-        return q.create_site(body.name, body.domain, body.url)
+        return q.create_site(body.name, body.domain, body.url, owner_user_id=_owner(request))
     except ValueError as e:
         raise HTTPException(400, str(e))
 

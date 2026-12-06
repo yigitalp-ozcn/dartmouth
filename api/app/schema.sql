@@ -369,3 +369,26 @@ CREATE TABLE IF NOT EXISTS alerts (
   UNIQUE (site_id, kind, key, bucket)
 );
 CREATE INDEX IF NOT EXISTS alerts_site_created ON alerts(site_id, created_at DESC);
+
+-- ---------- Accounts, site ownership and leads (api.md, "Accounts", "Site isolation", "Leads") ----------
+CREATE TABLE IF NOT EXISTS users (
+  id            bigserial PRIMARY KEY,
+  email         text NOT NULL UNIQUE,            -- stored lower-cased and trimmed
+  name          text NOT NULL DEFAULT '',
+  password_hash text NOT NULL,                   -- scrypt$n$r$p$salt_hex$hash_hex
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+-- NULL = no owner: only the admin (PANEL_PASSWORD session) and open development mode see it;
+-- `python -m app.maintenance.users claim` hands it to an account.
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS owner_user_id bigint REFERENCES users(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS sites_owner ON sites(owner_user_id);
+CREATE TABLE IF NOT EXISTS leads (
+  id          bigserial PRIMARY KEY,
+  name        text NOT NULL,
+  email       text NOT NULL,
+  company     text NOT NULL DEFAULT '',
+  kind        text NOT NULL DEFAULT 'other',     -- ecommerce | agency | other
+  budget      text NOT NULL DEFAULT '',
+  message     text NOT NULL DEFAULT '',
+  created_at  timestamptz NOT NULL DEFAULT now()
+);

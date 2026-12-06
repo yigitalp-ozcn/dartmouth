@@ -479,6 +479,10 @@ export interface MetaActionType {
 export interface AuthStatus {
   required: boolean;
   authenticated: boolean;
+  /** The signed-in account; null for the admin (panel password) and open development mode. */
+  user: { id: number; email: string; name: string } | null;
+  /** Admin or open development mode: sees every site. */
+  admin: boolean;
 }
 
 // ---------- investigation agent (contracts/agent.md) ----------

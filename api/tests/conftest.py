@@ -11,6 +11,8 @@ def _schema():
 
 @pytest.fixture(autouse=True)
 def _reset_collect_rate_limit():
+    from app.auth import limiter
     from app.collect.routes import rate_limiter
     rate_limiter.reset()
+    limiter.reset()
     yield

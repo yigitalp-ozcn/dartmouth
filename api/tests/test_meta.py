@@ -120,6 +120,7 @@ def mp():
     m.setattr(config, "TOKEN_ENCRYPTION_KEY", Fernet.generate_key().decode())
     m.setattr(config, "META_SYNC_INTERVAL_MIN", 0)
     m.setattr(config, "PANEL_PASSWORD", "")
+    m.setattr(config, "AUTH_SECRET", "")
     yield m
     m.undo()
 
@@ -535,9 +536,11 @@ def test_token_never_in_responses_or_logs(client, fake, caplog, monkeypatch):
 def test_panel_password_guards_api(client, monkeypatch):
     from app import auth
     monkeypatch.setattr(config, "PANEL_PASSWORD", "gizli-şifre")
+    monkeypatch.setattr(config, "AUTH_SECRET", "")
     client.cookies.clear()
     assert client.get("/api/sites").status_code == 401
-    assert client.get("/api/auth/status").json() == {"required": True, "authenticated": False}
+    assert client.get("/api/auth/status").json() == {"required": True, "authenticated": False, "user": None,
+                                                     "admin": False}
     assert client.get("/api/meta/callback?state=x", follow_redirects=False).status_code == 302
     assert client.get("/health").status_code == 200
     assert client.post("/api/auth/login", json={"password": "yanlış"}).status_code == 401

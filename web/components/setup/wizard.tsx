@@ -78,11 +78,11 @@ export function SetupWizard() {
   return (
     <div className="min-h-screen bg-background">
       <header className="mx-auto flex max-w-3xl items-center justify-between px-6 pt-6">
-        <Link href="/" className="flex items-center gap-2 text-sm font-semibold">
+        <Link href="/dashboard" className="flex items-center gap-2 text-sm font-semibold">
           <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground"><Sparkles className="size-4" /></span>{BRAND}
         </Link>
         {(sites.data ?? []).length > 0 && (
-          <Link href={siteId ? `/?site=${siteId}` : "/"} className="text-sm text-muted-foreground hover:text-foreground">{O.backToPanel}</Link>
+          <Link href={siteId ? `/dashboard?site=${siteId}` : "/dashboard"} className="text-sm text-muted-foreground hover:text-foreground">{O.backToPanel}</Link>
         )}
       </header>
       <main className="mx-auto max-w-3xl space-y-8 px-6 py-10">
@@ -303,7 +303,7 @@ function TestStep({ siteId, site, onBack }: { siteId: string; site?: Site; onBac
   const setup = useSetupInfo(siteId, true);
   const got = !!setup.data?.first_event_at;
   const fe = setup.data?.first_event;
-  const panel = `/?site=${encodeURIComponent(siteId)}`;
+  const panel = `/dashboard?site=${encodeURIComponent(siteId)}`;
   useEffect(() => {
     if (!got) return;
     const t = setTimeout(() => router.replace(panel), 3000);
@@ -342,7 +342,7 @@ function MetaStep({ siteId }: { siteId: string }) {
   const status = useMetaStatus(siteId);
   const qc = useQueryClient();
   const done = !!status.data?.connected && !!status.data.account;
-  const panel = `/?site=${encodeURIComponent(siteId)}`;
+  const panel = `/dashboard?site=${encodeURIComponent(siteId)}`;
   return (
     <div className="space-y-5">
       <div>

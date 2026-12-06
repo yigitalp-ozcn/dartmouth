@@ -16,6 +16,14 @@
      light-mode page screenshot and must not darken.
 --------------------------------------------------------------------------- */
 
+/* Landing page and auth screens (design.md "Landing"): fixed brand colours, identical in both themes. */
+@theme {
+  --color-brand: #ff4a00;
+  --color-brand-soft: #ff7a2e;
+  --color-brand-amber: #ffb02e;
+  --color-brand-deep: #c53900;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -296,6 +304,6 @@
 }
 
 /* design.md "Görsel dil": no shadows in the dark theme. Elevation there comes from surface colour and borders. */
-.dark [class*="shadow"] {
+.dark [class*="shadow"]:not(.landing, .landing *) {
   box-shadow: none !important;
 }

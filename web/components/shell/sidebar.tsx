@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { BarChart3, Bug, Columns3, Filter, Flame, GitFork, LayoutDashboard, Megaphone, PlayCircle, Route, Settings, Sparkles, Zap, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AUTH, BRAND, NAV, T } from "@/lib/copy";
@@ -13,7 +13,7 @@ const ICONS: Record<string, LucideIcon> = { Sparkles, LayoutDashboard, Megaphone
 function Item({ href, label, icon, onNavigate }: { href: string; label: string; icon: string; onNavigate?: () => void }) {
   const f = useFilters();
   const pathname = usePathname();
-  const active = href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
+  const active = pathname === href || pathname.startsWith(href + "/");
   const Icon = ICONS[icon] ?? Sparkles;
   return (
     <Link href={f.href(href, undefined, { keepAd: false })} onClick={onNavigate} aria-current={active ? "page" : undefined}
@@ -29,14 +29,30 @@ function Item({ href, label, icon, onNavigate }: { href: string; label: string; 
 
 function LogoutButton() {
   const auth = useAuthStatus();
-  const router = useRouter();
-  if (!auth.data?.required) return null;
+  if (!auth.data?.required && !auth.data?.user) return null;
   return (
     <button type="button" title={AUTH.logout} aria-label={AUTH.logout}
-      onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); router.replace("/login"); }}
+      // Full navigation on purpose: drops every cached query of the signed-out account.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); window.location.assign("/login"); }}
       className="ml-auto rounded-full p-1.5 text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground">
       <LogOut strokeWidth={1.5} className="size-4" />
     </button>
+  );
+}
+
+function Account() {
+  const user = useAuthStatus().data?.user;
+  const label = user ? (user.name || user.email) : T.user;
+  return (
+    <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
+      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold uppercase text-muted-foreground">{label.slice(0, 1)}</span>
+      <span className="min-w-0">
+        <span className="block truncate text-[13px] font-medium">{label}</span>
+        {user && <span className="block truncate text-[11px] text-muted-foreground">{user.email}</span>}
+      </span>
+      <LogoutButton />
+    </div>
   );
 }
 
@@ -44,7 +60,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col bg-card">
       {/* Wordmark, uppercased in CSS so the accessible name stays "Postclick". */}
-      <Link href="/" onClick={onNavigate}
+      <Link href="/dashboard" onClick={onNavigate}
         className="flex items-center px-5 py-4 text-[15px] font-semibold uppercase tracking-[0.02em] text-foreground">
         {BRAND}
       </Link>
@@ -57,11 +73,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </nav>
       <div className="border-t p-3">
-        <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
-          <span aria-hidden className="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground">P</span>
-          <span className="text-[13px] font-medium">{T.user}</span>
-          <LogoutButton />
-        </div>
+        <Account />
       </div>
     </div>
   );

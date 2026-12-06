@@ -13,7 +13,7 @@ export function AgentBar({ page, path }: { page?: string; path?: string }) {
   const key = page ?? (pathname.startsWith("/sessions/") ? "/sessions" : pathname);
   const [q, setQ] = useState("");
   const sheet = useAgentSheet();
-  const suggestions = useAgentSuggestions(sheet.enabled, key === "/" ? "overview" : key.replace(/^\//, ""), path).data;
+  const suggestions = useAgentSuggestions(sheet.enabled, key === "/dashboard" ? "overview" : key.replace(/^\//, ""), path).data;
   const go = (text: string) => {
     const t = text.trim();
     if (!t) return;

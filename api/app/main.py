@@ -2,7 +2,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .agent.routes import router as agent_router
@@ -17,7 +17,9 @@ from .maintenance import alerts as alerts_job, frustration as frustration_job, r
 from .meta.routes import router as meta_router
 from .query.admin import ensure_demo_site
 from .routes.analytics import router as analytics_router
+from .routes.leads import router as leads_router
 from .routes.sites import router as sites_router
+from .tenancy import require_site_access
 
 
 OPEN_CORS_PATHS = {"/collect", "/record", "/t.js", "/t-config"}
@@ -54,7 +56,7 @@ class OpenCollectCORS:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    config.check_panel_password()  # production without a panel password must not start
+    config.check_panel_password()  # production without AUTH_SECRET or PANEL_PASSWORD must not start
     init_schema()
     if config.ENABLE_DEMO_SITE:
         ensure_demo_site()
@@ -68,7 +70,8 @@ async def lifespan(app: FastAPI):
             pass
 
 
-app = FastAPI(title="Postclick API", lifespan=lifespan)
+# require_site_access: an account session reaches only its own (and sample) sites, on every route (app.tenancy)
+app = FastAPI(title="Postclick API", lifespan=lifespan, dependencies=[Depends(require_site_access)])
 app.add_middleware(PanelAuth)  # inside CORS, so a 401 still carries CORS headers
 app.add_middleware(CORSMiddleware, allow_origins=WEB_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 app.add_middleware(OpenCollectCORS)  # added last = outermost: wins over CORSMiddleware for collection paths
@@ -79,6 +82,7 @@ app.include_router(heatmap_router)
 app.include_router(meta_router)
 app.include_router(agent_router)
 app.include_router(auth_router)
+app.include_router(leads_router)
 
 
 @app.get("/health")

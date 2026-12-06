@@ -38,8 +38,12 @@ def _site(r: dict) -> dict:
             "url": r.get("url"), "profile": r.get("profile"), "install_method": r.get("install_method")}
 
 
-def list_sites() -> list[dict]:
-    return [_site(r) for r in fetchall("SELECT * FROM sites ORDER BY (id='demo') DESC, created_at")]
+def list_sites(owner_user_id: int | None = None) -> list[dict]:
+    """Every site, or with owner_user_id only that account's sites plus sample sites (api.md, "Site isolation")."""
+    if owner_user_id is None:
+        return [_site(r) for r in fetchall("SELECT * FROM sites ORDER BY (id='demo') DESC, created_at")]
+    return [_site(r) for r in fetchall("SELECT * FROM sites WHERE owner_user_id=%(u)s OR is_sample "
+                                       "ORDER BY (id='demo') DESC, created_at", {"u": owner_user_id})]
 
 
 def get_site(site_id: str) -> dict | None:
@@ -143,7 +147,8 @@ def clean_url(value: str) -> str:
     return v[:2048]
 
 
-def create_site(name: str | None = None, domain: str | None = None, url: str | None = None) -> dict:
+def create_site(name: str | None = None, domain: str | None = None, url: str | None = None,
+                owner_user_id: int | None = None) -> dict:
     """Onboarding sends only `url` (name = host until the crawl names it); the older form sends name + domain."""
     if url:
         url = clean_url(url)
@@ -154,7 +159,8 @@ def create_site(name: str | None = None, domain: str | None = None, url: str | N
     name = (name or "").strip() or host
     sid = "s" + secrets.token_hex(4)
     with conn() as c, c.transaction():
-        c.execute("INSERT INTO sites (id,name,domain,url) VALUES (%s,%s,%s,%s)", (sid, name[:120], host, url))
+        c.execute("INSERT INTO sites (id,name,domain,url,owner_user_id) VALUES (%s,%s,%s,%s,%s)",
+                  (sid, name[:120], host, url, owner_user_id))
         for idx, key, nm, kind, match in DEFAULT_STEPS:
             c.execute("INSERT INTO funnel_steps (site_id,idx,key,name,kind,match) VALUES (%s,%s,%s,%s,%s,%s)",
                       (sid, idx, key, nm, kind, match))

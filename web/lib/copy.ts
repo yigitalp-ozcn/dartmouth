@@ -11,7 +11,7 @@ export const missingDimensionLabel = (dimension: string) => dimension === "sourc
 
 export const NAV = {
   top: [
-    { href: "/", label: "Genel bakış", icon: "LayoutDashboard" },
+    { href: "/dashboard", label: "Genel bakış", icon: "LayoutDashboard" },
     { href: "/agent", label: "Ajan", icon: "Sparkles" },
   ],
   analysis: {
@@ -35,7 +35,7 @@ export const NAV = {
 } as const;
 
 export const PAGES: Record<string, { title: string; description: string; empty: { title: string; body: string; cta?: string } }> = {
-  "/": { title: "Genel bakış", description: "Ziyaretçi trafiğini, hedefleri ve kampanya dönüşümlerini izle.", empty: { title: "Henüz veri yok", body: "Takip kodunu kurduğunda sitene gelen ziyaretleri ve hedefleri burada görebilirsin.", cta: "Takip kodunu kur" } },
+  "/dashboard": { title: "Genel bakış", description: "Ziyaretçi trafiğini, hedefleri ve kampanya dönüşümlerini izle.", empty: { title: "Henüz veri yok", body: "Takip kodunu kurduğunda sitene gelen ziyaretleri ve hedefleri burada görebilirsin.", cta: "Takip kodunu kur" } },
   "/campaigns": { title: "Kampanyalar", description: "Ziyaretçileri ve hedef dönüşümlerini trafik kaynağına, UTM kampanyasına ve reklam kimliğine göre incele.", empty: { title: "Henüz oturum yok", body: "Seçili tarih ve filtrelerle eşleşen bir ziyaret olduğunda burada görünür." } },
   "/reports": { title: "Raporlar", description: "Bir olayı seç, kırılımı seç, raporu kaydet.", empty: { title: "Henüz kayıtlı rapor yok", body: "Bir olay ve kırılım seçip raporu oluştur; kaydettiklerin burada durur." } },
   "/compare": { title: "Karşılaştırma", description: "Reklam, cihaz ve kaynakları yan yana koy; dönüşüm farkını gör.", empty: { title: "Karşılaştırılacak veri yok", body: "Seçili aralıkta yeterli oturum yok. Tarih aralığını genişletmeyi dene." } },
@@ -423,6 +423,31 @@ export const AUTH = {
   wrong: "Şifre yanlış.",
   failed: "Giriş yapılamadı. Sunucu çalışıyor mu?",
   logout: "Çıkış yap",
+  // e-mail/password accounts (/login, /signup)
+  loginTitle: "Tekrar hoş geldin",
+  loginLead: "Paneline giriş yap, reklamlarının tıklamadan sonrasını gör.",
+  signupTitle: "Hesabını oluştur",
+  signupLead: "Birkaç dakikada siteni bağla; ilk oturumlar gelmeye başlasın.",
+  name: "Ad soyad",
+  email: "E-posta",
+  passwordLabel: "Şifre",
+  passwordHint: "En az 8 karakter",
+  loginSubmit: "Giriş yap",
+  signupSubmit: "Hesap oluştur",
+  noAccount: "Hesabın yok mu?",
+  toSignup: "Üye ol",
+  haveAccount: "Zaten hesabın var mı?",
+  toLogin: "Giriş yap",
+  wrongCredentials: "E-posta ya da şifre yanlış.",
+  tooMany: "Çok fazla deneme. Biraz sonra tekrar dene.",
+  adminToggle: "Yönetici şifresiyle giriş",
+  accountToggle: "E-posta ile giriş",
+  backHome: "Ana sayfaya dön",
+  terms: "Hesap oluşturarak kullanım koşullarını ve KVKK aydınlatma metnini kabul etmiş olursun.",
+  sideTitle: "Reklama tıklayan ziyaretçi sitende ne yaşıyor?",
+  sideBody: "Postclick, Meta reklam harcamanı sitedeki gerçek davranışa bağlar: hangi reklamın para kaybettirdiğini ve nedenini tek panelde gösterir.",
+  sidePoints: ["Oturum kayıtları ve hayal kırıklığı skoru", "Reklam bazında kaybedilen para", "Kanıtla gelen yapay zekâ bulguları"],
+  admin: "Yönetici",
 };
 
 /** Onboarding (/setup): site URL -> crawl card -> install tag -> first event -> panel */

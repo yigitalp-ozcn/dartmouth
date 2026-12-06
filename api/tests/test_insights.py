@@ -294,6 +294,7 @@ def test_measurement_no_mapping_and_filters(itest):
 def client():
     mp = pytest.MonkeyPatch()
     mp.setattr(config, "PANEL_PASSWORD", "")
+    mp.setattr(config, "AUTH_SECRET", "")
     with TestClient(app) as c:
         yield c
     mp.undo()

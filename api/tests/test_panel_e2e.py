@@ -40,13 +40,13 @@ def test_panel_navigation_and_real_recording():
         sites = page.request.get(URL + "/api/sites").json()
         if os.getenv("E2E_MODE", "sample") == "sample":
             assert any(s["is_sample"] for s in sites)
-            open_panel(page, "/?site=demo")
+            open_panel(page, "/dashboard?site=demo")
             links = page.locator("aside a[href]").evaluate_all("els => els.map(e => e.getAttribute('href'))")
             assert links
             assert not any(re.match(r"/ads(/|\?|$)", h) for h in links)
             assert any(re.match(r"/agent(\?|$)", h) for h in links)
             for href in links:
-                open_panel(page, "/?site=demo")
+                open_panel(page, "/dashboard?site=demo")
                 page.locator(f'aside a[href="{href}"]').first.click()
                 page.wait_for_timeout(1000)
                 expect(page.locator("main")).to_be_visible()
@@ -161,7 +161,7 @@ def test_sample_interactions():
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
-        open_panel(page, "/?site=demo")
+        open_panel(page, "/dashboard?site=demo")
         for card in page.locator('main section[aria-label] button').all():
             card.click()
         page.get_by_role("button", name=re.compile("tema", re.I)).click()
@@ -352,7 +352,7 @@ def test_sample_button_sweep():
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
-        open_panel(page, "/?site=demo")
+        open_panel(page, "/dashboard?site=demo")
         hrefs = page.locator("aside a[href]").evaluate_all("els => [...new Set(els.map(e => e.getAttribute('href')))]")
         clicked = 0
         for href in hrefs:
@@ -417,7 +417,7 @@ def _insights_screens(page):
     expected_order = sorted(lost, key=lambda n: -lost[n])
 
     # Genel bakış: lost money card with the tree's total and the top loser
-    open_panel(page, "/?site=demo")
+    open_panel(page, "/dashboard?site=demo")
     card = page.get_by_role("region", name="Kaybedilen para")
     card.wait_for()
     expect(card).to_contain_text("En çok kaybettiren")
@@ -597,7 +597,7 @@ def test_meta_screens():
         assert "return=setup" in link.get_attribute("href")
         # the Meta step is one card (onboarding, b10f1a3): skipping goes to the panel
         skip = page.get_by_role("link", name=re.compile("Bu adımı atla"))
-        assert skip.get_attribute("href").startswith(f"/?site={META_E2E_SITE}")
+        assert skip.get_attribute("href").startswith(f"/dashboard?site={META_E2E_SITE}")
 
         # OAuth error coming back to the wizard is explained in Turkish
         open_panel(page, f"/setup?site={META_E2E_SITE}&step=meta&meta_error=no_ads_read")
@@ -695,7 +695,7 @@ def test_phase1_data_trust():
         page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
 
         # Genel bakış: changes vs previous period, the conversion card in points, today dashed with its tooltip
-        open_panel(page, "/?site=demo")
+        open_panel(page, "/dashboard?site=demo")
         chart = page.get_by_test_id("overview-chart")
         chart.wait_for()
         expect(page.get_by_text("öncekine göre").first).to_be_visible()
@@ -797,7 +797,7 @@ def test_phase2_agent_sheet_and_why():
         page.keyboard.press("Escape")
 
         # Genel bakış: Özet card, then "Neden?" on the sessions card with the on-screen change
-        open_panel(page, "/?site=demo")
+        open_panel(page, "/dashboard?site=demo")
         card = page.get_by_test_id("summary-card")
         expect(card.get_by_test_id("summary-top_loss")).to_contain_text("En çok kaybettiren reklam")
         expect(card.get_by_test_id("summary-action-investigate")).to_be_visible()
@@ -838,7 +838,7 @@ def test_phase2_agent_off_and_summary():
         browser, page, errors = _phase2_page(p)
         if page.request.get(URL + "/api/agent/status", params={"site": "demo"}).json()["mode"] != "off":
             pytest.skip("needs the agent off")
-        open_panel(page, "/?site=demo")
+        open_panel(page, "/dashboard?site=demo")
         card = page.get_by_test_id("summary-card")
         expect(card.get_by_test_id("summary-top_loss")).to_be_visible()
         expect(card.locator("strong").first).to_contain_text("En çok kaybettiren reklam")
@@ -849,7 +849,7 @@ def test_phase2_agent_off_and_summary():
             open_panel(page, path)
             assert page.get_by_test_id("why").count() == 0
         # the source link keeps site and dates
-        open_panel(page, "/?site=demo")
+        open_panel(page, "/dashboard?site=demo")
         href = page.get_by_test_id("summary-top_loss").get_by_role("link").get_attribute("href")
         assert href.startswith("/campaigns?") and "site=demo" in href and "ad_id=" in href
         browser.close()
@@ -995,7 +995,7 @@ def test_phase4_live_journeys_paths():
         shop.goto(f"{api}/store/products/kaban/")
         shop.wait_for_timeout(2500)
 
-        open_panel(page, "/?site=demo")
+        open_panel(page, "/dashboard?site=demo")
         live = page.get_by_test_id("live-indicator")
         expect(live).to_contain_text(re.compile(r"Şu an sitede: \d+ kişi \(\d+'\S+ Meta reklamından\)"), timeout=20000)
         page.screenshot(path=str(OUT / "phase4-live-indicator.png"), clip={"x": 240, "y": 100, "width": 1200, "height": 340})
@@ -1159,7 +1159,7 @@ def test_phase5_privacy():
             expect(page.get_by_role("dialog")).to_contain_text("karşılaştırılamaz")
             page.get_by_role("button", name="Modu değiştir").click()
             expect(page.get_by_role("dialog")).to_have_count(0)
-            open_panel(page, "/?site=demo")
+            open_panel(page, "/dashboard?site=demo")
             expect(page.get_by_text("Günlük tekil ziyaretçi")).to_be_visible(timeout=10000)
             expect(page.get_by_test_id("consent-change-note")).to_contain_text("Onay modu bu tarihte değişti")
             page.wait_for_timeout(500)
@@ -1252,7 +1252,7 @@ def test_live_review_docked_agent_mobile_and_context():
             'event: text\ndata: {"delta":"Yerel arayüz test yanıtı"}\n\nevent: done\ndata: {}\n\n'))
         seen_suggestions = []
         page.on("request", lambda request: seen_suggestions.append(request.url) if "/api/agent/suggestions?" in request.url else None)
-        open_panel(page, "/?site=demo")
+        open_panel(page, "/dashboard?site=demo")
         bar = page.get_by_test_id("agent-bar")
         bar.get_by_role("textbox").fill("Bu ekranı açık tut")
         bar.get_by_role("textbox").press("Enter")
@@ -1272,7 +1272,7 @@ def test_live_review_docked_agent_mobile_and_context():
         expect(sheet).to_have_count(0)
         for width in (1023, 390):
             page.set_viewport_size({"width": width, "height": 844})
-            open_panel(page, "/?site=demo")
+            open_panel(page, "/dashboard?site=demo")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             live = page.get_by_test_id("live-indicator")
             box = live.bounding_box()
@@ -1385,7 +1385,7 @@ def test_live_review_375_no_overflow_and_1024_docked_content_clickable():
                 open_panel(page, path + "?site=demo")
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (width, path)
         page.set_viewport_size({"width": 1024, "height": 800})
-        open_panel(page, "/?site=demo")
+        open_panel(page, "/dashboard?site=demo")
         bar = page.get_by_test_id("agent-bar")
         bar.get_by_role("textbox").fill("Bu ekranı açık tut")
         bar.get_by_role("textbox").press("Enter")
@@ -1424,7 +1424,7 @@ def test_final_faz0_screens():
         page.route("**/api/agent/status*", lambda route: route.fulfill(json={
             "llm": True, "mode": "llm", "model": "test", "ready": True, "reason_code": None}))
 
-        open_panel(page, "/?site=demo")
+        open_panel(page, "/dashboard?site=demo")
         base = page.get_by_test_id("kpi-base").first
         expect(base).to_have_text(ratio)                                  # Kayıt oranı: recorded / sessions
         # dark theme (default): no element carries a box-shadow
@@ -1475,7 +1475,7 @@ def test_final_faz0_screens():
         expect(page.get_by_test_id("rules-card")).to_contain_text("pc-block")
         page.screenshot(path=str(OUT / "faz0-privacy.png"), full_page=True)
 
-        open_panel(page, "/?site=demo")
+        open_panel(page, "/dashboard?site=demo")
         page.get_by_test_id("live-indicator").click()
         sheet = page.get_by_test_id("live-sheet")
         expect(sheet).to_be_visible()

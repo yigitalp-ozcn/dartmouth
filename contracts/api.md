@@ -4,11 +4,24 @@ The public panel, tracker, demo store and API share an origin. The browser uses 
 
 ## Panel access
 
-When `PANEL_PASSWORD` is set, the panel pages and every `/api/*` route require a login; when it is empty, protection is off, but only in local development. In production (`ENV=production`, or `PUBLIC_API_URL` whose host is not `localhost`/`127.0.0.1`) an empty `PANEL_PASSWORD` stops the API at startup with a clear error, and the web proxy answers 503. Always open: `/t.js`, `/collect`, `/record`, `/store` and its children, `/health`, `/login`, `/api/auth/*`, `/api/meta/callback` and Next.js static assets.
+Protection is on when `AUTH_SECRET` or `PANEL_PASSWORD` is set. With both empty it is off, but only in local development: in production (`ENV=production`, or `PUBLIC_API_URL` whose host is not `localhost`/`127.0.0.1`) the API stops at startup with a clear error and the web proxy answers 503. Always open: `/` (landing), `/cozumler/*`, `/login`, `/signup`, `/t.js`, `/t-config`, `/collect`, `/record`, `/store` and its children, `/health`, `/api/auth/*`, `/api/leads`, `/api/meta/callback`, files from `public/` and Next.js static assets. A signed-in user opening `/login` or `/signup` goes to `/dashboard`.
 
-- `POST /api/auth/login` takes `{"password":"…"}`. On success it returns 204 and sets the `pc_session` cookie (HttpOnly, SameSite=Lax, Secure on https, 30 days). The value is `{expiry_unix}.{hex HMAC-SHA256(key=PANEL_PASSWORD, msg="postclick-panel.{expiry_unix}")}`, so changing the password signs everyone out. A wrong password returns 401 after a short delay.
-- `POST /api/auth/logout` clears the cookie (204). `GET /api/auth/status` returns `{"required": true, "authenticated": false}`.
-- Without a valid cookie, `/api/*` returns 401 `{"detail":"Giriş gerekli"}` and pages redirect to `/login?next=…`. The web proxy and the API check the cookie the same way, so the API stays protected when reached directly.
+### Accounts
+
+- `POST /api/auth/signup` takes `{"name","email","password"}` (e-mail stored lower-cased; password at least 8 characters, hashed with scrypt). 201 returns `{"id","email","name"}` and sets the session cookie; 409 when the e-mail exists; 422 for an invalid e-mail or short password.
+- `POST /api/auth/login` takes `{"email","password"}` for an account (401 "E-posta ya da şifre yanlış." after a short delay) or `{"password"}` alone for the admin password. Both return 204 and set the cookie.
+- Rate limits (in process, per minute): 10 login attempts per e-mail and per IP, 10 sign-ups per IP; over the limit 429.
+- `POST /api/auth/logout` clears the cookie (204). `GET /api/auth/status` returns `{"required", "authenticated", "user": {"id","email","name"} | null, "admin"}`; `admin` is true for the admin session and in open development mode.
+- Cookie `pc_session` (HttpOnly, SameSite=Lax, Secure on https, 30 days) has two forms. Account: `u.{user_id}.{expiry_unix}.{hex HMAC-SHA256(key=AUTH_SECRET or else PANEL_PASSWORD, msg="postclick-user.{user_id}.{expiry_unix}")}`. Admin: `{expiry_unix}.{hex HMAC-SHA256(key=PANEL_PASSWORD, msg="postclick-panel.{expiry_unix}")}`. Changing the key signs everyone out.
+- Without a valid session `/api/*` returns 401 `{"detail":"Giriş gerekli"}` and pages redirect to `/login?next=…`. The web proxy and the API check the cookie the same way.
+
+### Site isolation
+
+An account sees only the sites it owns (`sites.owner_user_id`, set by `POST /api/sites`) and sample sites. Every `/api/*` request names its site in the `site` query parameter, the `site_id` path parameter or `site` in a JSON body; one global dependency (`app.tenancy`) checks all three, so a new route is covered without opting in. Another account's site answers 404, the same as a missing site. Sample sites are read-only for accounts (403 "Örnek site salt okunur."), except the read-like POSTs `/api/agent/chat`, `/api/agent/investigate`, `/api/query` and `/api/sessions/{id}/summary`. `GET /api/sites` lists only the account's own and sample sites. The admin and open development mode see every site. Sites created before accounts have no owner; `python -m app.maintenance.users --claim EMAIL --site ID | --all-unowned [--apply]` hands them to an account.
+
+### Leads
+
+`POST /api/leads` (open) stores the landing page's "Detaylı bilgi al" form: `{"name","email","company"?,"kind": "ecommerce"|"agency"|"other","budget"?,"message"?}` → 204; 422 for an invalid e-mail or kind; 429 over 10 per minute per IP. A non-empty `website` (hidden honeypot) answers 204 and stores nothing. `python -m app.maintenance.leads` prints the latest rows.
 
 ## Health
 

@@ -5,7 +5,7 @@ import { dateShort, deviceLabel, browserLabel } from "@/lib/format";
 
 /** Panel route -> context page key (api.md, POST /api/agent/chat). */
 export function pageKey(pathname: string): string | undefined {
-  if (pathname === "/") return "overview";
+  if (pathname === "/dashboard") return "overview";
   const first = pathname.split("/")[1];
   const map: Record<string, string> = { campaigns: "campaigns", ads: "campaigns", compare: "compare", funnel: "funnel", sessions: "sessions", reports: "reports", heatmap: "heatmap", events: "events", settings: "settings", agent: "agent", journeys: "journeys", paths: "paths" };
   return map[first];

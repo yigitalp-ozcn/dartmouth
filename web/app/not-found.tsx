@@ -15,7 +15,7 @@ export default function NotFound() {
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">{NOT_FOUND.title}</h1>
           <p className="mt-2 text-sm text-muted-foreground">{NOT_FOUND.body}</p>
         </div>
-        <Link href="/" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/90">
+        <Link href="/dashboard" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition hover:bg-primary/90">
           <ArrowLeft className="size-4" />{NOT_FOUND.back}
         </Link>
       </div>
