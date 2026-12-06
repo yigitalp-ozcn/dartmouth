@@ -22,7 +22,8 @@ services:
       PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:3000}
       STORE_URL: http://api:8000/store
       WEB_ORIGINS: ${WEB_ORIGINS:-http://localhost:3000}
-      PANEL_PASSWORD: ${PANEL_PASSWORD:-}
+      PANEL_PASSWORD: ${PANEL_PASSWORD:-}  # admin login (sees every site)
+      AUTH_SECRET: ${AUTH_SECRET:-}  # signs account sessions; same value as web
       ENV: ${ENV:-}
       SOURCE_COMMIT: ${SOURCE_COMMIT:-unknown}  # Coolify fills it; served by /health
       META_APP_ID: ${META_APP_ID:-}
@@ -57,6 +58,7 @@ services:
         INTERNAL_API_URL: http://api:8000
     environment:
       PANEL_PASSWORD: ${PANEL_PASSWORD:-}  # read at runtime by web/proxy.ts
+      AUTH_SECRET: ${AUTH_SECRET:-}  # read at runtime by web/proxy.ts; same value as api
       ENV: ${ENV:-}
       PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:3000}  # production check in web/proxy.ts
     depends_on:
