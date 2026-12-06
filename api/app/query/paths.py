@@ -1,9 +1,9 @@
 """Path exploration (metrics.md, "Path exploration"): the pages sessions visit after (or before) an anchor, as a tree."""
 from ..db import fetchall
-from .core import BadQuery, Filters, goal_sql, low, primary_goal, where
+from .core import BadQuery, Filters, get_steps, goal_sql, low, primary_goal, where
 
 MAX_BRANCHES = 5
-START_KINDS = ("session", "page", "event")
+START_KINDS = ("session", "page", "event", "step")
 DIRECTIONS = ("forward", "backward")
 GROUPS = ("exact", "first_segment")
 OTHER = "Diğer"
@@ -29,15 +29,30 @@ def _page_cond(start: str, group: str, params: dict) -> str:
 
 def check(start_kind: str, start: str | None, direction: str, steps: int, group: str) -> None:
     if start_kind not in START_KINDS:
-        raise BadQuery("start_kind must be session|page|event")
+        raise BadQuery("start_kind must be session|page|event|step")
     if direction not in DIRECTIONS:
         raise BadQuery("direction must be forward|backward")
     if group not in GROUPS:
         raise BadQuery("group must be exact|first_segment")
     if not 1 <= int(steps) <= 5:
         raise BadQuery("steps must be 1-5")
-    if start_kind in ("page", "event") and not (start or "").strip():
-        raise BadQuery("start is required for page and event")
+    if start_kind in ("page", "event", "step") and not (start or "").strip():
+        raise BadQuery("start is required for page, event and step")
+
+
+def _step_anchor(site: str, key: str, params: dict) -> tuple[str, str | None, str]:
+    """A funnel step as the anchor, with the step's own match (core.step_sql), so the root equals the step's funnel
+    count: (start_kind to continue with, anchor SQL on events e2, root label). The landing step (kind `session`)
+    continues as `session`: session start going forward, the goal going backward."""
+    st = next((x for x in get_steps(site) if x["key"] == key), None)
+    if st is None:
+        raise BadQuery("unknown funnel step")
+    if st["kind"] == "session" or not st.get("match"):
+        return "session", None, "Oturum başı"
+    params["astep"] = st["match"]
+    if st["kind"] == "page":
+        return "step", "e2.type='page_view' AND starts_with(e2.path, %(astep)s)", st["name"]
+    return "step", "e2.type=%(astep)s", st["name"]
 
 
 def _sequences(f: Filters, start_kind: str, start: str | None, direction: str, group: str) -> tuple[list[tuple], str]:
@@ -48,12 +63,14 @@ def _sequences(f: Filters, start_kind: str, start: str | None, direction: str, g
     w = where(f, params)
     g = goal_sql(goal, params)
     anchor, label = None, "Oturum başı"
+    if start_kind == "step":
+        start_kind, anchor, label = _step_anchor(f.site, start, params)
     if start_kind == "page":
         anchor, label = _page_cond(start, group, params), group_path(start, group)
     elif start_kind == "event":
         params["aev"] = start
         anchor, label = "e2.type=%(aev)s", start
-    elif direction == "backward":
+    elif start_kind == "session" and direction == "backward":
         if not goal:
             raise BadQuery("no goal to go back from")
         params["agm"] = goal["match"]

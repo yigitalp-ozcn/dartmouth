@@ -14,20 +14,31 @@ export const NAV = {
     { href: "/dashboard", label: "Genel bakış", icon: "LayoutDashboard" },
     { href: "/agent", label: "Ajan", icon: "Sparkles" },
   ],
-  analysis: {
-    title: "Analiz",
-    items: [
-      { href: "/campaigns", label: "Kampanyalar", icon: "Megaphone" },
-      { href: "/reports", label: "Raporlar", icon: "BarChart3" },
-      { href: "/compare", label: "Karşılaştırma", icon: "Columns3" },
-      { href: "/funnel", label: "Huni", icon: "Filter" },
-      { href: "/journeys", label: "Yolculuk", icon: "Route" },
-      { href: "/paths", label: "Yollar", icon: "GitFork" },
-      { href: "/sessions", label: "Oturumlar", icon: "PlayCircle" },
-      { href: "/errors", label: "Hatalar", icon: "Bug" },
-      { href: "/heatmap", label: "Isı haritası", icon: "Flame" },
-    ],
-  },
+  // design.md "Navigation and controls": Reklamlar, then Site. Yollar is a tab of Huni (/paths redirects there).
+  groups: [
+    {
+      title: "Reklamlar",
+      items: [
+        { href: "/campaigns", label: "Kampanyalar", icon: "Megaphone" },
+        { href: "/compare", label: "Karşılaştırma", icon: "Columns3" },
+        { href: "/journeys", label: "Yolculuk", icon: "Route" },
+      ],
+    },
+    {
+      title: "Site",
+      items: [
+        { href: "/funnel", label: "Huni", icon: "Filter" },
+        { href: "/sessions", label: "Oturumlar", icon: "PlayCircle" },
+        { href: "/errors", label: "Hatalar", icon: "Bug" },
+        { href: "/heatmap", label: "Isı haritası", icon: "Flame" },
+        { href: "/reports", label: "Raporlar", icon: "BarChart3" },
+      ],
+    },
+  ],
+  /** command palette only: pages without their own menu item */
+  extra: [
+    { href: "/funnel", label: "Yollar", icon: "GitFork", params: { tab: "paths" } },
+  ],
   bottom: [
     { href: "/events", label: "Olaylar ve hedefler", icon: "Zap" },
     { href: "/settings", label: "Ayarlar", icon: "Settings" },
@@ -943,7 +954,7 @@ export const COMPARE = {
   cannotOpen: "Reklam seti, Meta kampanyası ve giriş sayfası için oturum listesi bu tablodan açılmaz.",
 };
 
-// ---------- Yollar (app/(panel)/paths) ----------
+// ---------- Yollar (Huni > Yollar tab: components/funnel/paths-view) ----------
 export const PATHS = {
   openTrail: "Bu yolu izleyen oturumları aç",
   sessions: "oturum",
@@ -958,6 +969,7 @@ export const PATHS = {
   sessionStart: "Oturum başı",
   page: "Sayfa",
   event: "Olay",
+  step: "Huni adımı",
   direction: "Yön",
   forward: "İleri",
   backward: "Hedeften önce",
@@ -965,9 +977,9 @@ export const PATHS = {
   grouping: "Gruplama",
   exact: "Tam yol",
   firstSegment: "İlk bölüm",
-  device: "Cihaz",
   backwardNote: "Hedefe ulaşan oturumların hedeften önceki sayfaları, sondan başa.",
   forwardNote: "Oturumların başlangıçtan sonra gittiği sayfalar.",
+  stepNote: (step: string) => `“${step}” adımına ulaşan oturumların o adımdan sonra gittiği sayfalar; kökteki oturum sayısı Huni'deki adım sayısıyla aynıdır.`,
   rules: "Ardışık aynı sayfa tek adım sayılır; her seviyede en çok 5 dal ve “Diğer”. Bir kutuya tıklayınca o yolu izleyen oturumlar açılır.",
 };
 
@@ -1006,6 +1018,11 @@ export const FUNNEL = {
   conversion: "Dönüşüm",
   breakdownLowData: (n: string) => `Bu kırılımda yalnızca ${n} oturum var; satırlar 30'un altındaysa oranlar yanıltıcı olabilir.`,
   rowLowData: "Az veri",
+  tabs: "Huni görünümü",
+  tabFunnel: "Huni",
+  tabPaths: "Yollar",
+  nextPaths: "Sonra nereye?",
+  nextPathsTitle: "Bu adımdan sonra nereye gittiler?",
 };
 
 // ---------- Yolculuk (app/(panel)/journeys) ----------
@@ -1185,7 +1202,7 @@ export const UI2 = {
   settingsTabs: { tracking: "Takip kodu", goals: "Hedefler", privacy: "Gizlilik", quality: "Kalite modeli", pixel: "Meta Pixel" },
   total: "Toplam", makePrimaryGoal: "Birincil hedef yap", save: "Kaydet", add: "Ekle", saved: "Kaydedildi",
   trackingCode: "Takip kodu", copyCode: "Kodu kopyala", installStatus: "Kurulum durumu", retry: "Tekrar dene",
-  screens: { overview: "Genel bakış", campaigns: "Kampanyalar", funnel: "Huni", sessions: "Oturumlar", compare: "Karşılaştırma", reports: "Raporlar", heatmap: "Isı haritası", events: "Olaylar ve hedefler", settings: "Ayarlar", agent: "Ajan", journeys: "Yolculuk", paths: "Yollar" } as Record<string, string>,
+  screens: { overview: "Genel bakış", campaigns: "Kampanyalar", funnel: "Huni", sessions: "Oturumlar", compare: "Karşılaştırma", reports: "Raporlar", heatmap: "Isı haritası", events: "Olaylar ve hedefler", settings: "Ayarlar", agent: "Ajan", journeys: "Yolculuk", paths: "Huni > Yollar", errors: "Hatalar" } as Record<string, string>,
 };
 
 // ---------- Meta Pixel ve Conversions API (metrics.md, "Meta Pixel and Conversions API", "Pixel health") ----------

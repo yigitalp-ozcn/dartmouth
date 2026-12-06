@@ -21,7 +21,9 @@ export function CommandPalette() {
     return () => window.removeEventListener("keydown", h);
   }, []);
   const go = (url: string) => { setOpen(false); setQ(""); router.push(url); };
-  const pages = [...NAV.top, ...NAV.analysis.items, ...NAV.bottom];
+  type Page = { href: string; label: string; params?: Record<string, string> };
+  const groupItems: readonly Page[] = NAV.groups.flatMap((g): readonly Page[] => g.items);
+  const pages: Page[] = [...NAV.top, ...groupItems, ...NAV.extra, ...NAV.bottom];
   const sid = q.trim();
   return (
     <>
@@ -35,7 +37,7 @@ export function CommandPalette() {
         <CommandList>
           <CommandEmpty>{T.searchEmpty}</CommandEmpty>
           <CommandGroup heading={T.groupPages}>
-            {pages.map((p) => <CommandItem key={p.href} value={`sayfa ${p.label}`} onSelect={() => go(f.href(p.href, undefined, { keepAd: false }))}>{p.label}</CommandItem>)}
+            {pages.map((p) => <CommandItem key={p.label} value={`sayfa ${p.label}`} onSelect={() => go(f.href(p.href, p.params, { keepAd: false }))}>{p.label}</CommandItem>)}
           </CommandGroup>
           {names.length > 0 && (
             <CommandGroup heading={T.groupCampaigns}>

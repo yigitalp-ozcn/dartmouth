@@ -31,7 +31,7 @@ def _site(site: str):
         raise HTTPException(404, f"site '{site}' not found")
 
 
-PAGES = ("overview", "campaigns", "compare", "funnel", "sessions", "reports", "heatmap", "events", "settings", "agent", "journeys", "paths")
+PAGES = ("overview", "campaigns", "compare", "funnel", "sessions", "reports", "heatmap", "events", "settings", "agent", "journeys", "paths", "errors")
 
 
 def _no_numbers(value, path: str = "view"):
@@ -217,6 +217,7 @@ def suggestions(site: str, date_from: date | None = Query(None, alias="from"),
         "reports": ["Hangi kaynakta hedefe ulaşan oturum daha fazla?", "Hedef dönüşümleri önceki döneme göre nasıl değişti?"],
         "journeys": ["İlk temas hangi kaynaklardan geliyor?", "Dönüşümden önceki son temas hangi kaynaklardan geliyor?"],
         "paths": ["Ziyaretçiler en çok hangi sayfadan çıkıyor?", "Hedeften önce en çok hangi sayfalar görülüyor?"],
+        "errors": ["Hangi hata en çok oturumu etkiliyor?", "Hatalar hangi reklamdan gelenleri daha çok etkiliyor?"],
         "heatmap": [f"{selected_path} sayfasında insanlar nereye tıklıyor?", f"{selected_path} sayfasının ne kadarı görülüyor?"],
         "events": ["En çok hangi olaylar gerçekleşiyor?", "Hedef olayları hangi sayfalarda gerçekleşiyor?"],
         "settings": [],

@@ -60,7 +60,7 @@ When no ad has `loss_status = "ok"`, `get_ad_metrics` carries **"İnceleme için
 The panel sends what the user is looking at, never what the screen shows: `context` = `{page, from, to, filters, view}` (schema in api.md). It carries filters and a screen description only, **no numbers**; a numeric value anywhere except `filters.goal` (a goal id) is rejected with 422. The agent always fetches numbers again with its tools.
 - Site and period are bound by code from the request (`site`, `context.from`/`to`); the model cannot change them.
 - `filters` (`ad_id`, `device`, `source`, `browser`, `utm_campaign`, `goal`, `missing`) become the tools' **default filters**: a tool argument left out takes the context value; the model may pass another value, or `""` to drop that filter. `goal` selects the goal every tool counts.
-- `view` describes the screen (`compare`: `rows`, `cols`, `metric`; `funnel`: `step`; `sessions`: `session_id`; `reports`: `report_spec`) and goes into the system prompt as text.
+- `view` describes the screen (`compare`: `rows`, `cols`, `metric`; `funnel`: `step`; `paths` (the Yollar tab of Huni, `/funnel?tab=paths`): `start_kind`, `start`, `direction`; `sessions`: `session_id`; `reports`: `report_spec`) and goes into the system prompt as text.
 - Without context (“bağlamsız sor”) the agent uses the default period and no filters.
 
 **Low data.** When the population in context (or the one a tool returns) has `low_data` or zero sessions, the agent says so plainly (“Bu seçimde yalnızca N oturum var; güvenilir bir neden söyleyemem.”) and does not guess a cause. `get_overview` marks such a result with `note`. The number guard still applies, so a made-up number is never shown.

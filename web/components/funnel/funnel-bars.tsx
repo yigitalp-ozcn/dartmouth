@@ -1,7 +1,7 @@
 "use client";
 import { FUNNEL } from "@/lib/copy";
 import Link from "next/link";
-import { ArrowRight, ChevronsDown } from "lucide-react";
+import { ArrowRight, ChevronsDown, GitFork } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { int, pct, ratioText } from "@/lib/format";
 import type { FunnelStep } from "@/lib/types";
@@ -20,7 +20,9 @@ export function biggestDrop(steps: FunnelStep[]) {
 }
 
 /** Horizontal step bars; the drop between two steps is a link to the sessions that fell off there. */
-export function FunnelBars({ steps, hrefFor, highlightKey, whyFor }: { steps: FunnelStep[]; hrefFor?: (prev: FunnelStep, step: FunnelStep) => string; highlightKey?: string;
+export function FunnelBars({ steps, hrefFor, highlightKey, whyFor, nextFor }: { steps: FunnelStep[]; hrefFor?: (prev: FunnelStep, step: FunnelStep) => string; highlightKey?: string;
+  /** "Sonra nereye?": the Yollar tab anchored at this step (design.md, "Yollar") */
+  nextFor?: (step: FunnelStep) => string;
   /** a control after the drop line, e.g. the "Neden?" button */
   whyFor?: (prev: FunnelStep, step: FunnelStep, drop: number) => React.ReactNode }) {
   const max = Math.max(steps[0]?.count ?? 1, 1);
@@ -44,7 +46,14 @@ export function FunnelBars({ steps, hrefFor, highlightKey, whyFor }: { steps: Fu
               )
             )}{whyFor && s.prev_count > 0 && !s.low_data && whyFor(prev, s, drop)}</div>}
             <div className="flex items-center gap-4">
-              <div className="w-[6.5rem] shrink-0 text-sm font-medium">{s.name}</div>
+              <div className="w-[6.5rem] shrink-0 text-sm font-medium">{s.name}
+                {nextFor && s.count > 0 && (
+                  <Link href={nextFor(s)} data-testid="funnel-next-paths" data-step={s.key} title={FUNNEL.nextPathsTitle}
+                    className="mt-0.5 flex w-fit items-center gap-1 rounded text-[11px] font-normal text-muted-foreground transition hover:text-accent-text">
+                    <GitFork aria-hidden className="size-3" />{FUNNEL.nextPaths}
+                  </Link>
+                )}
+              </div>
               <div className="relative h-11 flex-1 rounded-lg bg-muted/60">
                 <div className={cn("h-full rounded-lg bg-chart-1 transition-all", worst ? "opacity-100" : "opacity-80")} style={{ width: `${Math.max((s.count / max) * 100, s.count > 0 ? 1.5 : 0)}%` }} />
               </div>

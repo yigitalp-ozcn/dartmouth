@@ -1,14 +1,14 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bug, Columns3, Filter, Flame, GitFork, LayoutDashboard, Megaphone, PlayCircle, Route, Settings, Sparkles, Zap, type LucideIcon } from "lucide-react";
+import { BarChart3, Bug, Columns3, Filter, Flame, LayoutDashboard, Megaphone, PlayCircle, Route, Settings, Sparkles, Zap, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AUTH, BRAND, NAV, T } from "@/lib/copy";
 import { useAuthStatus } from "@/lib/api";
 import { LogOut } from "lucide-react";
 import { useFilters } from "@/lib/filters";
 
-const ICONS: Record<string, LucideIcon> = { Sparkles, LayoutDashboard, Megaphone, BarChart3, Columns3, Filter, PlayCircle, Flame, Zap, Settings, Route, GitFork, Bug };
+const ICONS: Record<string, LucideIcon> = { Sparkles, LayoutDashboard, Megaphone, BarChart3, Columns3, Filter, PlayCircle, Flame, Zap, Settings, Route, Bug };
 
 function Item({ href, label, icon, onNavigate }: { href: string; label: string; icon: string; onNavigate?: () => void }) {
   const f = useFilters();
@@ -66,8 +66,12 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
       </Link>
       <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3">
         {NAV.top.map((i) => <Item key={i.href} {...i} onNavigate={onNavigate} />)}
-        <div className="mt-6 mb-2 px-4 font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">{NAV.analysis.title}</div>
-        {NAV.analysis.items.map((i) => <Item key={i.href} {...i} onNavigate={onNavigate} />)}
+        {NAV.groups.map((g) => (
+          <div key={g.title} role="group" aria-labelledby={`nav-${g.title}`} className="flex flex-col gap-0.5">
+            <div id={`nav-${g.title}`} data-testid="nav-group" className="mt-6 mb-2 px-4 font-mono text-[11px] uppercase tracking-[0.06em] text-muted-foreground">{g.title}</div>
+            {g.items.map((i) => <Item key={i.href} {...i} onNavigate={onNavigate} />)}
+          </div>
+        ))}
         <div className="mt-auto flex flex-col gap-0.5 pt-6">
           {NAV.bottom.map((i) => <Item key={i.href} {...i} onNavigate={onNavigate} />)}
         </div>

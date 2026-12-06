@@ -1028,7 +1028,7 @@ def test_phase4_live_journeys_paths():
         expect(page.get_by_text(re.compile(rf"^{listed['total']} oturum"))).to_be_visible()
 
         # Yollar
-        open_panel(page, "/paths?site=demo")
+        open_panel(page, "/funnel?site=demo&tab=paths")
         kaban = page.locator('[data-testid="path-node"][data-path="/products/kaban"][data-depth="1"]')
         expect(kaban).to_be_visible()
         n_text = kaban.inner_text()
@@ -1038,7 +1038,7 @@ def test_phase4_live_journeys_paths():
         n = re.search(r"([\d.]+)\s*oturum", n_text).group(1)
         expect(page.get_by_text(re.compile(rf"^{re.escape(n)} oturum"))).to_be_visible()
 
-        open_panel(page, "/paths?site=demo&direction=backward")
+        open_panel(page, "/funnel?site=demo&tab=paths&direction=backward")
         root = page.locator('[data-testid="path-node"][data-depth="0"]')
         expect(root).to_contain_text("Satın alma")
         expect(page.locator('[data-testid="path-node"][data-path="/checkout"][data-depth="1"]')).to_be_visible()
@@ -1221,7 +1221,7 @@ def test_live_review_paths_render_api_depth_and_reset_collapse():
         return 1 + sum(node_count(child) for child in node["children"])
     with sync_playwright() as p:
         browser, page, errors = _phase2_page(p)
-        open_panel(page, "/paths?site=demo&steps=4")
+        open_panel(page, "/funnel?site=demo&tab=paths&steps=4")
         tree = page.request.get(URL + "/api/paths", params={"site": "demo", "steps": 4}).json()
         expect(page.get_by_test_id("path-node")).to_have_count(node_count(tree["root"]))
         root = page.locator('[data-testid="path-node"][data-depth="0"]')
@@ -1862,3 +1862,81 @@ def test_final_faz4_pixel_and_capi():
     finally:
         with conn() as c:
             c.execute("DELETE FROM alerts WHERE site_id='demo' AND kind='pixel' AND bucket='e2e'")
+
+
+def test_final_faz5_menu_and_paths():
+    """Faz 5: grouped menu (Reklamlar / Site, no Yollar item), /paths redirects to Huni's Yollar tab with its
+    parameters, a funnel step's "Sonra nereye?" opens Yollar anchored at that step (root = the step's count), a node
+    opens Oturumlar, ⌘K still finds Yollar, and the agent context on the tab is the Yollar screen."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample screens")
+    with sync_playwright() as p:
+        browser, page, errors = _phase2_page(p)
+        suggest_pages = []
+        page.on("request", lambda r: suggest_pages.append(re.search(r"[?&]page=([^&]*)", r.url).group(1))
+                if "/api/agent/suggestions" in r.url and "page=" in r.url else None)
+
+        # Menu
+        open_panel(page, "/dashboard?site=demo")
+        aside = page.locator("aside nav").first
+        assert [t.strip() for t in aside.get_by_test_id("nav-group").all_inner_texts()] == ["REKLAMLAR", "SİTE"] or \
+            [t.strip().lower() for t in aside.get_by_test_id("nav-group").all_inner_texts()] == ["reklamlar", "site"]
+        labels = [t.strip() for t in aside.locator("a").all_inner_texts()]
+        assert labels == ["Genel bakış", "Ajan", "Kampanyalar", "Karşılaştırma", "Yolculuk", "Huni", "Oturumlar",
+                          "Hatalar", "Isı haritası", "Raporlar", "Olaylar ve hedefler", "Ayarlar"], labels
+        assert aside.locator('a[href^="/paths"]').count() == 0
+        page.screenshot(path=str(OUT / "faz5-menu.png"))
+
+        # /paths keeps its parameters and lands on the Yollar tab
+        response = page.goto(URL + "/paths?site=demo&direction=backward&steps=3")
+        assert response.status == 200
+        page.wait_for_url(re.compile(r"/funnel\?"))
+        assert all(x in page.url for x in ("tab=paths", "direction=backward", "steps=3", "site=demo")), page.url
+        expect(page.get_by_test_id("funnel-tab-paths")).to_have_attribute("aria-selected", "true")
+        expect(page.locator('[data-testid="path-node"][data-depth="0"]')).to_contain_text("Satın alma", timeout=15000)
+        expect(aside.locator('a[href^="/funnel"]')).to_have_attribute("aria-current", "page")
+        page.screenshot(path=str(OUT / "faz5-funnel-paths.png"), full_page=True)
+
+        # Huni: "Sonra nereye?" on the product step
+        open_panel(page, "/funnel?site=demo")
+        funnel = page.request.get(URL + "/api/funnel", params={"site": "demo"}).json()
+        step = funnel["steps"][1]
+        nxt = page.locator(f'[data-testid="funnel-next-paths"][data-step="{step["key"]}"]')
+        expect(nxt).to_have_attribute("title", "Bu adımdan sonra nereye gittiler?")
+        nxt.click()
+        page.wait_for_url(re.compile(r"tab=paths"))
+        assert "start_kind=step" in page.url and f"start={step['key']}" in page.url, page.url
+        root = page.locator('[data-testid="path-node"][data-depth="0"]')
+        expect(root).to_contain_text(step["name"], timeout=15000)
+        shown = int(re.sub(r"\D", "", page.get_by_test_id("path-root-sessions").inner_text()))
+        assert shown == step["count"], (shown, step)              # Yollar root = Huni step count
+        expect(page.get_by_label("Huni adımı")).to_have_value(step["key"])
+        page.screenshot(path=str(OUT / "faz5-step-next.png"), full_page=True)
+
+        # agent bar on the tab asks for the Yollar screen's suggestions (only while the agent is on)
+        if suggest_pages:
+            assert "paths" in suggest_pages, suggest_pages
+            expect(page.get_by_test_id("agent-bar")).to_contain_text("Hedeften önce en çok hangi sayfalar görülüyor?")
+
+        # a node opens Oturumlar with the sessions following that path
+        child = page.locator('[data-testid="path-node"][data-depth="1"]').first
+        child_n = re.search(r"([\d.]+)\s*oturum", child.inner_text()).group(1)
+        child.get_by_role("button").first.click()
+        page.wait_for_url(re.compile(r"/sessions\?"))
+        expect(page.get_by_text(re.compile(rf"^{re.escape(child_n)} oturum"))).to_be_visible(timeout=15000)
+
+        # Tab switch back to Huni drops the Yollar parameters
+        open_panel(page, "/funnel?site=demo&tab=paths&start_kind=step&start=" + step["key"])
+        page.get_by_test_id("funnel-tab-funnel").click()
+        page.wait_for_url(lambda u: "tab=paths" not in u)
+        assert "start_kind" not in page.url
+        expect(page.get_by_test_id("funnel-next-paths").first).to_be_visible()
+
+        # ⌘K still finds Yollar
+        page.keyboard.press("Control+k")
+        page.get_by_placeholder("Sayfa, kampanya veya oturum kimliği ara…").fill("Yollar")
+        page.get_by_role("option", name="Yollar", exact=True).click()
+        page.wait_for_url(re.compile(r"tab=paths"))
+        expect(page.get_by_test_id("paths-view")).to_be_visible()
+        browser.close()
+    assert not [e for e in errors if "/collect" not in e], errors

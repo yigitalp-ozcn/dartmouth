@@ -643,7 +643,7 @@ export interface Journeys {
 export interface PathNode {
   path: string; sessions: number; goal_sessions: number; rate: number | null; exits: number; low_data: boolean; other: boolean; children: PathNode[];
 }
-export type PathStartKind = "session" | "page" | "event";
+export type PathStartKind = "session" | "page" | "event" | "step";
 export interface Paths { root: PathNode; direction: "forward" | "backward"; steps: number; group: "exact" | "first_segment"; anchor: { kind: string; start: string | null } }
 
 // ---------- Meta Pixel and Conversions API (Faz 4; api.md) ----------

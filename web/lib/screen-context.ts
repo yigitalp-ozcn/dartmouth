@@ -7,7 +7,7 @@ import { dateShort, deviceLabel, browserLabel } from "@/lib/format";
 export function pageKey(pathname: string): string | undefined {
   if (pathname === "/dashboard") return "overview";
   const first = pathname.split("/")[1];
-  const map: Record<string, string> = { campaigns: "campaigns", ads: "campaigns", compare: "compare", funnel: "funnel", sessions: "sessions", reports: "reports", heatmap: "heatmap", events: "events", settings: "settings", agent: "agent", journeys: "journeys", paths: "paths" };
+  const map: Record<string, string> = { campaigns: "campaigns", ads: "campaigns", compare: "compare", funnel: "funnel", sessions: "sessions", reports: "reports", heatmap: "heatmap", events: "events", settings: "settings", agent: "agent", journeys: "journeys", paths: "paths", errors: "errors" };
   return map[first];
 }
 
@@ -18,8 +18,9 @@ type View = NonNullable<AgentContext["view"]>;
 /** What the user is looking at: page, period, URL filters and the screen's own view state. Never numbers from the
  *  screen (the goal id is the only number; agent.md, "Screen context"). */
 export function screenContext(pathname: string, sp: URLSearchParams | { get(k: string): string | null }, extraView?: View): AgentContext {
-  const page = pageKey(pathname);
   const g = (k: string) => sp.get(k) || undefined;
+  // Yollar is the tab=paths view of Huni (design.md, "Yollar"); the agent still sees the Yollar screen.
+  const page = pageKey(pathname) === "funnel" && g("tab") === "paths" ? "paths" : pageKey(pathname);
   const filters: NonNullable<AgentContext["filters"]> = {};
   for (const k of ["ad_id", "device", "source", "browser", "utm_campaign"] as const) { const v = g(k); if (v) filters[k] = v; }
   const goal = g("goal");

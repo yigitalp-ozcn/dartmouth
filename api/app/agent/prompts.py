@@ -22,7 +22,7 @@ Olay türleri yalnızca list_event_types sonucundaki adlar olabilir."""
 
 PAGE_NAMES = {"overview": "Genel bakış", "campaigns": "Kampanyalar", "compare": "Karşılaştırma", "funnel": "Huni",
               "sessions": "Oturumlar", "reports": "Raporlar", "heatmap": "Isı haritası", "events": "Olaylar ve hedefler",
-              "settings": "Ayarlar", "agent": "Ajan", "journeys": "Yolculuk", "paths": "Yollar"}
+              "settings": "Ayarlar", "agent": "Ajan", "journeys": "Yolculuk", "paths": "Huni > Yollar", "errors": "Hatalar"}
 
 
 def screen(context: dict) -> str:

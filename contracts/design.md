@@ -11,14 +11,15 @@ Postclick is a Turkish-language behavioral analytics panel. The product name is 
 | `/campaigns` | Kampanyalar. Group visitors, sessions, goal sessions and conversion by source, UTM campaign or ad ID. Open a group's matching sessions. With a Meta connection (or earlier synced data) the default view is “Meta reklamları”: a campaign > ad set > ad tree with spend. |
 | `/reports` | Raporlar. Report builder (see “Raporlar: report builder”): measures, up to two breakdowns, filters, grouping, previous period; save and CSV. Carries the agent bar like every analysis page. A time chart whose last day/week contains today draws that part dashed (“bugün tamamlanmadı”). |
 | `/compare` | Karşılaştırma. Compare two dimensions and open the corresponding sessions. |
-| `/funnel` | Huni. Inspect step counts and open sessions reaching or dropping out of a step. |
+| `/funnel` | Huni. Two tabs: “Huni” (step counts; open sessions reaching or dropping out of a step; each step's “Sonra nereye?” opens Yollar from that step) and “Yollar” (`?tab=paths`, path exploration, see “Yollar”). |
 | `/journeys` | Yolculuk. Channel journey: first source → later sources → goal, as a node graph. Nodes are focusable (Tab) and open with Enter/Space. |
-| `/paths` | Yollar. Most common page sequences from the landing page (“Giriş sayfası”) with their goal rate and base. |
 | `/sessions`, `/sessions/{id}` | Oturumlar. Filter visits, inspect event timelines and play available recordings. |
 | `/errors` | Hatalar. JS and API error groups with their sessions, distributions and impact. |
 | `/heatmap` | Isı haritası. Explore clicks and scroll depth by page and device. |
 | `/events` | Olaylar ve hedefler. Review tracked event types and manage conversion goals. |
 | `/settings` | Ayarlar. Installation snippet, allowed domains (the main domain plus an editable list, "Reddedilen istek: N, son: …" and the reasons: host conflict, another site's id, rate limit), site timezone, goal definitions with their Meta mapping, Meta connection and privacy information. |
+
+Sidebar, top to bottom: Genel bakış, Ajan; group **Reklamlar**: Kampanyalar (sub-tabs Harcama, Ölçüm denetimi, Pixel sağlığı), Karşılaştırma, Yolculuk; group **Site**: Huni (with the Yollar tab), Oturumlar, Hatalar, Isı haritası, Raporlar; at the bottom: Olaylar ve hedefler, Ayarlar. Group titles are small mono uppercase labels; the order lives in `copy.ts` `NAV`. Yollar has no menu item: `/paths` redirects to `/funnel?tab=paths` keeping every query parameter, and the command palette (⌘K) still lists “Yollar” pointing there.
 
 Use the same sidebar, top bar and URL-based site/date filters throughout the panel. The top bar offers a site selector, command palette (⌘K), date range, setup checklist and theme toggle. Sample sites show “Örnek veri görüyorsunuz” with a route into installation. Empty sites have an onboarding path. Empty filtered results explain how to change the selection.
 
@@ -88,7 +89,7 @@ Menu item “Yolculuk” (`/journeys`). Above the chart one sentence: “Aynı k
 
 ## Yollar (path exploration)
 
-Menu item “Yollar” (`/paths`). At the top: Başlangıç (Oturum başı / Sayfa / Olay, with a page or event picker), Yön (İleri / Hedeften önce), Adım (1–5), Gruplama (Tam yol / İlk bölüm), and Reklam and Cihaz filters. The tree opens left to right: one column per step, each node a box with the path, “x oturum”, “y çıktı” (going backward “y burada başladı”) and the goal rate as `RateCell`; “Diğer” is italic, low-data nodes are faded. Clicking a node's caret opens or closes its children (all requested levels open by default; four steps means the anchor plus up to four page levels); clicking the box opens Oturumlar with the sessions that follow that path (a removable chip shows the path “/ → /products/kaban”). A collapsed node is marked visibly, not only by its caret: a dashed border and a “N dal kapalı” badge (`path-collapsed-badge`) counting its hidden child branches.
+The “Yollar” tab of Huni (`/funnel?tab=paths`; the old `/paths` redirects here). Huni's device tabs (Tümü / Mobil / Masaüstü) and the ad filter apply to both tabs. At the top: Başlangıç (Oturum başı / Sayfa / Olay / Huni adımı, with a page, event or step picker), Yön (İleri / Hedeften önce), Adım (1–5), Gruplama (Tam yol / İlk bölüm). On the Huni tab every step carries a small “Sonra nereye?” link (title “Bu adımdan sonra nereye gittiler?”, `funnel-next-paths`) that opens this tab with `start_kind=step&start=<step key>`; the tree's root then counts exactly the step's sessions. The agent bar on this tab uses the Yollar suggestions and the screen context `page: "paths"`. The tree opens left to right: one column per step, each node a box with the path, “x oturum”, “y çıktı” (going backward “y burada başladı”) and the goal rate as `RateCell`; “Diğer” is italic, low-data nodes are faded. Clicking a node's caret opens or closes its children (all requested levels open by default; four steps means the anchor plus up to four page levels); clicking the box opens Oturumlar with the sessions that follow that path (a removable chip shows the path “/ → /products/kaban”). A collapsed node is marked visibly, not only by its caret: a dashed border and a “N dal kapalı” badge (`path-collapsed-badge`) counting its hidden child branches.
 
 ## Ayarlar > Gizlilik
 

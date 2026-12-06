@@ -3,6 +3,7 @@ import { ImpactButton } from "@/components/impact/impact-button";
 import { WhyButton } from "@/components/agent/agent-sheet";
 import { WHY } from "@/lib/copy";
 import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight } from "lucide-react";
 import { PageFrame } from "@/components/page-frame";
@@ -10,9 +11,10 @@ import { EmptyState, ErrorState, CardSkeleton, TableSkeleton } from "@/component
 import { FunnelBars, biggestDrop } from "@/components/funnel/funnel-bars";
 import { LowDataNote } from "@/components/low-data-note";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PathsView } from "@/components/funnel/paths-view";
 import { buttonVariants } from "@/components/ui/button";
 import { request } from "@/lib/client";
-import { useFilters } from "@/lib/filters";
+import { FILTER_KEYS, useFilters } from "@/lib/filters";
 import { COMMON, FUNNEL, PAGES, T, dimensionLabel } from "@/lib/copy";
 import { LOW_DATA_MIN, int, pct, ratioText } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -81,23 +83,55 @@ export default function FunnelPage() {
   const p = f.params();
   p.set("breakdown", "device");
   const q = useQuery({ queryKey: ["funnel-main", p.toString()], queryFn: () => request<Funnel>("/api/funnel", { params: p }), enabled: f.ready });
-  const byDevice = useBreakdown("device", true);
-  const byAd = useBreakdown("ad", !f.adId);
+  const sp = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const tab = sp.get("tab") === "paths" ? "paths" : "funnel";
+  const byDevice = useBreakdown("device", tab === "funnel");
+  const byAd = useBreakdown("ad", tab === "funnel" && !f.adId);
   const steps = q.data?.steps ?? [];
   const empty = q.data && (steps.length === 0 || steps[0].count === 0);
   const worst = biggestDrop(steps);
 
   const sessionsHref = (prev: FunnelStep, s: FunnelStep) => f.href("/sessions", { reached: prev.key, not_reached: s.key });
+  const nextHref = (s: FunnelStep) => f.href("/funnel", { tab: "paths", start_kind: "step", start: s.key });
+  // Huni | Yollar (design.md, "Yollar"): the tab lives in the URL; switching drops the other tab's own parameters.
+  const setTab = (v: string) => {
+    const n = new URLSearchParams();
+    for (const k of FILTER_KEYS) { const x = sp.get(k); if (x) n.set(k, x); }
+    if (v === "paths") n.set("tab", "paths");
+    router.replace(`${pathname}?${n.toString()}`, { scroll: false });
+  };
+  const deviceTabs = (
+    <Tabs value={f.device ?? "all"} onValueChange={(v) => f.set({ device: v === "all" ? null : (v as string) })}>
+      <TabsList>
+        <TabsTrigger value="all">{COMMON.all}</TabsTrigger>
+        <TabsTrigger value="mobile">{COMMON.mobile}</TabsTrigger>
+        <TabsTrigger value="desktop">{COMMON.desktop}</TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+  const viewTabs = (
+    <Tabs value={tab} onValueChange={setTab}>
+      <TabsList variant="line" aria-label={FUNNEL.tabs}>
+        <TabsTrigger value="funnel" data-testid="funnel-tab-funnel">{FUNNEL.tabFunnel}</TabsTrigger>
+        <TabsTrigger value="paths" data-testid="funnel-tab-paths">{FUNNEL.tabPaths}</TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+
+  if (tab === "paths") return (
+    <PageFrame routeKey="/funnel" adFilter agentPage="/paths" description={PAGES["/paths"].description}>
+      {viewTabs}
+      {deviceTabs}
+      <PathsView steps={steps} />
+    </PageFrame>
+  );
 
   return (
     <PageFrame routeKey="/funnel" adFilter>
-      <Tabs value={f.device ?? "all"} onValueChange={(v) => f.set({ device: v === "all" ? null : (v as string) })}>
-        <TabsList>
-          <TabsTrigger value="all">{COMMON.all}</TabsTrigger>
-          <TabsTrigger value="mobile">{COMMON.mobile}</TabsTrigger>
-          <TabsTrigger value="desktop">{COMMON.desktop}</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      {viewTabs}
+      {deviceTabs}
       {q.isLoading && <><CardSkeleton className="h-24" /><CardSkeleton className="h-80" /></>}
       {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
       {empty && <EmptyState title={PAGES["/funnel"].empty.title} body={PAGES["/funnel"].empty.body} />}
@@ -119,7 +153,7 @@ export default function FunnelPage() {
             </div>
           )}
           <section className="rounded-xl border bg-card p-5">
-            <FunnelBars steps={steps} hrefFor={sessionsHref} highlightKey={worst?.to.key}
+            <FunnelBars steps={steps} hrefFor={sessionsHref} highlightKey={worst?.to.key} nextFor={nextHref}
               whyFor={(p, s, drop) => <span className="inline-flex items-center gap-1">
                 <WhyButton question={WHY.drop(p.name, s.name, pct(drop))} view={{ step: s.key, from_step: p.key }} />
                 <ImpactButton condition={{ dropped_before_step: s.key }} adId={f.adId} stepLabel={() => s.name} />
