@@ -1,22 +1,23 @@
 "use client";
 import { StatusBadge } from "@/components/status-badge";
 import { useMemo, useState } from "react";
-import { Flame, MousePointerClick, MoveVertical, Smartphone, Monitor, AlertTriangle } from "lucide-react";
+import { Columns2, Flame, MousePointerClick, MoveVertical, Smartphone, Monitor, AlertTriangle } from "lucide-react";
 import { ImpactButton } from "@/components/impact/impact-button";
 import { PageFrame } from "@/components/page-frame";
 import { EmptyState, ErrorState, CardSkeleton } from "@/components/states";
 import { LowDataNote } from "@/components/low-data-note";
 import { ClickMap, labelOf } from "@/components/heatmap/click-map";
 import { ScrollMap, reachColor } from "@/components/heatmap/scroll-map";
+import { HeatmapCompareView } from "@/components/heatmap/compare-view";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { absUrl, useHeatmapClicks, useHeatmapPages, useHeatmapScroll } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { COMMON, HEATMAP, PAGES } from "@/lib/copy";
+import { COMMON, HEATMAP, HEATMAP_COMPARE, PAGES } from "@/lib/copy";
 import { int, pct, ratioText } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { HEAT_GRADIENT_CSS } from "@/lib/chart-colors";
 
-type Mode = "click" | "scroll";
+type Mode = "click" | "scroll" | "compare";
 
 function Seg<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { v: T; label: string; icon: React.ReactNode }[] }) {
   return (
@@ -52,7 +53,7 @@ export default function HeatmapPage() {
   const scrollQ = useHeatmapScroll(mode === "scroll" ? path : undefined, device);
   const q = mode === "click" ? clicksQ : scrollQ;
   const cd = clicksQ.data, sd = scrollQ.data;
-  const empty = mode === "click" ? cd && cd.total === 0 : sd && sd.views === 0;
+  const empty = mode === "click" ? cd && cd.total === 0 : mode === "scroll" ? sd && sd.views === 0 : false;
   const total = cd?.total ?? 0;
   const els = cd?.elements ?? [];
 
@@ -67,8 +68,9 @@ export default function HeatmapPage() {
       <Seg value={device ?? "desktop"} onChange={(v) => f.set({ device: v })} items={[
         { v: "mobile", label: COMMON.mobile, icon: <Smartphone className="size-3.5" /> }, { v: "desktop", label: COMMON.desktop, icon: <Monitor className="size-3.5" /> }]} />
       <Seg value={mode} onChange={setMode} items={[
-        { v: "click", label: HEATMAP.click, icon: <MousePointerClick className="size-3.5" /> }, { v: "scroll", label: HEATMAP.scroll, icon: <MoveVertical className="size-3.5" /> }]} />
-      {f.adId && <StatusBadge tone="accent">{HEATMAP.adOnly}</StatusBadge>}
+        { v: "click", label: HEATMAP.click, icon: <MousePointerClick className="size-3.5" /> }, { v: "scroll", label: HEATMAP.scroll, icon: <MoveVertical className="size-3.5" /> },
+        { v: "compare", label: HEATMAP_COMPARE.mode, icon: <Columns2 className="size-3.5" /> }]} />
+      {f.adId && mode !== "compare" && <StatusBadge tone="accent">{HEATMAP.adOnly}</StatusBadge>}
     </div>
   );
 
@@ -86,11 +88,12 @@ export default function HeatmapPage() {
   return (
     <PageFrame routeKey="/heatmap" adFilter agentPath={path}>
       {controls}
-      {(pagesQ.isLoading || (path && q.isLoading)) && <CardSkeleton className="h-96" />}
-      {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
+      {(pagesQ.isLoading || (path && mode !== "compare" && q.isLoading)) && <CardSkeleton className="h-96" />}
+      {mode !== "compare" && q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
+      {mode === "compare" && pages.length > 0 && <HeatmapCompareView path={path} device={device} frame={frame} />}
       {pagesQ.data && !pages.length && <EmptyState title={PAGES["/heatmap"].empty.title} body={PAGES["/heatmap"].empty.body} />}
       {empty && <EmptyState title={PAGES["/heatmap"].empty.title} body={PAGES["/heatmap"].empty.body} icon={<Flame className="size-5" />} />}
-      {!empty && (mode === "click" ? cd?.low_data : sd?.low_data) && <LowDataNote>{HEATMAP.lowData(int((mode === "click" ? cd?.views : sd?.views) ?? 0))}</LowDataNote>}
+      {!empty && mode !== "compare" && (mode === "click" ? cd?.low_data : sd?.low_data) && <LowDataNote>{HEATMAP.lowData(int((mode === "click" ? cd?.views : sd?.views) ?? 0))}</LowDataNote>}
 
       {mode === "click" && cd && !empty && (
         <div className={cn("grid items-start gap-5", device === "mobile" ? "lg:grid-cols-[minmax(0,1fr)_420px]" : "xl:grid-cols-[minmax(0,1fr)_340px]")}>

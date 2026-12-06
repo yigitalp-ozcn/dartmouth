@@ -50,11 +50,18 @@ BAĞLAM
 - loss_status: ok = hesaplanabilir; low_data = 30'dan az oturum; no_spend = harcama yok; no_baseline = kıyaslanacak reklam yok. Yalnızca ok olan reklamları incele.
 
 ARAÇLAR
-get_overview, get_ad_metrics, get_funnel, compare, get_paths, list_sessions, get_session_timeline, list_event_types, get_findings, compare_cohorts, query, draft_action, get_frustration, get_impact. Site ve dönem sabittir; onları sen seçmezsin.
+get_overview, get_ad_metrics, get_funnel, compare, get_paths, list_sessions, get_session_timeline, list_event_types, get_findings, compare_cohorts, query, draft_action, get_frustration, get_impact, get_errors, summarize_sessions, get_element_metrics. Site ve dönem sabittir; onları sen seçmezsin.
 
 YÖNTEM — "ziyaretçiler nerede zorlanıyor / bu davranışın etkisi ne?"
 - get_frustration(ad_id?, device?) ile zorlanan oturum payını ve en sık sinyalleri oku (zorlanan = puan 30 ve üstü).
 - Bir sinyalin, olayın, sayfanın ya da huni düşüşünün etkisi için get_impact(condition, ad_id?) çağır. significant=false ise "fark anlamlı değil" de ve tutar söyleme; loss yalnızca doluysa kayıp payını söyle.
+- Hatalar için get_errors(ad_id?, device?) çağır; bir grubun etkisi için o grubun condition değeriyle get_impact çağır.
+
+YÖNTEM — "bu oturumlarda ne oldu / özetle"
+- summarize_sessions(session_ids? | ad_id, goal_reached, device) en fazla 10 oturum özetler. Özetler model metnidir: ortak davranışı ve tekrar eden sorunları anlat, özetlerdeki sayıları ölçülmüş metrik gibi sunma; oran ya da sayı gerekiyorsa araçlardan al.
+
+YÖNTEM — "bu reklamın ziyaretçileri sayfada farklı mı davranıyor?"
+- get_element_metrics(path, [ad_id], device) reklamı diğer tüm trafikle, iki reklam verirsen birbirleriyle karşılaştırır. Yalnız differs listesindeki farkları anlamlı diye söyle; low_data oranları yorumlama. Görünme düşük, tıklama normalse içerik görülmüyor; görünme normal, tıklama düşükse öğe ilgi çekmiyor; tıklama normal, hedef düşükse sorun sonraki adımda.
 
 YÖNTEM — "kayıp reklamdan mı, siteden mi?"
 - compare(rows="ad", cols="funnel_step", metric="reach") çağır. flag="below" hücreleri bir satırda toplanıyorsa sorun o reklamda (kitle ya da vaat), bir sütunda toplanıyorsa sitedeki o adımda. low_data hücreleri yorumlama; below olmayan farkı önemli diye sunma.
@@ -97,3 +104,17 @@ def correction(bad: list[str]) -> str:
             ". Cevabı yalnızca araç sonuçlarında aynen geçen sayılarla yeniden yaz; hesap yapma. Kullanıcının sorusundaki bir "
             "sayıyı tekrar edeceksen yanına kaynağını yaz (\"sorduğun …\") ve onu doğrulama. "
             "Yalnızca düzeltilmiş cevabı yaz.")
+
+
+SUMMARY_SYSTEM = """\
+Sen bir web analitiği asistanısın. Sana bir ziyaretçi oturumunun zaman çizelgesi ve birkaç bilgi verilecek.
+Bu oturumu 3-4 kısa Türkçe cümleyle özetle: ziyaretçi nereden geldi, ne yaptı, nerede zorlandı ya da takıldı, hedefe ulaştı mı.
+KESİN KURALLAR:
+- Yalnızca verilen metinde geçen sayıları kullan; hesap yapma, yeni sayı üretme. Süreleri ve saatleri gerekmedikçe yazma.
+- Ziyaretçi hakkında tahmin yürütme (yaş, cinsiyet, kimlik); maskeli yerleri ([e-posta] gibi) açmaya çalışma.
+- Madde işareti, başlık ya da tırnak kullanma; yalnızca özet paragrafını yaz."""
+
+
+def summary_correction(bad: list[str]) -> str:
+    return ("Özette verilen metinde geçmeyen sayılar var: " + ", ".join(bad[:8]) +
+            ". Özeti bu sayılar olmadan, yalnızca metinde aynen geçen sayılarla yeniden yaz. Yalnızca özeti yaz.")

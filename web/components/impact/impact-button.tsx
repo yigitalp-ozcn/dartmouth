@@ -19,6 +19,7 @@ export function conditionLabel(c: ImpactCondition, stepLabel?: (k: string) => st
   if ("has_event" in c) return IMPACT.conditions.has_event(c.has_event);
   if ("page_prefix" in c) return IMPACT.conditions.page_prefix(c.page_prefix);
   if ("clicked" in c) return IMPACT.conditions.clicked(c.clicked.selector);
+  if ("error_group" in c) return IMPACT.conditions.error_group(c.error_group);
   return IMPACT.conditions.dropped_before_step(stepLabel?.(c.dropped_before_step) ?? c.dropped_before_step);
 }
 
@@ -63,14 +64,17 @@ export function ImpactBody({ d }: { d: Impact }) {
 }
 
 /** A small button that opens the impact card for one condition (signal, event, page, element, funnel drop). */
-export function ImpactButton({ condition, adId, stepLabel, className, compact }: {
+export function ImpactButton({ condition, adId, stepLabel, className, compact, label: labelOverride }: {
   condition: ImpactCondition; adId?: string | null; stepLabel?: (k: string) => string; className?: string; compact?: boolean;
+  /** shown instead of the generic condition label (e.g. an error group's message) */
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const f = useFilters();
   const q = useImpact(open ? condition : null, adId);
-  const label = conditionLabel(condition, stepLabel);
-  const sessionsHref = "has_signal" in condition ? f.href("/sessions", { signal: condition.has_signal, ...(adId ? { ad_id: adId } : {}) }) : null;
+  const label = labelOverride ?? conditionLabel(condition, stepLabel);
+  const sessionsHref = "has_signal" in condition ? f.href("/sessions", { signal: condition.has_signal, ...(adId ? { ad_id: adId } : {}) })
+    : "error_group" in condition ? f.href("/sessions", { error_group: condition.error_group, ...(adId ? { ad_id: adId } : {}) }) : null;
   return (
     <>
       <button type="button" data-testid="impact-open" aria-label={`${IMPACT.open}: ${label}`} title={IMPACT.open}

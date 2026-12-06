@@ -9,6 +9,8 @@ import { DeviceIcon, Pill, SessionBadges } from "@/components/sessions/labels";
 import { RecordingPlayer, isPlayable, type PlayerHandle } from "@/components/sessions/player";
 import { Timeline } from "@/components/sessions/timeline";
 import { FrustrationPanel } from "@/components/sessions/frustration";
+import { MomentsStrip, nextSkip } from "@/components/sessions/moments-strip";
+import { SessionSummaryCard } from "@/components/sessions/summary-card";
 import { useRecording, useSession } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { PAGES, T, UI, UI2 } from "@/lib/copy";
@@ -24,9 +26,21 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   const rec = useRecording(id, !!s.data?.has_recording);
   const player = useRef<PlayerHandle>(null);
   const [cur, setCur] = useState(0);
+  const [onlyMoments, setOnlyMoments] = useState(false);
+  const lastT = useRef(0);
   const startedAt = useMemo(() => (s.data ? new Date(s.data.started_at).getTime() : 0), [s.data]);
   const d = s.data;
   const playable = isPlayable(rec.data?.events);
+  const moments = useMemo(() => d?.moments ?? [], [d]);
+  // "Sadece önemli anlar": while playing (time moves forward in small steps) jump over the gaps between markers
+  const onTime = (ms: number) => {
+    const prev = lastT.current;
+    lastT.current = ms;
+    setCur(ms);
+    if (!onlyMoments || ms < prev || ms - prev > 1500) return;
+    const to = nextSkip(moments, ms);
+    if (to != null) player.current?.seek(to);
+  };
 
   const notFound = s.isError;
   return (
@@ -52,7 +66,11 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
             <section>
               {rec.isLoading && <CardSkeleton className="h-96" />}
-              {rec.data && playable && <RecordingPlayer ref={player} events={rec.data.events} startedAt={startedAt} initialMs={initialMs} onTime={setCur} />}
+              {rec.data && playable && <RecordingPlayer ref={player} events={rec.data.events} startedAt={startedAt} initialMs={initialMs} onTime={onTime} />}
+              {playable && (
+                <MomentsStrip moments={moments} durationMs={(d.duration_s ?? 0) * 1000} currentMs={cur}
+                  onSeek={(ms) => player.current?.seek(Math.max(0, ms - 1000))} onlyMoments={onlyMoments} onOnlyMoments={setOnlyMoments} />
+              )}
               {!rec.isLoading && !playable && (
                 d.recording === "expired"
                   ? <EmptyState icon={<VideoOff className="size-5" />} title={T.recordingExpired} body={T.recordingExpiredHint} className="py-20" />
@@ -60,6 +78,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
               )}
             </section>
             <aside className="space-y-4">
+              <SessionSummaryCard id={id} />
               <FrustrationPanel d={d} />
               <div className="rounded-xl border bg-card p-3">
               <h2 className="mb-2 px-2 text-sm font-semibold">{UI.session.flow} <span className="font-normal text-muted-foreground">{UI.session.flowHint}</span></h2>

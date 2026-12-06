@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import { request, useSites, apiUrl, ApiError } from "./client";
 import { useFilters } from "./filters";
-import type { Impact, ImpactCondition,
+import type { Impact, ImpactCondition, ErrorsResponse, AlertsResponse, SessionSummaryText, HeatmapCompare,
   Summary, Attribution, ReportQuery, ReportResult, Live, Journeys, JourneyLevel, Paths, PathStartKind,
   CampaignDimension, CampaignRow, Compare, CompareMetric, EventCatalogItem, Funnel, Goal, GoalInput,
   HeatmapClicks, HeatmapPage, HeatmapScroll, Overview, QueryResult, QuerySpec, Recording, SavedReport,
@@ -131,6 +131,8 @@ export interface SessionsQuery {
   journey?: string | null; level?: string | null; path?: string | null;
   /** frustration score >= 30 (true) or below (false); sessions with this signal */
   frustrated?: boolean; signal?: string | null;
+  /** sessions with an event of this error group (api.md, "Errors and alerts") */
+  error_group?: string | null;
 }
 /** Impact card (api.md, GET /api/impact); adId overrides the panel's ad filter when given. */
 export const useImpact = (condition: ImpactCondition | null, adId?: string | null) =>
@@ -157,6 +159,9 @@ export const useJourneys = (level: JourneyLevel) =>
   useFiltered<Journeys>("journeys", "/api/journeys/channels", { level }, { omit: ["ad_id", "device"] });
 export const usePaths = (q: { start_kind: PathStartKind; start: string | null; direction: "forward" | "backward"; steps: number; group: "exact" | "first_segment" }) =>
   useFiltered<Paths>("paths", "/api/paths", q, { enabled: q.start_kind === "session" || !!q.start });
+/** Heatmap comparison (api.md): ad `a` vs ad `b` or "others"; the panel's own ad filter is not applied. */
+export const useHeatmapCompare = (path: string | undefined, device: string | undefined, a: string | null, b: string) =>
+  useFiltered<HeatmapCompare>("hm-compare", "/api/heatmap/compare", { path, device, a, b }, { enabled: !!path && !!device && !!a && a !== b, omit: ["ad_id"] });
 export const useHeatmapPages = () => useFiltered<HeatmapPage[]>("hm-pages", "/api/heatmap/pages");
 export const useHeatmapClicks = (path: string | undefined, device: string | undefined) => useFiltered<HeatmapClicks>("hm-clicks", "/api/heatmap/clicks", { path, device }, { enabled: !!path && !!device });
 export const useHeatmapScroll = (path: string | undefined, device: string | undefined) => useFiltered<HeatmapScroll>("hm-scroll", "/api/heatmap/scroll", { path, device }, { enabled: !!path && !!device });
@@ -273,6 +278,36 @@ export function metaConnectUrl(site: string, ret: "settings" | "setup" | "popup"
 // ---- Panel access
 export function useAuthStatus() {
   return useQuery({ queryKey: ["auth-status"], queryFn: () => request<AuthStatus>("/api/auth/status"), staleTime: 300_000 });
+}
+
+// ---------- errors, alerts, session summary (Faz 2) ----------
+export const useErrors = () => useFiltered<ErrorsResponse>("errors", "/api/errors");
+export function useAlerts() {
+  const { site, ready } = useFilters();
+  return useQuery({ queryKey: ["alerts", site], queryFn: () => request<AlertsResponse>("/api/alerts", { params: { site } }), enabled: ready,
+    refetchInterval: 60_000, refetchIntervalInBackground: false });
+}
+export function useMarkAlertsRead() {
+  const { site } = useFilters();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids?: number[]) => request<{ updated: number }>("/api/alerts/read", { method: "POST", params: { site }, body: JSON.stringify(ids ? { ids } : {}) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["alerts", site] }),
+  });
+}
+export function useSessionSummary(id: string | undefined, enabled = true) {
+  const f = useFilters();
+  return useQuery({ queryKey: ["session-summary", f.site, id],
+    queryFn: () => request<{ available: boolean; summary: SessionSummaryText | null }>(`/api/sessions/${id}/summary`, { params: { site: f.site } }),
+    enabled: !!id && f.ready && enabled, retry: false });
+}
+export function useCreateSessionSummary(id: string | undefined) {
+  const f = useFilters();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => request<{ summary: SessionSummaryText }>(`/api/sessions/${id}/summary`, { method: "POST", params: { site: f.site } }),
+    onSuccess: (r) => qc.setQueryData(["session-summary", f.site, id], { available: true, summary: r.summary }),
+  });
 }
 
 // ---------- investigation agent ----------

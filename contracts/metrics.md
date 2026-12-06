@@ -257,12 +257,60 @@ yaklaşık ₺X." Population = countable sessions of the period with the usual f
 meet the condition; others = the rest of the same population. Conversion = the selected (else primary) goal.
 Conditions (exactly one): `has_signal` (a frustration signal), `has_event` (event type), `page_prefix` (a page view under the
 path), `clicked` (`{"selector": …, "path": …?}`: a click or rage click on the element, optionally on that page),
-`dropped_before_step` (a funnel step key: reached the previous step, not this one).
+`dropped_before_step` (a funnel step key: reached the previous step, not this one), `error_group` (an error group id, see
+"Error groups").
 Test: the two-proportion z-test of the cohort test. **Significant** iff p < 0.05 and both groups have ≥ 30 sessions; otherwise
 the card says the difference is not significant and shows **no amount**. Loss share (only with an ad, only when significant and
 the matched group converts worse, and only when the ad has `loss_status: ok`): the finding formula — the ad's lost money (and
 lost_per_day) × share of the ad's non-goal sessions (all devices) that meet the condition (and the device filter), capped at the
 ad's lost money.
+
+## Session moments (`session_detail.moments`, player markers)
+Markers on the player's time line, in session time (`t_ms`), one per event of these kinds: `frustration` (`rage_click`,
+`dead_click`, `slow_load`), `error` (`js_error`, `api_error`), `goal` (the first event that meets the primary goal: its event
+type, or a page view under its path), `cart` (`add_to_cart`), `page` (every `page_view` but the first). "Sadece önemli
+anlar" skips while playing: when the next marker is more than 4 s ahead, the player jumps to 1 s before it; after the last
+marker it plays on.
+
+## Session summary (`app.agent.summary`, `session_summaries`)
+"Özetle" (session detail) and the agent tool `summarize_sessions`. The model reads only the session's masked Turkish timeline
+(the redaction of agent.md, at most 60 lines) and a few facts (device, duration, goal reached, furthest step, frustration
+signals with their counts), and writes 3–4 Turkish sentences. Number guard: every number in the summary must appear in that
+input (0–10 are always allowed); a summary that fails gets one correction call, then the rule template (built from the facts
+only). A model or corrected summary is cached in `session_summaries` with a hash of its input; a changed timeline makes a new
+one. The template is not cached. Agent off: no summary (the button is hidden; the endpoint answers 409).
+
+## Error groups (`app.query.errors`, `GET /api/errors`)
+`js_error` and `api_error` events of the population grouped by a key: JS = message (first 200 characters) + file (without
+query and fragment) + line; API = method + path (segments that are digits, UUIDs or 16+ hex characters become `:id`) + status
+(0 = network error). Group id = first 12 hex of md5(key). Per group: events, sessions (distinct sessions with the error),
+share = sessions / sessions of the population, first and last seen (within the period), the ads, devices and browsers of the
+affected sessions (session counts), up to 5 recent sessions. Low data: fewer than 30 sessions in the population. The impact
+card condition `{"error_group": id}` = the session had an event of that group.
+
+## Spike alerts (`app.maintenance.alerts`, `alerts`)
+Checked every 10 minutes (`ALERTS_DISABLED=1` turns it off). Rate in a window = affected / base; the baseline is the mean of
+the same window's rate on each of the previous 7 days (a day with no base counts as 0). **Alert** iff affected ≥ 10 and rate
+> 3 × baseline.
+| kind | window | affected / base |
+| --- | --- | --- |
+| `error_spike` (per error group) | the last hour | sessions with an event of the group in the window / sessions with any event in the window |
+| `frustration_spike` | sessions that ended 90–30 minutes ago (scored by then) | frustrated / scored sessions |
+| `ad_loss_spike` (per ad, daily) | yesterday (site timezone) | the ad's lost money yesterday vs the mean of its daily lost money on the 7 days before; affected = the ad's non-goal sessions yesterday; only `loss_status: ok` days |
+One alert per (kind, key) per window (hour, or day for the ad), and none while the same (kind, key) has an alert from the last
+6 hours. Pixel problems (Faz 4) use the same table. No e-mail or Slack.
+
+## Heatmap comparison (`app.query.heatmap.heatmap_compare`, `GET /api/heatmap/compare`)
+Two cohorts on the same page and device: ad A vs ad B, or ad A vs `others` (every session not from ad A, last touch). Unit =
+page view of the path (`props.page_view_id`; device as in the scroll map: mobile includes tablet). Elements = the 5 most
+clicked (selector + text, both cohorts together) and up to 3 more that lead to the goal (most goal sessions among their
+clickers), at most 8. Element position = median of click y / page height. Per element and cohort:
+- **görünme** = page views whose deepest scroll threshold (25/50/75/100, the tracker sends the first one on load) reaches the
+  element's band (its position rounded up to the next 25, at least 25) / page views;
+- **tıklama** = page views with a click on the element / page views;
+- **hedef** = sessions that clicked it and reached the goal / sessions that clicked it.
+Every rate carries its numerator and denominator and is low data below 30. A metric differs when the two-proportion z-test gives
+p < 0.05 with both denominators ≥ 30; an element with such a metric is highlighted.
 
 ## Cohort test (agent, `app.query.cohort.compare_cohorts`)
 Two-proportion z-test (p from `math.erfc`, no scipy). Pass iff `p < 0.05` AND `n_ad ≥ 30` AND `n_cmp ≥ 30` (`LOW_DATA_MIN`) AND the effect direction matches the hypothesis. Comparison group = sessions of **other ads** with the same device filter, same period.

@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DeviceIcon, SessionBadges, STEP_LABEL } from "@/components/sessions/labels";
 import { useSessions } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { COMMON, FRUSTRATION, PAGES, SESSIONS_UI, T, UI2, dimensionLabel, missingDimensionLabel } from "@/lib/copy";
+import { ERRORS, COMMON, FRUSTRATION, PAGES, SESSIONS_UI, T, UI2, dimensionLabel, missingDimensionLabel } from "@/lib/copy";
 import { FrustrationScore } from "@/components/sessions/frustration";
 import { browserLabel, dateTime, deviceLabel, duration, int, osLabel, pct, ratioText, sourceLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -61,6 +61,7 @@ export default function SessionsPage() {
   const page = Math.max(1, Number(sp.get("page") || 1));
   const frustrated = sp.get("frustrated");
   const signal = sp.get("signal");
+  const errorGroup = sp.get("error_group");
   const frVal = signal ? `sig:${signal}` : frustrated === "true" ? "yes" : frustrated === "false" ? "no" : "__all";
   const frLabel = signal ? FRUSTRATION.chip(FRUSTRATION.signals[signal] ?? signal)
     : frustrated === "true" ? FRUSTRATION.frustrated : frustrated === "false" ? FRUSTRATION.notFrustrated : FRUSTRATION.all;
@@ -73,6 +74,7 @@ export default function SessionsPage() {
     attribution: firstTouch ? "first" : undefined,
     journey, level: journey ? level : null, path: pathSpec,
     frustrated: frustrated === "true" ? true : frustrated === "false" ? false : undefined, signal,
+    error_group: errorGroup,
     limit: PAGE, offset: (page - 1) * PAGE,
   });
   const d = q.data;
@@ -98,7 +100,7 @@ export default function SessionsPage() {
       : <span title={r.recording === "expired" ? T.recordingExpiredHint : T.recordingMissingHint} className="inline-flex"><VideoOff className="size-4 text-muted-foreground/70" aria-label={T.recordingMissing} /></span> },
   ];
 
-  const hasFilters = !!(frustrated || signal || journey || pathSpec || recMissing || firstTouch || source || campaign || browser || missing || f.adId || f.device || goal || rage || err || reached || notReached);
+  const hasFilters = !!(errorGroup || frustrated || signal || journey || pathSpec || recMissing || firstTouch || source || campaign || browser || missing || f.adId || f.device || goal || rage || err || reached || notReached);
   const chip = (label: string, onX: () => void) => (
     <span key={label} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-accent-subtle pl-2.5 pr-1 text-sm text-foreground">
       {label}
@@ -158,8 +160,9 @@ export default function SessionsPage() {
         {campaign && chip(`Kampanya · ${campaign}`, () => go({ utm_campaign: null }))}
         {browser && chip(SESSIONS_UI.browserChip(browserLabel(browser)), () => go({ browser: null }))}
         {missing && chip(missingDimensionLabel(missing), () => go({ missing: null }))}
+        {errorGroup && chip(`${ERRORS.chip} · ${errorGroup}`, () => go({ error_group: null }))}
         {hasFilters && (
-          <Button variant="ghost" size="sm" onClick={() => router.replace(f.href(pathname, { ad_id: null, device: null, journey: null, level: null, path: null, node_label: null, frustrated: null, signal: null }, { keepAd: false }))}>{COMMON.clearFilters}</Button>
+          <Button variant="ghost" size="sm" onClick={() => router.replace(f.href(pathname, { ad_id: null, device: null, journey: null, level: null, path: null, node_label: null, frustrated: null, signal: null, error_group: null }, { keepAd: false }))}>{COMMON.clearFilters}</Button>
         )}
         <span className="ml-auto text-sm text-muted-foreground tabular-nums">
           {d ? SESSIONS_UI.count(int(d.total)) : ""}

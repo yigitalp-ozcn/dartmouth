@@ -576,6 +576,88 @@ def get_impact(site: str, condition: dict, ad_id: str | None = None, device: str
     return r
 
 
+MAX_SUMMARIES = 10
+
+
+def summarize_sessions(site: str, session_ids: list[str] | None = None, ad_id: str | None = None,
+                       goal_reached: bool | None = None, device: str | None = None, date_from=None, date_to=None,
+                       model=None, **flt) -> dict:
+    """3-4 sentence summaries of at most 10 sessions (app.agent.summary: cached, number-guarded; template when the
+    agent is off). Without ids: the 10 most recent sessions of the ad / goal / device filter."""
+    from concurrent.futures import ThreadPoolExecutor
+    from . import summary as S
+    ids = [str(x) for x in (session_ids or []) if x][:MAX_SUMMARIES]
+    total = None
+    if not ids:
+        base = base_filters(site, date_from, date_to, ad_id=ad_id, device=device, **flt)
+        res = q.sessions(base, goal_reached=goal_reached, limit=MAX_SUMMARIES)
+        ids, total = [r["id"] for r in res["rows"]], res["total"]
+
+    def one(sid: str) -> dict:
+        try:
+            r = S.summarize(sid, site, model=model)
+            return {"session_id": sid, "summary": r["text"], "source": r["source"]}
+        except LookupError:
+            return {"session_id": sid, "error": "session not found"}
+        except S.AgentOff:
+            d = q.session_detail(sid, site)
+            _, facts = S._input(d, S._step_names(site))
+            return {"session_id": sid, "summary": S.template(facts), "source": "template"}
+
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        out = list(ex.map(one, ids))
+    r = {"sessions": out, "count": len(out)}
+    if total is not None:
+        r["matching_sessions"] = total
+    return r
+
+
+def get_element_metrics(site: str, path: str, ad_ids: list[str], device: str = "mobile", date_from=None, date_to=None,
+                        **flt) -> dict:
+    """Heatmap comparison (app.query.heatmap.heatmap_compare) without the points: one ad vs the others, or two ads."""
+    ids = [str(x) for x in (ad_ids or []) if x]
+    if not ids:
+        return {"error": "ad_ids needs one or two ad ids"}
+    a, b = ids[0], (ids[1] if len(ids) > 1 else q.heatmap.OTHERS)
+    if a == b:
+        return {"error": "the two ads must differ"}
+    f = base_filters(site, date_from, date_to, **{k: v for k, v in flt.items() if k not in ("ad_id", "device")})
+    try:
+        r = q.heatmap_compare(f, redact.unmask_prefix(path) if isinstance(path, str) else path,
+                              "desktop" if device == "desktop" else "mobile", a, b)
+    except ValueError as e:
+        return {"error": str(e)}
+    for side in ("a", "b"):
+        for k in ("points", "max", "total"):
+            r[side].pop(k, None)
+    for e in r["elements"]:
+        for k in ("key", "x", "y"):
+            e.pop(k, None)
+        for side in ("a", "b"):
+            for m in ("visible_rate", "click_rate", "goal_rate"):
+                v = e[side].get(m)
+                e[side][m + "_pct"] = None if v is None else round(v * 100, 1)
+    r.pop("width", None)
+    r.pop("height", None)
+    return r
+
+
+def get_errors(site: str, ad_id: str | None = None, device: str | None = None, date_from=None, date_to=None,
+               **flt) -> dict:
+    """Error groups (app.query.errors) with sessions, share and the impact condition for get_impact."""
+    f = base_filters(site, date_from, date_to, ad_id=ad_id, device=device, **flt)
+    r = q.errors(f, limit=15)
+    names = ad_names(site)
+    for g in r["groups"]:
+        g["share_pct"] = None if g.get("share") is None else round(g["share"] * 100, 1)
+        g["sample_sessions"] = g.get("sample_sessions", [])[:3]
+        g["ads"] = [{"ad": names.get(a.get("ad_id"), a.get("ad_id")) or "reklamsız", "sessions": a["sessions"]}
+                    for a in g.get("ads", [])[:5]]
+    if r.get("low_data"):
+        r["note"] = low_note(r["total_sessions"])
+    return r
+
+
 def compare_matrix(site: str, rows: str = "ad", cols: str = "funnel_step", metric: str = "reach",
                    attribution: str = "last", date_from=None, date_to=None, **flt) -> dict:
     """The Karşılaştırma matrix (app.query.compare) in compact form for the model."""
@@ -660,6 +742,9 @@ TOOL_LABELS = {
     "draft_action": "Bulgu taslağı hazırlanıyor", "list_event_types": "Olay türleri okunuyor",
     "get_findings": "Önceki bulgular okunuyor", "get_overview": "Genel bakış ve önceki dönem okunuyor",
     "compare": "Karşılaştırma tablosu okunuyor", "get_paths": "Sayfa yolları okunuyor",
+    "get_frustration": "Zorlanma okunuyor", "get_impact": "Etki hesaplanıyor",
+    "summarize_sessions": "Oturumlar özetleniyor", "get_element_metrics": "Isı haritası karşılaştırılıyor",
+    "get_errors": "Hata grupları okunuyor",
 }
 MAX_TOOL_OUTPUT = 7000
 
@@ -907,7 +992,7 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
         Args:
             condition: Tam olarak biri: {"has_signal": "rage_click"}, {"has_event": "add_to_cart"},
                 {"page_prefix": "/checkout"}, {"clicked": {"selector": "button#pay", "path": "/checkout"}},
-                {"dropped_before_step": "cart"}.
+                {"dropped_before_step": "cart"}, {"error_group": "<get_errors'tan gelen id>"}.
             ad_id: İsteğe bağlı reklam (kayıp payı yalnızca reklamla hesaplanır); boş dize filtreyi kaldırır.
             device: mobile, desktop veya tablet; boş dize filtreyi kaldırır.
         """
@@ -948,5 +1033,48 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
                     "evidence_sessions": [e["session_id"] for e in r["evidence"][:3]]}
         return emit(run)
 
+    @tool("summarize_sessions", parse_docstring=True)
+    def t_summarize(session_ids: list[str] | None = None, ad_id: str | None = None,
+                    goal_reached: bool | None = None, device: str | None = None) -> str:
+        """En fazla 10 oturumun 3-4 cümlelik özeti (maskeli zaman çizelgesinden). session_ids verilmezse reklam, hedef
+        ve cihaz filtresine uyan en yeni 10 oturum özetlenir. Özetler model metnidir; içlerindeki sayıları metrik
+        olarak sunma, ortak davranışı anlat.
+
+        Args:
+            session_ids: İsteğe bağlı oturum kimlikleri (en fazla 10).
+            ad_id: İsteğe bağlı reklam; boş dize filtreyi kaldırır.
+            goal_reached: true yalnız hedefe ulaşanlar, false yalnız ulaşmayanlar.
+            device: mobile, desktop veya tablet; boş dize filtreyi kaldırır.
+        """
+        return emit(lambda: summarize_sessions(site, session_ids, opt(ad_id, "ad_id"), goal_reached,
+                                               opt(device, "device"), date_from, date_to, **rest("ad_id", "device")))
+
+    @tool("get_element_metrics", parse_docstring=True)
+    def t_elements(path: str, ad_ids: list[str], device: str = "mobile") -> str:
+        """Isı haritası karşılaştırması: bir sayfadaki ana öğeler için iki grupta görünme, tıklama ve tıklayanların
+        hedefe ulaşma oranı (pay/payda, az veri, z-testi p, differs). ad_ids tek reklamsa diğer tüm trafikle,
+        iki reklamsa birbiriyle karşılaştırılır. low_data olan oranları yorumlama; differs boşsa fark anlamlı değil.
+
+        Args:
+            path: Sayfa yolu, ör. "/products/kaban".
+            ad_ids: Bir ya da iki reklam kimliği.
+            device: mobile (tablet dahil) ya da desktop.
+        """
+        return emit(lambda: get_element_metrics(site, path, ad_ids, device, date_from, date_to,
+                                                **rest("ad_id", "device")))
+
+    @tool("get_errors", parse_docstring=True)
+    def t_errors(ad_id: str | None = None, device: str | None = None) -> str:
+        """Hata grupları: JS hataları (mesaj + dosya + satır) ve API hataları (yöntem + yol + durum); her grupta
+        etkilenen oturum sayısı ve payı, reklamlar, cihaz ve tarayıcı dağılımı, örnek oturumlar ve get_impact için
+        condition ({"error_group": id}).
+
+        Args:
+            ad_id: İsteğe bağlı reklam; boş dize filtreyi kaldırır.
+            device: mobile, desktop veya tablet; boş dize filtreyi kaldırır.
+        """
+        return emit(lambda: get_errors(site, opt(ad_id, "ad_id"), opt(device, "device"), date_from, date_to,
+                                       **rest("ad_id", "device")))
+
     return [t_overview, t_ad_metrics, t_funnel, t_compare_matrix, t_paths, t_sessions, t_timeline, t_event_types,
-            t_findings, t_compare, t_query, t_draft, t_frustration, t_impact]
+            t_findings, t_compare, t_query, t_draft, t_frustration, t_impact, t_summarize, t_elements, t_errors]

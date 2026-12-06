@@ -346,3 +346,26 @@ CREATE TABLE IF NOT EXISTS privacy_log (
 );
 CREATE INDEX IF NOT EXISTS privacy_log_site ON privacy_log(site_id, at);
 CREATE INDEX IF NOT EXISTS sessions_visitor ON sessions(site_id, visitor_id);
+
+-- ---------- Faz 2: session summaries and alerts (metrics.md, "Session summary", "Spike alerts") ----------
+CREATE TABLE IF NOT EXISTS session_summaries (
+  session_id  text PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+  site_id     text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  text        text NOT NULL,
+  source      text NOT NULL,                 -- model | corrected
+  model       text,
+  input_hash  text NOT NULL,                 -- md5 of the masked input: a changed timeline makes a new summary
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS alerts (
+  id          bigserial PRIMARY KEY,
+  site_id     text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  kind        text NOT NULL,                 -- error_spike | frustration_spike | ad_loss_spike | pixel (Faz 4)
+  key         text NOT NULL DEFAULT '',      -- error group id, ad id, or ''
+  bucket      text NOT NULL,                 -- the window: hour (UTC, ISO) or day: one alert per kind, key and window
+  data        jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  read_at     timestamptz,
+  UNIQUE (site_id, kind, key, bucket)
+);
+CREATE INDEX IF NOT EXISTS alerts_site_created ON alerts(site_id, created_at DESC);

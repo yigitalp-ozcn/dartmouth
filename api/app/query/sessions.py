@@ -7,6 +7,7 @@ from pathlib import Path
 from ..config import DATA_DIR
 from ..db import fetchall, fetchone
 from ..pageviews import canonical_timeline
+from .errors import group_cond_sql, valid_id
 from .frustration import FRUSTRATED_MIN, SIGNALS, breakdown
 from .core import (LOW_DATA_MIN, BadQuery, Filters, DEVICE_LABELS, countable, day_bucket, get_goals, get_steps, goal_sql,
                    iso, low, period_bounds, period_days, primary_goal, ratio, step_selects, where)
@@ -38,7 +39,7 @@ def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None =
              not_reached: str | None = None, has_rage_click: bool | None = None,
              has_error: bool | None = None, recording: str | None = None, limit: int = 50, offset: int = 0,
              session_ids: list[str] | None = None, visitor_ids: list[str] | None = None,
-             frustrated: bool | None = None, signal: str | None = None) -> dict:
+             frustrated: bool | None = None, signal: str | None = None, error_group: str | None = None) -> dict:
     f = f.resolved()
     goal = primary_goal(f.site, f.goal_id)
     steps = get_steps(f.site)
@@ -66,6 +67,10 @@ def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None =
             raise ValueError(f"unknown signal {signal}")
         params["sig"] = signal
         cond.append("q.frustration_signals ? %(sig)s")
+    if error_group:                 # Hatalar: the sessions of one error group (metrics.md, "Error groups")
+        if not valid_id(error_group):
+            raise ValueError("error_group must be a group id")
+        cond.append(group_cond_sql(params, error_group, "egf", "q"))
     if session_ids is not None:     # Yollar: the sessions of one path node (app.query.paths.path_sessions)
         params["only_ids"] = session_ids
         cond.append("q.id = ANY(%(only_ids)s)")
@@ -115,6 +120,15 @@ def timeline_line(e: dict) -> str:
         txt = f"sayfa %{(e.get('props') or {}).get('scroll_pct', '')} kaydırıldı".replace("%%", "%")
     elif ty == "js_error":
         txt = f"JS hatası: {(e.get('props') or {}).get('message', '')}".strip()
+    elif ty == "dead_click":
+        what = e.get("text") or e.get("selector") or "sayfa"
+        txt = f"'{what}' tıklandı, tepki yok (ölü tıklama)"
+    elif ty == "api_error":
+        pr = e.get("props") or {}
+        txt = (f"API hatası: {pr.get('method', '')} {pr.get('path', '')} → {pr.get('status')}" if pr.get("status")
+               else f"ağ hatası: {pr.get('method', '')} {pr.get('path', '')}")
+    elif ty == "slow_load":
+        txt = "sayfa yavaş yüklendi"
     else:
         txt = _TL.get(ty, ty)
         if ty == "form_submit" and (e.get("props") or {}).get("form_id"):
@@ -148,6 +162,32 @@ def session_detail(session_id: str, site: str | None = None) -> dict | None:
     out["frustration"] = {"score": r.get("frustration_score"), "signals": breakdown(r.get("frustration_signals"))}
     out["timeline_events"] = canonical_timeline(events)
     out["timeline_text"] = "\n".join(timeline_line(e) for e in out["timeline_events"])
+    out["moments"] = moments(events, goal)
+    return out
+
+
+MOMENT_KIND = {"rage_click": "frustration", "dead_click": "frustration", "slow_load": "frustration",
+               "js_error": "error", "api_error": "error", "add_to_cart": "cart"}
+
+
+def moments(events: list[dict], goal: dict | None) -> list[dict]:
+    """Player markers (metrics.md, "Session moments"): frustration, error, the first goal event, cart, page changes."""
+    out, goal_done, first_page = [], False, True
+    for e in events:
+        ty, kind = e["type"], None
+        hits_goal = bool(goal) and not goal_done and (
+            (goal["kind"] == "page" and ty == "page_view" and bool(goal["match"]) and (e.get("path") or "").startswith(goal["match"]))
+            or (goal["kind"] != "page" and ty == goal["match"]))
+        if hits_goal:
+            kind, goal_done = "goal", True
+        elif ty in MOMENT_KIND:
+            kind = MOMENT_KIND[ty]
+        elif ty == "page_view" and not first_page:
+            kind = "page"
+        if ty == "page_view":
+            first_page = False
+        if kind:
+            out.append({"t_ms": e["t_ms"], "kind": kind, "type": ty, "label": timeline_line(e).split(" ", 1)[1]})
     return out
 
 

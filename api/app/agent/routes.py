@@ -271,3 +271,26 @@ def thread(thread_id: str, site: str):
             c["finding"] = get_finding(c["finding_id"], site)
         out.append({"id": m["id"], "role": m["role"], "content": c, "created_at": iso(m["created_at"])})
     return {"id": t["id"], "site": t["site_id"], "title": t["title"], "created_at": iso(t["created_at"]), "messages": out}
+
+
+# ---------------------------------------------------------------- session summary (metrics.md, "Session summary")
+@router.get("/api/sessions/{sid}/summary")
+def get_session_summary(sid: str, site: str = Query(...)):
+    from . import summary as S
+    _site(site)
+    try:
+        return {"available": M.configured(), "summary": S.cached(sid, site)}
+    except LookupError:
+        raise HTTPException(404, "session not found")
+
+
+@router.post("/api/sessions/{sid}/summary")
+def post_session_summary(sid: str, site: str = Query(...)):
+    from . import summary as S
+    _site(site)
+    try:
+        return {"summary": S.summarize(sid, site)}
+    except LookupError:
+        raise HTTPException(404, "session not found")
+    except S.AgentOff:
+        raise HTTPException(409, "agent_off")

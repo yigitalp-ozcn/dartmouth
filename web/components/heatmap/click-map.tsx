@@ -9,7 +9,7 @@ export const ELEMENT_LABELS: Record<string, string> = UI.elements;
 export const labelOf = (sel: string, text?: string) => text?.trim() ? `“${text.trim()}”` : ELEMENT_LABELS[sel] ?? sel;
 
 /** Snapshot image + simpleheat canvas overlay (+ numbered hotspot markers), scaled to the rendered width. */
-export function ClickMap({ src, data, highlight }: { src: string; data: HeatmapClicks; highlight: number | null }) {
+export function ClickMap({ src, data, highlight, markers = 5 }: { src: string; data: HeatmapClicks; highlight: number | null; markers?: number }) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [w, setW] = useState(0);
@@ -42,9 +42,9 @@ export function ClickMap({ src, data, highlight }: { src: string; data: HeatmapC
       <img src={src} alt={UI.pageImage} className="block w-full" draggable={false} />
       <div className="pointer-events-none absolute inset-0 bg-snapshot-scrim" />
       <canvas ref={canvas} className="pointer-events-none absolute left-0 top-0 mix-blend-multiply dark:mix-blend-normal" style={{ width: w, height: h, opacity: 0.9 }} />
-      {(data.elements ?? []).slice(0, 5).map((e, i) => (
+      {(data.elements ?? []).slice(0, markers).map((e, i) => (
         <span key={e.key ?? JSON.stringify([e.selector, e.text.trim(), e.href ?? ""])} style={{ left: Math.min(Math.max(e.x * scale, 12), w - 12), top: e.y * scale }}
-          className={`pointer-events-none absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-snapshot-bg text-[10px] font-bold text-snapshot-ink ring-2 transition-transform ${highlight === i ? "scale-125 ring-accent" : "ring-snapshot-ink/70"}`}>{i + 1}</span>
+          className={`pointer-events-none absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-snapshot-bg text-[10px] font-bold text-snapshot-ink ring-2 transition-transform ${highlight === i ? "scale-125 ring-accent" : e.significant ? "ring-accent" : "ring-snapshot-ink/70"}`}>{i + 1}</span>
       ))}
     </div>
   );

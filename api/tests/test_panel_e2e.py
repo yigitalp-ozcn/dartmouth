@@ -1560,3 +1560,106 @@ def test_final_faz1_frustration_and_impact():
             page.keyboard.press("Escape")
         browser.close()
         assert not errors, errors
+
+
+def test_final_faz2_moments_summary_errors_bell_compare():
+    """Faz 2: moment markers (seek and "Sadece önemli anlar"), "Özetle" with the stub model, the Hatalar page through to
+    its impact card and the filtered sessions, the alert bell, and the heatmap "Karşılaştır" mode."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample screens")
+    from app.db import conn
+    OUT.mkdir(parents=True, exist_ok=True)
+    sid = fetchall("SELECT s.id FROM sessions s WHERE s.site_id='demo' AND EXISTS (SELECT 1 FROM events e WHERE "
+                   "e.session_id=s.id AND e.type IN ('js_error','rage_click')) AND EXISTS (SELECT 1 FROM recording_chunks r "
+                   "WHERE r.session_id=s.id) ORDER BY s.started_at DESC LIMIT 1")[0]["id"]
+    with conn() as c:
+        c.execute("DELETE FROM session_summaries WHERE session_id=%s", (sid,))
+        c.execute("DELETE FROM alerts WHERE site_id='demo' AND key='e2e'")
+        c.execute("INSERT INTO alerts (site_id,kind,key,bucket,data) VALUES ('demo','frustration_spike','e2e','e2e',"
+                  "'{\"rate\": 0.42, \"baseline\": 0.1, \"affected\": 21, \"base\": 50}'::jsonb)")
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 500 else None)
+        agent_on = page.request.get(URL + "/api/agent/status", params={"site": "demo"}).json()["mode"] == "llm"
+
+        # Session detail: markers, seek, the switch, Özetle
+        open_panel(page, f"/sessions/{sid}?site=demo")
+        strip = page.get_by_test_id("moments-strip")
+        expect(strip).to_be_visible(timeout=20000)
+        markers = strip.get_by_test_id("moment-marker")
+        assert markers.count() >= 2
+        kinds = set(markers.evaluate_all("els => els.map(e => e.dataset.kind)"))
+        assert kinds & {"frustration", "error"}, kinds
+        page.wait_for_timeout(1500)
+        before = page.locator(".rr-timeline__time").first.inner_text()
+        target = strip.locator("[data-kind=error], [data-kind=frustration]").last
+        target.click()
+        page.wait_for_timeout(1200)
+        assert page.locator(".rr-timeline__time").first.inner_text() != before
+        page.get_by_test_id("moments-only").check()
+        expect(page.get_by_test_id("moments-only")).to_be_checked()
+        if agent_on:
+            page.get_by_test_id("summary-create").click()
+            expect(page.get_by_test_id("summary-text")).to_contain_text("Ziyaretçi", timeout=20000)
+            expect(page.get_by_test_id("session-summary")).to_contain_text("metrik değildir")
+        else:
+            assert page.get_by_test_id("session-summary").count() == 0     # hidden while the agent is off
+        page.screenshot(path=str(OUT / "faz2-session-moments.png"), full_page=True)
+
+        # Hatalar: menu entry under Oturumlar, groups, impact card, filtered sessions
+        open_panel(page, "/sessions?site=demo")
+        nav = page.locator("nav a")
+        labels = [t.strip() for t in nav.all_inner_texts()]
+        assert labels.index("Hatalar") == labels.index("Oturumlar") + 1, labels
+        nav.filter(has_text="Hatalar").first.click()
+        group = page.get_by_test_id("error-group").first
+        expect(group).to_be_visible(timeout=15000)
+        expect(page.get_by_test_id("errors-summary")).to_contain_text("oturumda en az bir hata")
+        expect(group).to_contain_text("/")
+        page.screenshot(path=str(OUT / "faz2-errors.png"), full_page=True)
+        group.get_by_test_id("impact-open").click()
+        sheet = page.get_by_test_id("impact-sheet")
+        expect(sheet.get_by_test_id("impact-body")).to_contain_text("Bu davranışı yaşayan", timeout=15000)
+        if sheet.get_by_test_id("impact-not-significant").count():
+            assert sheet.get_by_test_id("impact-loss").count() == 0
+        page.screenshot(path=str(OUT / "faz2-errors-impact.png"), full_page=True)
+        page.keyboard.press("Escape")
+        n_group = int(re.sub(r"\D", "", group.locator("p.text-lg").inner_text()))
+        group.get_by_test_id("error-sessions").click()
+        page.wait_for_url(re.compile(r"error_group="), timeout=15000)
+        expect(page.get_by_text(re.compile(r"Hata grubu ·"))).to_be_visible()
+        page.wait_for_timeout(1500)
+        count_text = page.locator("main").inner_text()
+        assert f"{n_group} oturum" in count_text.replace(".", ""), count_text[:400]
+        page.screenshot(path=str(OUT / "faz2-errors-sessions.png"), full_page=True)
+
+        # Alert bell
+        bell = page.get_by_test_id("alert-bell")
+        expect(page.get_by_test_id("alert-unread")).to_be_visible()
+        bell.click()
+        lst = page.get_by_test_id("alert-list")
+        expect(lst).to_contain_text("Zorlanma artışı")
+        expect(lst).to_contain_text("%42")
+        page.wait_for_timeout(600)                                    # popover fade-in
+        page.screenshot(path=str(OUT / "faz2-alerts.png"))
+        lst.get_by_role("button", name="Tümünü okundu say").click()
+        expect(page.get_by_test_id("alert-unread")).to_have_count(0, timeout=10000)
+        page.keyboard.press("Escape")
+
+        # Heatmap: Karşılaştır
+        open_panel(page, "/heatmap?site=demo")
+        page.get_by_role("tab", name="Karşılaştır").click()
+        cmp = page.get_by_test_id("heatmap-compare")
+        expect(cmp.get_by_test_id("compare-row").first).to_be_visible(timeout=30000)
+        expect(cmp.get_by_test_id("compare-b")).to_contain_text("Diğer tüm trafik")
+        rate = cmp.get_by_test_id("rate-click-a").first.inner_text()
+        assert "%" in rate and "/" in rate, rate                      # rate with its numerator / denominator
+        assert cmp.get_by_test_id("compare-significant").count() >= 1
+        page.screenshot(path=str(OUT / "faz2-heatmap-compare.png"), full_page=True)
+        browser.close()
+    with conn() as c:
+        c.execute("DELETE FROM alerts WHERE site_id='demo' AND key='e2e'")
+    assert not errors, errors

@@ -61,7 +61,8 @@ def funnel(breakdown: str | None = None, f: q.Filters = Depends(filters)):
 def sessions(goal_reached: bool | None = None, reached: str | None = None, not_reached: str | None = None,
              has_rage_click: bool | None = None, has_error: bool | None = None, recording: str | None = None,
              limit: int = 50, offset: int = 0, journey: str | None = None, level: str = "source", path: str | None = None,
-             frustrated: bool | None = None, signal: str | None = None, f: q.Filters = Depends(filters)):
+             frustrated: bool | None = None, signal: str | None = None, error_group: str | None = None,
+             f: q.Filters = Depends(filters)):
     def go():
         sids = vids = None
         if path:
@@ -75,8 +76,36 @@ def sessions(goal_reached: bool | None = None, reached: str | None = None, not_r
         if journey:
             vids = q.journey_visitors(f, level, journey)
         return q.sessions(f, goal_reached, reached, not_reached, has_rage_click, has_error, recording, limit, offset,
-                          session_ids=sids, visitor_ids=vids, frustrated=frustrated, signal=signal)
+                          session_ids=sids, visitor_ids=vids, frustrated=frustrated, signal=signal,
+                          error_group=error_group)
     return run(go)
+
+
+@router.get("/api/errors")
+def errors(limit: int = 50, f: q.Filters = Depends(filters)):
+    """Error groups (metrics.md, "Error groups")."""
+    return run(q.errors, f, limit)
+
+
+@router.get("/api/alerts")
+def alerts_list(site: str):
+    """Bell in the top bar (metrics.md, "Spike alerts"): the last 30 days, newest first."""
+    from ..query import alerts as A
+    if not q.site_exists(site):
+        raise HTTPException(404, f"site '{site}' not found")
+    return run(A.list_alerts, site)
+
+
+class AlertsRead(BaseModel):
+    ids: list[int] | None = None
+
+
+@router.post("/api/alerts/read")
+def alerts_read(site: str, body: AlertsRead | None = None):
+    from ..query import alerts as A
+    if not q.site_exists(site):
+        raise HTTPException(404, f"site '{site}' not found")
+    return {"updated": A.mark_read(site, body.ids if body else None)}
 
 
 @router.get("/api/impact")

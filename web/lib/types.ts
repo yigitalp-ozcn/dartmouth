@@ -159,7 +159,7 @@ export type FrustrationSignal = "rage_click" | "dead_click" | "js_error" | "api_
   | "field_retry" | "page_loop" | "quick_skim" | "low_activity";
 export type ImpactCondition =
   | { has_signal: FrustrationSignal } | { has_event: string } | { page_prefix: string }
-  | { clicked: { selector: string; path?: string } } | { dropped_before_step: string };
+  | { clicked: { selector: string; path?: string } } | { dropped_before_step: string } | { error_group: string };
 export interface ImpactSide { sessions: number; goal_sessions: number; rate: number | null; low_data: boolean }
 export interface Impact {
   condition: ImpactCondition;
@@ -194,6 +194,42 @@ export interface SessionDetail extends SessionRow {
   timeline_events?: SessionEvent[];
   timeline_text: string;
   frustration?: { score: number | null; signals: { kind: FrustrationSignal; count: number; points: number }[] };
+  /** player markers (metrics.md, "Session moments") */
+  moments?: SessionMoment[];
+}
+export type MomentKind = "frustration" | "error" | "goal" | "cart" | "page";
+export interface SessionMoment { t_ms: number; kind: MomentKind; type: string; label: string }
+export interface SessionSummaryText { text: string; source: "model" | "corrected" | "template"; created_at: string }
+
+export interface ErrorGroup {
+  id: string; kind: "js" | "api";
+  message: string | null; file: string | null; line: number | null;
+  method: string | null; path: string | null; status: number | null;
+  events: number; sessions: number; share: number | null;
+  first_seen: string; last_seen: string;
+  ads: { ad_id: string; name: string | null; sessions: number }[];
+  devices: Record<string, number>; browsers: Record<string, number>;
+  sample_sessions: string[];
+  condition: { error_group: string };
+}
+export interface ErrorsResponse { total_sessions: number; error_sessions: number; low_data: boolean; groups: ErrorGroup[] }
+
+export interface AlertItem { id: number; kind: string; key: string; data: Record<string, unknown>; created_at: string; read_at: string | null }
+export interface AlertsResponse { unread: number; alerts: AlertItem[] }
+
+export interface CompareSideMetrics {
+  views: number; visible: number; visible_rate: number | null; clicked: number; click_rate: number | null;
+  clickers: number; goal_clickers: number | null; goal_rate: number | null;
+  low_data: { visible: boolean; click: boolean; goal: boolean };
+}
+export interface HeatmapCompareCohort { key: string; label: string | null; views: number; low_data: boolean; points: { x: number; y: number; v: number }[]; max: number; total: number }
+export interface HeatmapCompare {
+  path: string; device: "mobile" | "desktop"; width: number; height: number; snapshot_url: string | null;
+  a: HeatmapCompareCohort; b: HeatmapCompareCohort;
+  elements: { key: string; selector: string; text: string; y_pct: number | null; band: number; x: number | null; y: number | null;
+    a: CompareSideMetrics; b: CompareSideMetrics; p: { visible: number | null; click: number | null; goal: number | null };
+    differs: ("visible" | "click" | "goal")[]; significant: boolean }[];
+  goal: { id: number; name: string } | null;
 }
 export interface Recording {
   events: unknown[];
@@ -259,7 +295,7 @@ export interface HeatmapClicks {
   views?: number;
   low_data?: boolean;
   total?: number;
-  elements?: { key?: string; selector: string; text: string; href?: string | null; clicks: number; rage: number; x: number; y: number }[];
+  elements?: { key?: string; selector: string; text: string; href?: string | null; clicks: number; rage: number; x: number; y: number; significant?: boolean }[];
 }
 export interface HeatmapScroll {
   bands: { from_pct: number; to_pct: number; reach: number; reached: number }[];

@@ -15,6 +15,7 @@ Postclick is a Turkish-language behavioral analytics panel. The product name is 
 | `/journeys` | Yolculuk. Channel journey: first source → later sources → goal, as a node graph. Nodes are focusable (Tab) and open with Enter/Space. |
 | `/paths` | Yollar. Most common page sequences from the landing page (“Giriş sayfası”) with their goal rate and base. |
 | `/sessions`, `/sessions/{id}` | Oturumlar. Filter visits, inspect event timelines and play available recordings. |
+| `/errors` | Hatalar. JS and API error groups with their sessions, distributions and impact. |
 | `/heatmap` | Isı haritası. Explore clicks and scroll depth by page and device. |
 | `/events` | Olaylar ve hedefler. Review tracked event types and manage conversion goals. |
 | `/settings` | Ayarlar. Installation snippet, allowed domains (the main domain plus an editable list, "Reddedilen istek: N, son: …" and the reasons: host conflict, another site's id, rate limit), site timezone, goal definitions with their Meta mapping, Meta connection and privacy information. |
@@ -298,3 +299,19 @@ Below `LOW_DATA_MIN` (30) sessions a population is faded and carries the “Az v
 Dimension labels live in one place, `DIMENSIONS` in `web/lib/copy.ts`; the landing page is always “Giriş sayfası”
 (never “İniş sayfası”). Every user-visible string in the panel comes from `copy.ts` (`app/dev-ui` is a
 developer-only component gallery and is excluded).
+
+## Faz 2 additions
+- **Oturum detayı:** under the player a moments strip (markers coloured by kind: zorlanma red, hata amber, hedef green, sepet
+  accent, sayfa muted; tooltip with the label; click seeks) and a "Sadece önemli anlar" switch. "Özetle" (agent on only) shows
+  the 3–4 sentence summary in a card above the timeline; while loading a skeleton, on failure the error state.
+- **Hatalar** (`/errors`, menu under Oturumlar): one card per error group, most affected first: kind badge (JavaScript / API),
+  label (message, or method + path → status), file:line, sessions with share and base (x / n), events, first and last seen,
+  the device and browser split, the affected ads (each opens the group's sessions of that ad), up to 5 example sessions,
+  "Tüm oturumları aç" (`/sessions?error_group=…`, shown there as a removable chip) and the impact card. Above the cards
+  "N / M oturumda en az bir hata"; low data note under 30 sessions.
+- **Uyarılar:** a bell in the top bar with the unread count; the popover lists the alerts (newest first) with their sentence and
+  a link (Hatalar, Oturumlar filtered to frustrated, Kampanyalar for the ad); following an alert marks it read and
+  "Tümünü okundu say" marks all. Unread alerts carry the accent dot. The list refreshes every minute.
+- **Isı haritası > Karşılaştır:** a third mode next to Tıklama/Kaydırma: two cohort pickers (ad A; ad B or "Diğer tüm trafik"),
+  the two click maps side by side, and the element table with görünme / tıklama / hedef per cohort (pct with x / n, low data
+  faded); an element whose difference is significant is highlighted and its differing metrics are bold.

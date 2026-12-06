@@ -3,9 +3,10 @@ the two-proportion z-test of the cohort test, and the condition's share of the a
 from ..db import fetchone
 from .cohort import _cond_sql, z_test
 from .core import LOW_DATA_MIN, Filters, get_steps, goal_sql, low, primary_goal, ratio, step_sql, where
+from .errors import group_cond_sql, valid_id
 from .frustration import SIGNALS
 
-CONDITIONS = ("has_signal", "has_event", "page_prefix", "clicked", "dropped_before_step")
+CONDITIONS = ("has_signal", "has_event", "page_prefix", "clicked", "dropped_before_step", "error_group")
 
 
 def validate_condition(cond, site: str) -> dict:
@@ -30,6 +31,9 @@ def validate_condition(cond, site: str) -> dict:
         if v.get("path") is not None and (not isinstance(v["path"], str) or not v["path"].startswith("/")):
             raise ValueError("clicked.path must start with /")
         v = {"selector": v["selector"][:200], **({"path": v["path"][:300]} if v.get("path") else {})}
+    elif k == "error_group":
+        if not valid_id(v):
+            raise ValueError("error_group needs a group id")
     elif k == "dropped_before_step":
         keys = [st["key"] for st in get_steps(site)]
         if v not in keys:
@@ -46,6 +50,8 @@ def _condition_sql(cond: dict, site: str, params: dict) -> str:
         prev = step_sql(steps[i - 1], params, "s", "ip_prev")
         this = step_sql(steps[i], params, "s", "ip_this")
         return f"(({prev}) AND NOT ({this}))"
+    if "error_group" in cond:
+        return group_cond_sql(params, cond["error_group"], "ic_eg")
     return " AND ".join(_cond_sql(cond, params, "ic_")) or "TRUE"
 
 

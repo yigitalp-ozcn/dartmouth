@@ -1,14 +1,14 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BarChart3, Columns3, Filter, Flame, GitFork, LayoutDashboard, Megaphone, PlayCircle, Route, Settings, Sparkles, Zap, type LucideIcon } from "lucide-react";
+import { BarChart3, Bug, Columns3, Filter, Flame, GitFork, LayoutDashboard, Megaphone, PlayCircle, Route, Settings, Sparkles, Zap, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { AUTH, BRAND, NAV, T } from "@/lib/copy";
 import { useAuthStatus } from "@/lib/api";
 import { LogOut } from "lucide-react";
 import { useFilters } from "@/lib/filters";
 
-const ICONS: Record<string, LucideIcon> = { Sparkles, LayoutDashboard, Megaphone, BarChart3, Columns3, Filter, PlayCircle, Flame, Zap, Settings, Route, GitFork };
+const ICONS: Record<string, LucideIcon> = { Sparkles, LayoutDashboard, Megaphone, BarChart3, Columns3, Filter, PlayCircle, Flame, Zap, Settings, Route, GitFork, Bug };
 
 function Item({ href, label, icon, onNavigate }: { href: string; label: string; icon: string; onNavigate?: () => void }) {
   const f = useFilters();

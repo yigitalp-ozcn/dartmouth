@@ -13,7 +13,7 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app import config
-from app.agent import model as M
+from app.agent import model as M, prompts
 
 
 def _answer(data: dict) -> str:
@@ -45,6 +45,12 @@ class EchoModel(BaseChatModel):
         return self
 
     def _generate(self, messages, stop=None, run_manager=None, **kw):
+        if messages and messages[0].content == prompts.SUMMARY_SYSTEM:   # "Özetle": words from the input only, no numbers
+            facts = dict(line.split(": ", 1) for line in str(messages[-1].content).splitlines()[:6] if ": " in line)
+            goal = "hedefe ulaştı" if facts.get("Hedefe ulaştı") == "evet" else "hedefe ulaşmadan ayrıldı"
+            text = (f"Ziyaretçi {facts.get('Cihaz', 'bilinmeyen')} cihazdan geldi ve en uzak {facts.get('En uzak huni adımı', '?')} "
+                    f"adımına kadar ilerledi. Oturum boyunca sayfalar arasında gezindi ve {goal}.")
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])
         tool_out = [m for m in messages if isinstance(m, ToolMessage)]
         if not tool_out:
             msg = AIMessage(content="", tool_calls=[{"name": "get_overview", "args": {}, "id": f"e2e-{uuid.uuid4().hex[:8]}"}])

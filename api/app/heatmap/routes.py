@@ -61,6 +61,22 @@ def scroll(path: str, f: q.Filters = Depends(filters)):
     return r
 
 
+@router.get("/api/heatmap/compare")
+def compare(path: str, a: str, b: str = q.heatmap.OTHERS, f: q.Filters = Depends(filters)):
+    """Two cohorts side by side on one page and device (contracts/api.md, metrics.md "Heatmap comparison")."""
+    if not a or a == b:
+        raise HTTPException(400, "a and b must be two different cohorts")
+    dev = _dev(f.with_(ad_id=None), path)
+    try:
+        snap = snapshot.get_snapshot(f.site, path, dev)
+        width, height = snap["width"], snap["height"]
+    except Exception:  # no snapshot: the numbers still work, the panel shows no image
+        width, height = 0, 0
+    r = q.heatmap_compare(f, path, dev, a, b, width, height)
+    r["snapshot_url"] = ("/api/heatmap/snapshot?" + urlencode({"site": f.site, "path": path, "device": dev})) if width else None
+    return r
+
+
 @router.get("/api/heatmap/snapshot")
 def snap(site: str, path: str, device: str = "mobile"):
     if not q.site_exists(site):

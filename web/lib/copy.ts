@@ -24,6 +24,7 @@ export const NAV = {
       { href: "/journeys", label: "Yolculuk", icon: "Route" },
       { href: "/paths", label: "Yollar", icon: "GitFork" },
       { href: "/sessions", label: "Oturumlar", icon: "PlayCircle" },
+      { href: "/errors", label: "Hatalar", icon: "Bug" },
       { href: "/heatmap", label: "Isı haritası", icon: "Flame" },
     ],
   },
@@ -43,6 +44,7 @@ export const PAGES: Record<string, { title: string; description: string; empty: 
   "/paths": { title: "Yollar", description: "Oturumlar bir başlangıçtan sonra hangi sayfalara gidiyor, hedeften önce nereden geliyor?", empty: { title: "Bu seçimde yol yok", body: "Seçili başlangıç ve filtrelerle eşleşen oturum yok. Başlangıcı ya da tarih aralığını değiştir." } },
   "/sessions": { title: "Oturumlar", description: "Tek tek ziyaretleri izle; öfkeli tıklama ve hata olanları süz.", empty: { title: "Oturum bulunamadı", body: "Bu filtrelere uyan oturum yok. Filtreleri temizleyip tekrar dene." } },
   "/sessions/[id]": { title: "Oturum", description: "Ziyaretçinin bu oturumdaki yolculuğu.", empty: { title: "Oturum bulunamadı", body: "Bu kimlikle bir oturum yok." } },
+  "/errors": { title: "Hatalar", description: "Sitede hangi JavaScript ve istek hataları oluyor, kaç oturumu etkiliyor, hangi reklamdan gelenleri?", empty: { title: "Bu aralıkta hata yok", body: "Seçili tarih ve filtrelerde JavaScript ya da API hatası kaydedilmedi." } },
   "/heatmap": { title: "Isı haritası", description: "Sayfada insanlar nereye tıklıyor, ne kadarını görüyor?", empty: { title: "Isı haritası için tıklama yok", body: "Seçili sayfa ve aralıkta kayıtlı tıklama yok." } },
   "/events": { title: "Olaylar ve hedefler", description: "Toplanan olaylar ve hangilerinin hedef sayıldığı.", empty: { title: "Henüz olay yok", body: "Takip kodu kurulunca gelen olaylar burada listelenir.", cta: "Takip kodunu kur" } },
   "/agent": { title: "Ajan", description: "Verine soru sor; ajan oturumları ve metrikleri okuyup kanıtla yanıt verir.", empty: { title: "Ajana bir soru sor", body: "Örneğin hangi reklamın para kaybettirdiğini sor; yalnızca okuduğu veriye dayanarak yanıtlar." } },
@@ -742,7 +744,87 @@ export const IMPACT = {
     page_prefix: (p: string) => `Sayfa: ${p}`,
     clicked: (sel: string) => `Tıklanan öğe: ${sel}`,
     dropped_before_step: (step: string) => `${step} adımından önce bırakanlar`,
+    error_group: (label: string) => `Hata: ${label}`,
   },
+};
+
+// ---------- Hatalar (app/(panel)/errors; metrics.md, "Error groups") ----------
+export const ERRORS = {
+  summary: (n: string, total: string, rate: string) => `${n} / ${total} oturumda en az bir hata (${rate}).`,
+  lowData: (n: string) => `Bu seçimde yalnızca ${n} oturum var; paylar 30 oturumun altında yanıltıcı olabilir.`,
+  js: "JavaScript", api: "API",
+  unknownMessage: "(mesaj yok)",
+  sessions: "Oturum",
+  share: "Oturum payı",
+  shareOf: (n: string, total: string) => `${n} / ${total} oturum`,
+  events: (n: string) => `${n} olay`,
+  firstSeen: "İlk görülme", lastSeen: "Son görülme",
+  ads: "Etkilenen reklamlar", noAd: "Reklamsız",
+  devices: "Cihaz", browsers: "Tarayıcı",
+  samples: "Örnek oturumlar",
+  allSessions: "Tüm oturumları aç",
+  chip: "Hata grubu",
+  groupLabel: (g: { kind: string; message?: string | null; method?: string | null; path?: string | null; status?: number | null }) =>
+    g.kind === "js" ? (g.message || "(mesaj yok)") : `${g.method ?? ""} ${g.path ?? ""} → ${g.status ?? "ağ hatası"}`.trim(),
+};
+
+// ---------- Uyarılar (üst çubuk zili; metrics.md, "Spike alerts") ----------
+export const ALERTS = {
+  bell: "Uyarılar",
+  empty: "Son 30 günde uyarı yok.",
+  markAll: "Tümünü okundu say",
+  unread: (n: number) => `${n} okunmamış uyarı`,
+  kinds: {
+    error_spike: "Hata artışı",
+    frustration_spike: "Zorlanma artışı",
+    ad_loss_spike: "Reklam kaybında artış",
+  } as Record<string, string>,
+  errorLine: (label: string, rate: string, base: string, affected: string) => `${label}: son saatte oturumların ${rate} kadarında (önceki 7 günün aynı saati ortalaması ${base}); ${affected} oturum etkilendi.`,
+  frustrationLine: (rate: string, base: string, affected: string) => `Zorlanan oturum payı ${rate} (önceki 7 gün aynı saat ${base}); ${affected} oturum.`,
+  adLossLine: (ad: string, lost: string, base: string) => `${ad}: dün ${lost} kayıp (önceki 7 günün ortalaması ${base}).`,
+  open: "Aç",
+};
+
+// ---------- Oturum: önemli anlar ve özet (metrics.md, "Session moments", "Session summary") ----------
+export const MOMENTS = {
+  title: "Önemli anlar",
+  onlyImportant: "Sadece önemli anlar",
+  onlyImportantHint: "Oynatırken önemli anlar arasındaki boşlukları atlar.",
+  none: "Bu oturumda işaretlenecek an yok.",
+  kinds: { frustration: "Zorlanma", error: "Hata", goal: "Hedef", cart: "Sepete ekleme", page: "Sayfa geçişi" } as Record<string, string>,
+  at: (t: string, label: string) => `${t} · ${label}`,
+};
+export const SUMMARY = {
+  title: "Oturum özeti",
+  button: "Özetle",
+  working: "Özetleniyor…",
+  note: "Bu metni model, oturumun maskeli zaman çizelgesinden yazdı; bir metrik değildir. Sayılar zaman çizelgesindekilerle sınırlıdır.",
+  template: "Model kullanılamadı; özet şablondan yazıldı.",
+  agentOff: "Ajan kapalı olduğu için özet yazılamıyor.",
+  failed: "Özet yazılamadı. Tekrar dene.",
+};
+
+// ---------- Isı haritası karşılaştırma (metrics.md, "Heatmap comparison") ----------
+export const HEATMAP_COMPARE = {
+  mode: "Karşılaştır",
+  a: "Reklam A", b: "Karşılaştırılan", vs: "ile", sideA: "A", sideB: "B", sides: "A · B",
+  others: "Diğer tüm trafik",
+  pickAd: "Reklam seç",
+  needAd: "Karşılaştırmak için bir reklam seç.",
+  noAds: "Bu aralıkta reklamdan gelen oturum yok; karşılaştırma için reklam gerekli.",
+  views: (n: string) => `${n} sayfa görüntüleme`,
+  lowData: (label: string, n: string) => `${label}: ${n} sayfa görüntüleme; 30'un altında oranlar yanıltıcı olabilir.`,
+  table: "Ana öğeler",
+  element: "Öğe",
+  visible: "Görünme", click: "Tıklama", goal: "Hedefe ulaşma",
+  visibleHint: "Öğenin bulunduğu yüksekliğe kadar kaydıran sayfa görüntülemeleri / sayfa görüntülemeleri",
+  clickHint: "Öğeye tıklanan sayfa görüntülemeleri / sayfa görüntülemeleri",
+  goalHint: "Öğeye tıklayıp hedefe ulaşan oturumlar / öğeye tıklayan oturumlar",
+  significant: "Anlamlı fark",
+  lowMark: "az veri",
+  method: "Fark iki oran z-testiyle sınanır: p < 0,05 ve iki tarafta da en az 30 payda varsa anlamlı sayılır.",
+  noElements: "Bu sayfada iki grupta da tıklama yok.",
+  noGoal: "Hedef tanımlı değil; hedefe ulaşma hesaplanmaz.",
 };
 
 // ---------- Karşılaştırma (app/(panel)/compare) ----------

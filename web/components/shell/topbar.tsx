@@ -10,6 +10,7 @@ import { CommandPalette } from "./command-palette";
 import { DateRangePicker } from "./date-range";
 import { SetupPopover } from "./setup-popover";
 import { ThemeToggle } from "./theme-toggle";
+import { AlertBell } from "./alert-bell";
 
 export function Topbar() {
   const [open, setOpen] = useState(false);
@@ -24,6 +25,7 @@ export function Topbar() {
         <div className="hidden md:block"><CommandPalette /></div>
         <DateRangePicker />
         <div className="hidden sm:block"><SetupPopover /></div>
+        <AlertBell />
         <ThemeToggle />
       </div>
     </header>
