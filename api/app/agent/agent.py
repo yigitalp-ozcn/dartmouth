@@ -1,5 +1,6 @@
 """Free LangChain agent (contracts/agent.md): the model chooses tools and order; code guards the numbers.
 `run` yields SSE-ready dicts: step | finding | text | done."""
+import logging
 import time
 
 from . import model as M, prompts, tools as T
@@ -14,6 +15,7 @@ DOWN = "Model şu anda yanıt vermiyor; biraz sonra tekrar dene."
 UNSURE = ("Güvenilir sayılarla kesin bir sonuç çıkaramadım. Soruyu bir reklam adıyla daraltırsan "
           "tekrar deneyebilirim.")
 LIMIT = "İnceleme adım sınırına ulaştı ve bir sonuca varamadı. Soruyu daraltıp tekrar dene."
+log = logging.getLogger("postclick.agent")
 
 
 def _step(label, tool="agent", **kw):
@@ -105,6 +107,10 @@ def run(site: str, message: str, context: dict, history: list[dict]):
             yield _text(LIMIT)
             yield {"event": "done", "data": {"mode": "llm", "limited": True}}
             return
+        # the provider's reason goes to the API log (never the key: provider messages do not carry it), the type name
+        # to the client's done event, so "the model does not answer" can be told apart: auth, credits, model, timeout
+        log.warning("agent model call failed after %.1fs: %s: %s", time.monotonic() - t0, type(e).__name__,
+                    str(e)[:500])
         yield _text(DOWN)
         yield {"event": "done", "data": {"mode": "llm", "error": f"{type(e).__name__}"[:80]}}
         return

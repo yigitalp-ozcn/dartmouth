@@ -173,6 +173,8 @@ def test_model_failure_is_a_clean_message(script):
     script([], cls=Broken)
     ev = run(chat_mod.chat_stream(SITE, None, "Kış kabanı neden satmıyor?", {}))
     assert text(ev) == A.DOWN and ev[-1]["event"] == "done" and not of(ev, "finding")
+    # the client learns the kind of failure (a type name, never the provider's text) next to the thread id
+    assert ev[-1]["data"]["mode"] == "llm" and ev[-1]["data"]["error"] and ev[-1]["data"]["thread_id"]
 
 
 def test_investigate_endpoint_uses_the_agent(script):

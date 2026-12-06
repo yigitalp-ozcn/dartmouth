@@ -36,7 +36,7 @@ def chat_stream(site: str, thread_id: str | None, message: str, context: dict | 
     yield {"event": "thread", "data": {"thread_id": tid}}
     hist = history(tid)
     add_message(tid, "user", {"text": message, "context": context})
-    text_parts, fids = [], []
+    text_parts, fids, end = [], [], {}
     try:
         for ev in agent.run(site, message, context, hist):
             if ev["event"] == "text":
@@ -44,6 +44,7 @@ def chat_stream(site: str, thread_id: str | None, message: str, context: dict | 
             elif ev["event"] == "finding":
                 fids.append(ev["data"]["id"])
             elif ev["event"] == "done":
+                end = {k: v for k, v in (ev.get("data") or {}).items() if k in ("mode", "error", "limited")}
                 continue
             yield ev
     except Exception as e:  # noqa: BLE001 - the stream must always end cleanly
@@ -54,4 +55,4 @@ def chat_stream(site: str, thread_id: str | None, message: str, context: dict | 
         add_message(tid, "assistant", {"text": "".join(text_parts)})
     for fid in dict.fromkeys(fids):
         add_message(tid, "assistant", {"finding_id": fid})
-    yield {"event": "done", "data": {"thread_id": tid}}
+    yield {"event": "done", "data": {**end, "thread_id": tid}}   # mode / error / limited from the agent run
