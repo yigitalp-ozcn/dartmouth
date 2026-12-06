@@ -645,3 +645,43 @@ export interface PathNode {
 }
 export type PathStartKind = "session" | "page" | "event";
 export interface Paths { root: PathNode; direction: "forward" | "backward"; steps: number; group: "exact" | "first_segment"; anchor: { kind: string; start: string | null } }
+
+// ---------- Meta Pixel and Conversions API (Faz 4; api.md) ----------
+export interface MetaPixel { id: string; name: string | null; last_fired_time: string | null; is_selected: boolean }
+export interface MetaPixels { pixels: MetaPixel[]; fetched_at: string | null }
+export interface CapiMapping {
+  source: string; label: string; kind: "event" | "goal";
+  goal: { id: number; name: string; is_primary: boolean; meta_action_type: string | null } | null;
+  meta_event: string | null; send_capi: boolean; seen: number | null; conflict: boolean; expected_action_types: string[];
+}
+export type CapiStatus = "pending" | "sent" | "failed" | "preview" | "skipped";
+export interface CapiRecent {
+  event_name: string; event_id: string | null; event_time: string; status: CapiStatus; source: string;
+  payload: Record<string, unknown>; response: { events_received?: number; fbtrace_id?: string } | null; last_error: string | null;
+}
+export interface CapiOverview {
+  pixel: { id: string; name: string | null } | null; token_set: boolean; test_event_code: string | null; enabled: boolean;
+  quality_event: boolean; is_sample: boolean; can_send: boolean; mappings: CapiMapping[];
+  outbox: Record<CapiStatus, number>; recent: CapiRecent[];
+}
+export interface CapiTestResult {
+  sent: boolean; preview: boolean; payload: Record<string, unknown>; events_received: number | null; fbtrace_id: string | null;
+  error: string | null; test_event_code: string | null;
+}
+export type PixelStatusCode = "no_pixel" | "pixel_missing_pages" | "pixel_blocked_high" | "pixel_undercount" | "pixel_overcount" | "capi_failing" | "no_dedup";
+export interface PixelHealthEvent {
+  meta_event: string; source: string; ours: number; goal_sessions: number | null; pixel: number; pixel_ratio: number | null;
+  capi: Partial<Record<CapiStatus, number>>; send_capi: boolean; is_primary: boolean; action_type: string | null; meta_reported: number | null;
+}
+export interface PixelSplit { key: string; sessions: number; base: number; share: number | null; low_data: boolean }
+export interface PixelHealth {
+  status: "ok" | PixelStatusCode; statuses: { code: PixelStatusCode; numbers: Record<string, unknown> }[];
+  events: PixelHealthEvent[];
+  pages_without_pixel: { path: string; page_views: number; without: number; share: number | null; sessions: number; low_data: boolean }[];
+  tracked_page_views: number;
+  not_loaded: { sessions: number; base: number; share: number | null; low_data: boolean; by_browser: PixelSplit[]; by_device: PixelSplit[] };
+  dedup: { matched: number; base: number; rate: number | null; low_data: boolean };
+  latency_s: number | null; capi_failed: { failed: number; base: number };
+  dataset_quality: { available: boolean; reason: string | null; message?: string; events: { event_name: string; score: number | null }[] } | null;
+  pixel: { id: string; name: string | null } | null; low_data_min: number; period: { from: string; to: string };
+}

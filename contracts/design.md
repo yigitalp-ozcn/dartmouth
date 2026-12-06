@@ -332,3 +332,15 @@ developer-only component gallery and is excluded).
   (version, date, sessions / goals, AUC, Brier, kabul / ret with the reason), "Şimdi yeniden eğit", the progress to Öğrenen
   mod while below the threshold ("X oturum ve Y hedef daha gerekiyor"), the Basit mod rules, the feature definitions, and the
   "Örnek veride eğitildi" label on a sample site.
+
+## Faz 4 additions (Meta Pixel and CAPI)
+- **Ayarlar > Meta Pixel** (tab after Meta bağlantısı): the scope line ("Reklamlara dokunulmaz; seçtiğin Pixel'e olay
+  gönderilir"), Pixel picker with "Listeyi yenile", CAPI token (paste, "kayıtlı" / "Kaldır", never shown), test event code,
+  "CAPI gönderimi açık" switch, "Test olayı gönder" with Meta's answer, the mapping table (source, goal and its
+  `meta_action_type` with a conflict / suggestion badge, Meta event select, "CAPI ile gönder" switch, seen count), the
+  "Nitelikli ziyaretçi" event switch with the confirmation dialog, outbox counts and the last payloads (preview).
+- **Kampanyalar > Pixel sağlığı** (sub-tab after Ölçüm denetimi): status cards (each with numbers and "Nerede kontrol
+  edilir": the Events Manager path), the event table (bizim / Pixel / CAPI / Meta), pages without Pixel, not-loaded by
+  browser and device, dedup and latency, Event Match Quality or "erişilemiyor".
+- **Gizlilik:** "Meta'ya ne gider" card (CAPI fields, hashing, consent rule).
+- **Bell:** `pixel` alerts open Pixel sağlığı.

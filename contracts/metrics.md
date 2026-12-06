@@ -297,6 +297,7 @@ the same window's rate on each of the previous 7 days (a day with no base counts
 | `error_spike` (per error group) | the last hour | sessions with an event of the group in the window / sessions with any event in the window |
 | `frustration_spike` | sessions that ended 90–30 minutes ago (scored by then) | frustrated / scored sessions |
 | `quality_drift` (per site, nightly) | the last 7 days | see "Visitor quality score" (≥ 300 sessions; actual vs expected goals) |
+| `pixel` (per status, daily) | the last 7 days | see "Pixel health" |
 | `ad_loss_spike` (per ad, daily) | yesterday (site timezone) | the ad's lost money yesterday vs the mean of its daily lost money on the 7 days before; affected = the ad's non-goal sessions yesterday; only `loss_status: ok` days |
 One alert per (kind, key) per window (hour, or day for the ad), and none while the same (kind, key) has an alert from the last
 6 hours. Pixel problems (Faz 4) use the same table. No e-mail or Slack.
@@ -386,6 +387,102 @@ how many sessions and goals are missing.
 **Kaliteli ziyaretçi** (`QUALIFIED_MIN`): score ≥ 0.50 in Basit mod, ≥ 0.20 in Öğrenen mod (a calibrated 20 % chance to
 convert). Per ad (Meta tree, agent): average quality = mean score of the scored sessions; qualified share = qualified /
 scored sessions (with both numbers; low data below 30 scored sessions). Unscored sessions are null, never 0.
+
+## Meta Pixel and Conversions API (`app.meta.capi`, `capi_*` tables)
+Postclick still never changes ads. From Faz 4 it **sends events to the Pixel (dataset) the site selects**, only when the
+site turns CAPI on; the Ayarlar and Gizlilik texts say so.
+
+**Pixel.** `GET /act_{account}/adspixels?fields=id,name,last_fired_time` with the Meta connection (stored in
+`meta_pixels`; one `is_selected`). A sample site has a fixed sample Pixel and never calls Meta.
+
+**Token.** Path A (default): the site pastes a Conversions API access token generated in Events Manager > the Pixel >
+Settings > Conversions API. It is Fernet-encrypted (`capi_config.token_encrypted`) and never appears in a response or a
+log (responses say only `token_set`). Path B (later): `business_management` in Facebook Login for Business; not enabled.
+
+**Event mapping** (`capi_mappings`, one row per source). Source = a Postclick event type, or `goal:<id>` for a page goal.
+Meta event = a standard event (`PageView`, `ViewContent`, `AddToCart`, `InitiateCheckout`, `AddPaymentInfo`, `Purchase`,
+`Lead`, `CompleteRegistration`) or a custom name (`^[A-Za-z][A-Za-z0-9_]{0,49}$`). Each row has `send_capi`. Defaults
+(created on first read): `page_view`→`PageView`, `view_item`→`ViewContent`, `add_to_cart`→`AddToCart`,
+`begin_checkout`→`InitiateCheckout`, `purchase`→`Purchase`, `form_submit`→`Lead`, all with `send_capi` on.
+Consistency with the measurement audit: a goal's `meta_action_type` must belong to the Meta event its source maps to
+(`Purchase`: `purchase`, `omni_purchase`, `offsite_conversion.fb_pixel_purchase`; `AddToCart`: `add_to_cart`,
+`omni_add_to_cart`, `offsite_conversion.fb_pixel_add_to_cart`; `Lead`: `lead`, `offsite_conversion.fb_pixel_lead`;
+`InitiateCheckout`: `initiate_checkout`, `omni_initiated_checkout`, `offsite_conversion.fb_pixel_initiate_checkout`;
+`ViewContent`: `view_content`, `omni_view_content`, `offsite_conversion.fb_pixel_view_content`; `AddPaymentInfo`:
+`add_payment_info`, `offsite_conversion.fb_pixel_add_payment_info`; `CompleteRegistration`: `complete_registration`,
+`offsite_conversion.fb_pixel_complete_registration`; a custom event: `offsite_conversion.fb_pixel_custom` or
+`offsite_conversion.custom.*`). Otherwise the row shows `conflict` with the expected types; an empty `meta_action_type`
+shows the suggestion. Saving a conflicting row is allowed but stays flagged.
+
+**Qualified visit event** (`PostclickQualifiedVisit`, custom; `capi_config.quality_event`, default off). Sent once per
+session when its quality score first reaches the qualified threshold of its mode, `event_id = "pcq-" + session id`,
+`custom_data: {quality_score, model_version}`. Turning it on needs the confirmation "Bu bir tahmindir; Meta'da bu olaya
+göre optimizasyon yaparsan kampanyan bu tahmine göre öğrenir."
+
+**Tracker.** Each `page_view` carries `pixel_present` (a `fbq` function or a `connect.facebook.net/*/fbevents.js` script on
+the page) and `pixel_loaded` (`fbevents.js` has run: `fbq.callMethod` exists), re-read 2.5 s after the page view, before
+the first send. The tracker wraps `window.fbq` (also when the Pixel loads later: an accessor on `window.fbq`, and the
+calls still waiting in the Pixel stub's queue): every `track`, `trackCustom` and `trackSingle(Custom)` call becomes a
+`pixel_event` event `{event_name, event_id, custom}`; a call without `eventID` gets `"pc-" + uuid` added, so the Pixel
+and our record carry the same id. `pixel_event` is internal: it is not a custom event, a funnel step, a report event or a
+quality feature. `context.fbp` / `context.fbc` come from the `_fbp` / `_fbc` cookies (`fbc` built as
+`fb.1.<ms>.<fbclid>` from the session's `fbclid` when there is no cookie), and `context.consent` is true while the tracker
+uses a persistent id; in `ask_first` before consent the tracker sends no `fbp` / `fbc`.
+
+**Outbox** (`capi_outbox`). `/collect` only inserts rows (never waits for Meta) and keeps the session's matching data
+(IP, user agent, `fbp`, `fbc`, consent, the page origin) in `capi_session_ctx` for 3 days; outbox payloads never keep
+the full IP: for each accepted event of a countable
+session (not bot, not test) whose source maps with `send_capi`, when `capi_config.enabled`. The worker (every 10 s)
+takes rows at least 20 s old:
+- `event_id`: the `pixel_event` of the same session and page view with the mapped Meta event name, at most 10 s from the
+  event and not already used; otherwise `"pc-" + <hash of the event>` (no browser twin: nothing to deduplicate).
+- Payload: `event_name`, `event_time` (event, unix s), `event_id`, `action_source: "website"`, `event_source_url` (the
+  site URL of the page, query cleaned like the tracker), `user_data` and `custom_data` (`purchase` / goal events with a
+  `value`: `value`, `currency` (event currency, else the account currency, else TRY)). `user_data`:
+  `client_ip_address`, `client_user_agent`, `fbp`, `fbc`, and `external_id` = SHA-256 of the visitor id only with a
+  persistent id (`persistent` mode, or `ask_first` after consent). In `ask_first` without consent no user data may go to Meta, and Meta rejects
+  a website event without user data, so such a row is `skipped` (`no_consent`) and never sent. E-mail and phone are never collected or
+  sent. The stored payload keeps the IP masked (last octet / last 80 bits zeroed) once the row is sent or skipped.
+- Sending: `POST /{pixel_id}/events` (`data` up to 1,000 events, `access_token` and `test_event_code` in the body, never
+  the URL). Success: `sent`, `sent_at`, `response {events_received, fbtrace_id}`. Error: `attempts + 1`, next try after
+  2^attempts minutes; after 5 attempts `failed` with `last_error`.
+- Finished rows (sent, failed, skipped, preview) are deleted after 90 days. Deleting a visitor or sessions (privacy, retention) deletes their
+  outbox rows and matching data too.
+- A sample site never calls Meta: rows become `preview` ("gönderilecekti") with the full payload.
+- "Test olayı gönder" sends one `PageView` now (test code included when set) and shows `events_received` and
+  `fbtrace_id`; on a sample site it returns the payload only.
+
+## Pixel health (`app.query.pixel`, `GET /api/meta/pixel-health`)
+Period and site filters as everywhere (dates in the site timezone; countable sessions). Per mapped Meta event:
+- `ours`: our events of the mapped source; for the primary goal also `goal_sessions`.
+- `pixel`: `pixel_event` with that name in page views whose `pixel_loaded` is true (a Pixel that never loaded sent
+  nothing).
+- `capi`: outbox rows of the event by status (`sent`, `failed`, `preview`, `pending`, `skipped`).
+- `meta_reported`: the event's action types summed over the insights of the selected account's ads (the measurement
+  audit's numbers: for the primary goal exactly the audit's total `meta_count`); null without a mapping or a connection.
+- `pixel_ratio` = pixel / ours (null when ours = 0).
+Site-wide:
+- `pages_without_pixel`: page paths whose page views have `pixel_present = false`: page views, sessions, share of the
+  path's page views.
+- `not_loaded`: sessions with a Pixel on a page but `pixel_loaded = false` on all of them, share of sessions with a
+  Pixel; by browser and by device (with numerators and denominators).
+- `dedup_rate`: CAPI rows (sent or preview) whose `event_id` is also a `pixel_event` of a loaded page view / CAPI rows.
+- `latency_s`: median of `sent_at − event_time` over sent / preview rows.
+- `dataset_quality`: Event Match Quality per event from `GET /{pixel}/dataset_quality?fields=web{event_match_quality,
+  event_name}` when Meta allows it (CAPI token, then the connection token); otherwise `{available: false, reason}` —
+  never invented. Not called for a sample site ("örnek sitede erişilemiyor").
+Statuses (each with its numbers; low data = denominator below 30 never raises one):
+| status | rule |
+| --- | --- |
+| `pixel_missing_pages` | a path with ≥ 30 page views has `pixel_present = false` on more than 10 % of them |
+| `pixel_blocked_high` | `not_loaded` share > 20 % |
+| `pixel_undercount` | an event with ours ≥ 30 has pixel < 75 % of ours |
+| `pixel_overcount` | an event with ours ≥ 30 has pixel > 125 % of ours (double firing) |
+| `capi_failing` | failed / (sent + failed) > 5 % with ≥ 30 rows |
+| `no_dedup` | `dedup_rate` < 50 % with ≥ 30 CAPI rows |
+A site with no Pixel on any page view in the period has status `no_pixel` and raises no alert. `pixel_blocked_high`
+also applies when one browser or device with ≥ 30 Pixel sessions has a not-loaded share above 20 %.
+`ok` when none applies. Each status raises the bell alert `pixel` (key = status, daily, quiet period as above).
 
 ## Cohort test (agent, `app.query.cohort.compare_cohorts`)
 Two-proportion z-test (p from `math.erfc`, no scipy). Pass iff `p < 0.05` AND `n_ad ≥ 30` AND `n_cmp ≥ 30` (`LOW_DATA_MIN`) AND the effect direction matches the hypothesis. Comparison group = sessions of **other ads** with the same device filter, same period.

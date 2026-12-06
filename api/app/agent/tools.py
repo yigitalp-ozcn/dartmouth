@@ -658,6 +658,47 @@ def get_errors(site: str, ad_id: str | None = None, device: str | None = None, d
     return r
 
 
+PIXEL_STATUS_TEXT = {
+    "no_pixel": "Dönemde hiçbir sayfada Meta Pixel görülmedi.",
+    "pixel_missing_pages": "Bazı sayfalarda Pixel kodu yok (Events Manager > Veri kaynakları > Pixel > Genel bakış).",
+    "pixel_blocked_high": "Pixel'in yüklenmediği oturum payı yüksek; reklam engelleyici / tarayıcı koruması olası.",
+    "pixel_undercount": "Pixel bazı olayları bizim kaydımızdan belirgin az gönderiyor.",
+    "pixel_overcount": "Pixel bazı olayları bizim kaydımızdan belirgin fazla gönderiyor (çift tetikleme olası).",
+    "capi_failing": "Conversions API gönderimlerinin bir kısmı başarısız (Events Manager > Tanılama).",
+    "no_dedup": "CAPI olaylarının çoğu Pixel olayıyla eşleşmiyor; Meta tekilleştiremez.",
+}
+
+
+def get_pixel_health(site: str, date_from=None, date_to=None, **flt) -> dict:
+    """Pixel health (app.query.pixel) for the agent: statuses with their numbers, per event counts, pages, browsers."""
+    from ..query.pixel import pixel_health
+    f = base_filters(site, date_from, date_to, **flt)
+    h = pixel_health(f, with_quality=True)
+
+    def pct(v):
+        return None if v is None else round(v * 100, 1)
+    events = [{"meta_event": e["meta_event"], "our_events": e["ours"], "our_goal_sessions": e["goal_sessions"],
+               "pixel_events_loaded": e["pixel"], "pixel_vs_ours_pct": pct(e["pixel_ratio"]),
+               "capi": e["capi"], "meta_reported": e["meta_reported"], "meta_action_type": e["action_type"],
+               "is_primary_goal": e["is_primary"]} for e in h["events"]]
+    nl = h["not_loaded"]
+    out = {"status": h["status"],
+           "statuses": [{"code": s["code"], "meaning": PIXEL_STATUS_TEXT.get(s["code"]), "numbers": s["numbers"]}
+                        for s in h["statuses"]],
+           "pixel": h["pixel"], "events": events,
+           "pages_without_pixel": [{**p, "share_pct": pct(p["share"])} for p in h["pages_without_pixel"][:8]],
+           "pixel_not_loaded": {"sessions": nl["sessions"], "sessions_with_pixel": nl["base"], "pct": pct(nl["share"]),
+                                "by_browser": [{**b, "pct": pct(b["share"])} for b in nl["by_browser"][:6]],
+                                "by_device": [{**b, "pct": pct(b["share"])} for b in nl["by_device"][:4]]},
+           "dedup": {**h["dedup"], "pct": pct(h["dedup"]["rate"])}, "capi_latency_s": h["latency_s"],
+           "event_match_quality": h["dataset_quality"],
+           "note": ("Meta'nın saydığı sayı (meta_reported) birincil hedef için Ölçüm denetimindeki toplamla aynıdır. "
+                    "Pixel sayısı yalnızca Pixel'in yüklendiği sayfalardaki olaylardır.")}
+    if h["dataset_quality"] and not h["dataset_quality"].get("available"):
+        out["event_match_quality"] = {"available": False, "reason": h["dataset_quality"].get("reason")}
+    return out
+
+
 def get_audience_quality(site: str, ad_id: str | None = None, date_from=None, date_to=None, **flt) -> dict:
     """Visitor quality per ad (app.query.quality.audience) with ad names and percentages."""
     from ..query import quality
@@ -778,6 +819,7 @@ TOOL_LABELS = {
     "summarize_sessions": "Oturumlar özetleniyor", "get_element_metrics": "Isı haritası karşılaştırılıyor",
     "get_errors": "Hata grupları okunuyor",
     "get_audience_quality": "Ziyaretçi kalitesi okunuyor",
+    "get_pixel_health": "Pixel sağlığı okunuyor",
 }
 MAX_TOOL_OUTPUT = 7000
 
@@ -1121,6 +1163,14 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
         """
         return emit(lambda: get_audience_quality(site, opt(ad_id, "ad_id"), date_from, date_to, **rest("ad_id")))
 
+    @tool("get_pixel_health", parse_docstring=True)
+    def t_pixel() -> str:
+        """Meta Pixel ve Conversions API sağlığı: Meta olayı başına bizim kaydımız, Pixel'in gönderdiği (yüklendiği
+        sayfalarda), CAPI satırları ve Meta'nın raporladığı sayı; Pixel'siz sayfalar, Pixel'in yüklenmediği oturumlar
+        (tarayıcı/cihaz), tekilleştirme oranı ve durumlar. "Meta neden az/çok sayıyor?" sorusu için kullan.
+        """
+        return emit(lambda: get_pixel_health(site, date_from, date_to, **rest()))
+
     return [t_overview, t_ad_metrics, t_funnel, t_compare_matrix, t_paths, t_sessions, t_timeline, t_event_types,
             t_findings, t_compare, t_query, t_draft, t_frustration, t_impact, t_summarize, t_elements, t_errors,
-            t_quality]
+            t_quality, t_pixel]

@@ -24,6 +24,7 @@ function line(a: AlertItem): string {
     const cur = typeof d.currency === "string" ? d.currency : null;
     return ALERTS.adLossLine(String(d.ad_name ?? a.key), money(num(d.lost_money), cur), money(num(d.baseline_lost), cur));
   }
+  if (a.kind === "pixel") return ALERTS.pixelLine(a.key);
   if (a.kind === "quality_drift") return ALERTS.driftLine(int(num(d.expected_goals)), int(num(d.actual_goals)), int(num(d.sessions)));
   return ALERTS.kinds[a.kind] ?? a.kind;
 }
@@ -33,6 +34,7 @@ function target(a: AlertItem): [string, Record<string, string | null>] {
   if (a.kind === "frustration_spike") return ["/sessions", { frustrated: "true" }];
   if (a.kind === "ad_loss_spike") return ["/campaigns", { ad_id: a.key }];
   if (a.kind === "quality_drift") return ["/settings", { tab: "quality" }];
+  if (a.kind === "pixel") return ["/campaigns", { meta_tab: "pixel" }];
   return ["/dashboard", {}];
 }
 

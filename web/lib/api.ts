@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import { request, useSites, apiUrl, ApiError } from "./client";
 import { useFilters } from "./filters";
-import type { QualityModelInfo, QualityRetrain } from "./types";
+import type { CapiOverview, CapiTestResult, MetaPixels, PixelHealth, QualityModelInfo, QualityRetrain } from "./types";
 import type { Impact, ImpactCondition, ErrorsResponse, AlertsResponse, SessionSummaryText, HeatmapCompare,
   Summary, Attribution, ReportQuery, ReportResult, Live, Journeys, JourneyLevel, Paths, PathStartKind,
   CampaignDimension, CampaignRow, Compare, CompareMetric, EventCatalogItem, Funnel, Goal, GoalInput,
@@ -359,4 +359,30 @@ export function useFindingAction() {
 export function useAgentThreads() {
   const f = useFilters();
   return useQuery({ queryKey: ["threads", f.site], queryFn: () => request<AgentThread[]>("/api/agent/threads", { params: { site: f.site } }), enabled: f.ready });
+}
+
+// ---------- Meta Pixel and Conversions API (Faz 4) ----------
+export const usePixelHealth = () => useFiltered<PixelHealth>("pixel-health", "/api/meta/pixel-health");
+export function useCapi() {
+  const { site, ready } = useFilters();
+  return useQuery({ queryKey: ["capi", site], queryFn: () => request<CapiOverview>("/api/meta/capi", { params: { site } }), enabled: ready });
+}
+export function useMetaPixels() {
+  const { site, ready } = useFilters();
+  return useQuery({ queryKey: ["meta-pixels", site], queryFn: () => request<MetaPixels>("/api/meta/pixels", { params: { site } }), enabled: ready });
+}
+export function useCapiMutations() {
+  const { site } = useFilters();
+  const qc = useQueryClient();
+  const inv = () => { for (const k of ["capi", "meta-pixels", "pixel-health"]) qc.invalidateQueries({ queryKey: [k] }); };
+  const json = (body: object) => JSON.stringify({ site, ...body });
+  return {
+    refresh: useMutation({ mutationFn: () => request<MetaPixels>("/api/meta/pixels/refresh", { method: "POST", body: json({}) }), onSettled: inv }),
+    select: useMutation({ mutationFn: (pixel_id: string) => request<MetaPixels>("/api/meta/pixels/select", { method: "POST", body: json({ pixel_id }) }), onSettled: inv }),
+    save: useMutation({ mutationFn: (b: { token?: string; clear_token?: boolean; test_event_code?: string; enabled?: boolean; quality_event?: boolean }) =>
+      request<CapiOverview>("/api/meta/capi", { method: "PUT", body: json(b) }), onSettled: inv }),
+    mappings: useMutation({ mutationFn: (rows: { source: string; meta_event: string | null; send_capi: boolean }[]) =>
+      request<CapiOverview>("/api/meta/capi/mappings", { method: "PUT", body: json({ rows }) }), onSettled: inv }),
+    test: useMutation({ mutationFn: () => request<CapiTestResult>("/api/meta/capi/test", { method: "POST", body: json({}) }), onSettled: inv }),
+  };
 }

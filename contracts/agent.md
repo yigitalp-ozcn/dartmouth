@@ -31,6 +31,7 @@ A **free LangChain agent**: the model decides which tools to call, in what order
 | `get_element_metrics(path, ad_ids, device)` | the heatmap comparison of `app.query.heatmap.heatmap_compare`: one ad vs the other traffic or two ads; per element visibility, click and goal rates with numerators, denominators, low data and the z-test |
 | `get_errors(ad_id?, device?)` | error groups (metrics.md, "Error groups") with sessions, share and the impact condition |
 | `get_audience_quality(ad_id?)` | visitor quality (metrics.md, "Visitor quality score"): the mode and model version, per ad the scored sessions, average quality and qualified share (with ad = that ad vs the other ads), the qualified threshold and the strongest features of the active model |
+| `get_pixel_health()` | Pixel health (metrics.md, "Pixel health"): statuses, per event ours / Pixel / CAPI / Meta reported, pages without Pixel, not-loaded sessions by browser and device, dedup rate; the agent suggests, never changes a setting |
 | `query(spec)` | POST /api/query result; a spec with `measures` runs report query v2 (rows with labels, values, sessions, low_data; at most 30 rows) |
 | `draft_action(ad_id, rule, title?, detail?, action?)` | re-validates and re-tests the rule; writes a pending finding only if it passes; model text is kept only if every number in it is verified, otherwise the template |
 

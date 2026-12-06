@@ -135,7 +135,8 @@ def check_site(site: str, now: datetime | None = None, daily: bool = True) -> in
     now = now or datetime.now(UTC)
     found = check_errors(site, now) + check_frustration(site, now)
     if daily:
-        found += check_ad_loss(site, now)
+        from .pixel import check_alerts as pixel_alerts
+        found += check_ad_loss(site, now) + pixel_alerts(site, now)
     return store(site, found, now)
 
 

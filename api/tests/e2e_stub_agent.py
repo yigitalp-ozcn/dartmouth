@@ -1,6 +1,7 @@
 """E2E only: serves the API with a deterministic stand-in for the language model, so the panel tests can drive the
-agent sheet without a model key. It is never used in production and invents nothing: it calls get_overview and
-repeats the numbers that tool returned (the number guard still checks them).
+agent sheet without a model key. It is never used in production and invents nothing: it calls get_overview (or
+get_pixel_health for a "Meta neden az sayıyor?" question) and repeats the numbers that tool returned (the number guard
+still checks them).
 
     python -m tests.e2e_stub_agent 8411
 """
@@ -9,7 +10,7 @@ import sys
 import uuid
 
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app import config
@@ -34,6 +35,38 @@ def _answer(data: dict) -> str:
     return " ".join(out)
 
 
+def _tr(v) -> str:
+    """Turkish number text: 1085 -> 1.085, 21.3 -> 21,3, 123.0 -> 123."""
+    if v is None:
+        return "—"
+    v = float(v)
+    s = f"{v:,.0f}" if v == int(v) else f"{v:,.1f}"
+    return s.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _pixel_answer(d: dict) -> str:
+    """"Meta neden az sayıyor?": repeats get_pixel_health's numbers only (Faz 4)."""
+    buy = next((e for e in d.get("events", []) if e.get("is_primary_goal")), None) or {}
+    out = [f"Birincil hedefte bizim kaydımız {_tr(buy.get('our_goal_sessions'))} oturum; Pixel yüklenen sayfalarda "
+           f"{_tr(buy.get('pixel_events_loaded'))} olay gönderdi, Meta {_tr(buy.get('meta_reported'))} raporluyor."]
+    for p in (d.get("pages_without_pixel") or [])[:2]:
+        out.append(f"{p['path']} sayfasında Pixel yok: {_tr(p['without'])} / {_tr(p['page_views'])} görüntüleme "
+                   f"(%{_tr(p['share_pct'])}).")
+    nl = d.get("pixel_not_loaded") or {}
+    b = next((x for x in nl.get("by_browser", []) if x.get("sessions")), None)
+    if b:
+        out.append(f"Pixel {b['key']} tarayıcısında {_tr(b['sessions'])} / {_tr(b['base'])} oturumda hiç yüklenmedi "
+                   f"(%{_tr(b['pct'])}).")
+    out.append("Öneri: ödeme sayfası şablonuna Pixel kodunu ekleyin (Meta Pixel Helper ile kontrol edin) ve CAPI'yi "
+               "açık tutun; engellenen tarayıcılarda olaylar sunucudan gider.")
+    return " ".join(out)
+
+
+def _asks_pixel(messages) -> bool:
+    q = next((str(m.content) for m in reversed(messages) if isinstance(m, HumanMessage)), "").lower()
+    return "meta" in q and ("say" in q or "pixel" in q)
+
+
 class EchoModel(BaseChatModel):
     """First turn: call get_overview. Next turn: answer from that tool's JSON only."""
 
@@ -52,14 +85,16 @@ class EchoModel(BaseChatModel):
                     f"adımına kadar ilerledi. Oturum boyunca sayfalar arasında gezindi ve {goal}.")
             return ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])
         tool_out = [m for m in messages if isinstance(m, ToolMessage)]
+        pixel = _asks_pixel(messages)
         if not tool_out:
-            msg = AIMessage(content="", tool_calls=[{"name": "get_overview", "args": {}, "id": f"e2e-{uuid.uuid4().hex[:8]}"}])
+            name = "get_pixel_health" if pixel else "get_overview"
+            msg = AIMessage(content="", tool_calls=[{"name": name, "args": {}, "id": f"e2e-{uuid.uuid4().hex[:8]}"}])
         else:
             try:
                 data = json.loads(tool_out[-1].content)
             except (TypeError, ValueError):
                 data = {}
-            msg = AIMessage(content=_answer(data))
+            msg = AIMessage(content=_pixel_answer(data) if pixel else _answer(data))
         return ChatResult(generations=[ChatGeneration(message=msg)])
 
 

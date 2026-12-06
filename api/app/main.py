@@ -13,7 +13,7 @@ from .config import WEB_ORIGINS
 from .db import init_schema
 from .heatmap.routes import router as heatmap_router
 from .meta import scheduler as meta_scheduler
-from .maintenance import alerts as alerts_job, frustration as frustration_job, quality as quality_job, retention
+from .maintenance import alerts as alerts_job, capi as capi_job, frustration as frustration_job, quality as quality_job, retention
 from .meta.routes import router as meta_router
 from .query.admin import ensure_demo_site
 from .routes.analytics import router as analytics_router
@@ -61,7 +61,7 @@ async def lifespan(app: FastAPI):
     if config.ENABLE_DEMO_SITE:
         ensure_demo_site()
     tasks = [t for t in (meta_scheduler.start(), retention.start(), frustration_job.start(), alerts_job.start(),
-             quality_job.start()) if t]
+             quality_job.start(), capi_job.start()) if t]
     yield
     for task in tasks:
         task.cancel()

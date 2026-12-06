@@ -11,7 +11,7 @@ import { dateTime, int } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { ConsentMode, DeletedCounts, Site } from "@/lib/types";
 import { NATIVE_SELECT } from "@/components/field-classes";
-import { PRIVACY, PRIVACY as P } from "@/lib/copy";
+import { PIXEL, PRIVACY, PRIVACY as P } from "@/lib/copy";
 
 const sel = NATIVE_SELECT;
 const card = "space-y-4 rounded-xl border bg-card p-5";
@@ -265,6 +265,11 @@ export function PrivacyTab() {
       <RetentionCard site={site} />
       <VisitorCard site={site} />
       <RulesCard />
+      <section className="space-y-2 rounded-xl border bg-card p-5" data-testid="privacy-meta">
+        <h2 className="text-base font-semibold">{PIXEL.privacy.title}</h2>
+        <p className="text-sm text-muted-foreground">{PIXEL.privacy.body}</p>
+        <p className="text-sm text-muted-foreground">{PIXEL.privacy.consent}</p>
+      </section>
     </div>
   );
 }

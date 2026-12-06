@@ -1,6 +1,6 @@
 # Meta bağlantısı: gerçek hesapla deneme kontrol listesi
 
-Postclick, Meta'dan yalnızca okuma izni (`ads_read`) ister ve reklamlarda hiçbir şeyi değiştirmez. Bu liste Meta uygulamasının kurulumunu, `.env` değerlerini ve ilk denemeyi adım adım anlatır. Meta'nın ekran ve menü adları zaman zaman değişir; adlar birebir tutmazsa en yakın seçeneği kullan.
+Postclick, Meta bağlantısında yalnızca okuma izni (`ads_read`) ister ve reklamlarda hiçbir şeyi değiştirmez. Tek yazma işi, site Ayarlar > Meta Pixel'de Conversions API'yi açtığında **seçilen Pixel'e olay göndermektir**. Bunun için OAuth izni istenmez; site, Events Manager'da ürettiği CAPI token'ını panele yapıştırır (bkz. bölüm 7). Bu liste Meta uygulamasının kurulumunu, `.env` değerlerini ve ilk denemeyi adım adım anlatır. Meta'nın ekran ve menü adları zaman zaman değişir; adlar birebir tutmazsa en yakın seçeneği kullan.
 
 ## 1. Meta uygulamasını oluştur
 - [ ] [developers.facebook.com](https://developers.facebook.com) → **Uygulamalarım → Uygulama oluştur**.
@@ -85,7 +85,29 @@ cd api && uv run python -c "from cryptography.fernet import Fernet; print(Fernet
 8. [ ] Hata durumu: **Son hata** kutusu Türkçe açıklama gösterir; önceki veriler silinmez.
 9. [ ] **Bağlantıyı kes**: token silinir, çekilmiş kampanya ve harcama verileri kalır.
 
+## 7. Meta Pixel ve Conversions API (gerçek Pixel ile deneme)
+İzinler:
+- **Pixel listesi** (`GET /act_{hesap}/adspixels`) mevcut bağlantının `ads_read` token'ıyla okunur. Bu okumanın `ads_read` ile yeterli olduğunu Meta belgelerinde açıkça doğrulayamadım; listeyi yenile hata verirse reklam hesabında Pixel'i görme yetkisi ve uygulamanın izinleri kontrol edilmeli.
+- **Olay gönderimi** (`POST /{pixel}/events`) bağlantı token'ıyla değil, Events Manager'da üretilen **Conversions API token'ıyla** yapılır (Yol A). Ek OAuth izni (`ads_management`, `business_management`) istenmez. Yol B (Facebook Login for Business ile `business_management`) henüz açık değil.
+- **Event Match Quality** (`GET /{pixel}/dataset_quality`): Meta belgesine göre `ads_read` ile birlikte `ads_management` veya `business_management` ya da sistem kullanıcısında "Olay veri setini kullan" yetkisi ister. Önce CAPI token'ı, sonra bağlantı token'ı denenir; ikisi de yetmezse panel "erişilemiyor" der, sayı uydurmaz.
+
+Adım adım:
+1. [ ] Panelde **Ayarlar → Meta bağlantısı**: hesap bağlı ve reklam hesabı seçili olsun.
+2. [ ] **Ayarlar → Meta Pixel → Listeyi yenile**; denenecek Pixel'i **Seç**.
+3. [ ] Events Manager → **Veri kaynakları** → Pixel'in → **Ayarlar** → **Conversions API** → **Erişim token'ı oluştur**. Token'ı kopyala (bir daha gösterilmez).
+4. [ ] Panelde token'ı yapıştır → **Token'ı kaydet**. Ekranda yalnızca "Token kayıtlı" görünür; token hiçbir yanıtta, logda ya da tarayıcıda geri gösterilmez.
+5. [ ] Events Manager → Pixel → **Test olayları** sekmesi → "Sunucu olaylarını test et" altındaki kodu (ör. `TEST12345`) kopyala, panelde **Test olayı kodu** alanına yapıştırıp kaydet.
+6. [ ] **CAPI gönderimi açık** kutusunu işaretle.
+7. [ ] **Test olayı gönder**: panel Meta'nın yanıtını gösterir ("Meta 1 olay aldı (fbtrace_id …)"). Events Manager → Test olayları sekmesinde birkaç saniye içinde **PageView — Sunucu** satırı görünmeli.
+8. [ ] Siteyi takip kodu kurulu ve Pixel'i yüklü bir sekmede gez, bir ürün sepete ekle. ~30 saniye içinde Test olayları sekmesinde aynı olaylar hem **Tarayıcı** hem **Sunucu** olarak görünmeli ve "Tekilleştirildi" (deduplicated) işareti almalı: ikisi aynı `event_id`'yi taşır.
+9. [ ] Panelde **Ayarlar → Meta Pixel → Son yükler**: gönderilen yükü (IP maskeli) ve Meta'nın yanıtını gör. **Kampanyalar → Meta reklamları → Pixel sağlığı**: bizim / Pixel / CAPI sayıları dolmaya başlar (Meta'nın sayısı bir sonraki senkronizasyondan sonra).
+10. [ ] Canlıya geçerken **Test olayı kodunu sil** (kod varken gönderilen olaylar yalnızca Test olayları sekmesinde görünür, raporlara girmez).
+11. [ ] "Önce izin" modunda, izin vermeden gezilen oturumun olayları kuyrukta **Atlandı (izin yok)** olur ve Meta'ya gitmez; `postclick.consent(true)` sonrası gönderilir.
+
+Sorun giderme: "Başarısız" satırlarında Meta'nın hata metni görünür (ör. geçersiz token, yanlış Pixel). Gönderim 5 denemeden sonra (2, 4, 8, 16 dk arayla) bırakılır.
+
 ## Bilinen sınırlar
 - Yalnızca seçili tek reklam hesabı senkronize edilir.
 - Meta silinmiş/arşivlenmiş reklamları varsayılan listelerde döndürmeyebilir. Bunların eski harcaması tabloda kalır ama yapısı güncellenmez.
 - Otomatik senkronizasyon API sürecinin içinde çalışır. Birden fazla API kopyası çalışırsa aynı site için Postgres kilidi yalnızca birinin senkronize etmesine izin verir.
+- Conversions API yalnızca web olayları gönderir (`action_source: website`); e-posta ve telefon hiçbir zaman toplanmaz ve gönderilmez, bu yüzden Event Match Quality IP, tarayıcı, `_fbp` / `_fbc` ve karma ziyaretçi kimliğiyle sınırlıdır.

@@ -95,6 +95,9 @@ def _delete_old_batch(site: str, p: dict, batch: int) -> tuple[list[str], int, i
         events = c.execute("SELECT count(*) AS n FROM events WHERE session_id = ANY(%(ids)s)", {"ids": ids}).fetchone()["n"]
         vids = [r["visitor_id"] for r in c.execute(
             "SELECT DISTINCT visitor_id FROM sessions WHERE id = ANY(%(ids)s)", {"ids": ids}).fetchall()]
+        # CAPI rows and matching data of these sessions go with them (metrics.md, "Meta Pixel and Conversions API")
+        c.execute("DELETE FROM capi_outbox WHERE session_id = ANY(%(ids)s)", {"ids": ids})
+        c.execute("DELETE FROM capi_session_ctx WHERE session_id = ANY(%(ids)s)", {"ids": ids})
         c.execute("DELETE FROM sessions WHERE id = ANY(%(ids)s)", {"ids": ids})   # events, chunks cascade
         visitors = c.execute(
             "DELETE FROM visitors v WHERE v.site_id=%(s)s AND v.id = ANY(%(v)s) AND NOT EXISTS "
@@ -185,6 +188,9 @@ def visitor_delete(site: str, visitor_id: str) -> dict | None:
         events = c.execute("SELECT count(*) AS n FROM events WHERE session_id = ANY(%(ids)s)", {"ids": ids}).fetchone()["n"]
         recs = c.execute("SELECT count(DISTINCT session_id) AS n FROM recording_chunks WHERE session_id = ANY(%(ids)s)",
                          {"ids": ids}).fetchone()["n"]
+        # CAPI rows and matching data of these sessions go with them (metrics.md, "Meta Pixel and Conversions API")
+        c.execute("DELETE FROM capi_outbox WHERE session_id = ANY(%(ids)s)", {"ids": ids})
+        c.execute("DELETE FROM capi_session_ctx WHERE session_id = ANY(%(ids)s)", {"ids": ids})
         c.execute("DELETE FROM sessions WHERE id = ANY(%(ids)s)", {"ids": ids})
         c.execute("DELETE FROM visitors WHERE site_id=%(s)s AND id=%(v)s", {"s": site, "v": visitor_id})
         out = {"sessions": len(ids), "events": int(events), "recordings": int(recs)}

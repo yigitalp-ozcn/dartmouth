@@ -393,6 +393,8 @@ def write_generated(data: dict, c) -> dict:
     c.execute("DELETE FROM meta_oauth_states WHERE site_id=%s", (SITE,))
     from .meta_demo import seed_meta
     seed_meta(False, connection=c)
+    from .pixel_demo import seed_pixel
+    seed_pixel(c, data.get("as_of"))   # sample Pixel and CAPI previews (sample-scenario.md)
     return {"sessions": len(sessions), "events": len(events), "visitors": len(visitors), "old_synthetic_ids": old}
 
 

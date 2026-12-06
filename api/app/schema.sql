@@ -420,3 +420,65 @@ CREATE TABLE IF NOT EXISTS quality_models (
   UNIQUE (site_id, version)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS quality_models_one_active ON quality_models(site_id) WHERE active;
+
+-- ---------- Faz 4: Meta Pixel and Conversions API (metrics.md, "Meta Pixel and Conversions API", "Pixel health") ----------
+CREATE TABLE IF NOT EXISTS meta_pixels (
+  site_id         text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  id              text NOT NULL,                 -- Pixel (dataset) id
+  account_id      text,
+  name            text,
+  last_fired_time timestamptz,
+  is_selected     boolean NOT NULL DEFAULT false,
+  fetched_at      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (site_id, id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS meta_pixels_one_selected ON meta_pixels(site_id) WHERE is_selected;
+CREATE TABLE IF NOT EXISTS capi_config (
+  site_id         text PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE,
+  pixel_id        text,
+  token_encrypted bytea,                         -- Fernet; never returned
+  test_event_code text,
+  enabled         boolean NOT NULL DEFAULT false,
+  quality_event   boolean NOT NULL DEFAULT false, -- PostclickQualifiedVisit
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS capi_mappings (
+  site_id     text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  source      text NOT NULL,                     -- event type or goal:<id>
+  meta_event  text NOT NULL,
+  send_capi   boolean NOT NULL DEFAULT true,
+  PRIMARY KEY (site_id, source)
+);
+CREATE TABLE IF NOT EXISTS capi_outbox (
+  id              bigserial PRIMARY KEY,
+  site_id         text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  source_key      text NOT NULL,                 -- one row per source occurrence (event hash or pcq-<session>)
+  session_id      text,
+  page_view_id    text,
+  source          text NOT NULL,                 -- mapping source, or 'quality'
+  event_name      text NOT NULL,
+  event_id        text,                          -- resolved by the worker (Pixel twin or pc-<hash>)
+  event_time      timestamptz NOT NULL,
+  payload         jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status          text NOT NULL DEFAULT 'pending', -- pending | sent | failed | preview | skipped
+  attempts        integer NOT NULL DEFAULT 0,
+  next_attempt_at timestamptz NOT NULL DEFAULT now(),
+  last_error      text,
+  response        jsonb,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  sent_at         timestamptz,
+  UNIQUE (site_id, source_key)
+);
+CREATE INDEX IF NOT EXISTS capi_outbox_due ON capi_outbox(next_attempt_at) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS capi_outbox_site_time ON capi_outbox(site_id, event_time);
+CREATE INDEX IF NOT EXISTS events_pixel ON events(session_id) WHERE type = 'pixel_event';
+CREATE TABLE IF NOT EXISTS capi_session_ctx (   -- matching data for CAPI, kept 3 days (metrics.md)
+  session_id  text PRIMARY KEY,
+  site_id     text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  ip          text, ua text, fbp text, fbc text,
+  consent_ok  boolean NOT NULL DEFAULT false,      -- not ask_first, or ask_first after consent
+  persistent  boolean NOT NULL DEFAULT false,      -- a persistent visitor id (external_id allowed)
+  origin      text,
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);

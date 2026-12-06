@@ -1,7 +1,7 @@
 """/api/meta/* — read-only Meta connection. The token never appears in a response."""
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
@@ -140,5 +140,114 @@ def action_types(site: str):
 def campaigns(f: q.Filters = Depends(filters), compare: str | None = None):
     try:
         return q.meta_campaigns(f, compare)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+# ---------------- Meta Pixel and Conversions API (api.md) ----------------
+class PixelBody(BaseModel):
+    site: str
+    pixel_id: str | None = None
+
+
+class CapiBody(BaseModel):
+    site: str
+    token: str | None = None
+    clear_token: bool = False
+    test_event_code: str | None = None
+    enabled: bool | None = None
+    quality_event: bool | None = None
+    pixel_id: str | None = None
+
+
+class MappingRow(BaseModel):
+    source: str
+    meta_event: str | None = None
+    send_capi: bool = True
+
+
+class MappingsBody(BaseModel):
+    site: str
+    rows: list[MappingRow]
+
+
+@router.get("/pixels")
+def pixels(site: str):
+    from . import capi
+    return capi.list_pixels(_site(site))
+
+
+@router.post("/pixels/refresh")
+def pixels_refresh(b: PixelBody):
+    from . import capi
+    _site(b.site)
+    try:
+        return capi.refresh_pixels(b.site)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    except (MetaError, CryptoUnavailable) as e:
+        raise HTTPException(502, getattr(e, "message", None) or str(e))
+
+
+@router.post("/pixels/select")
+def pixels_select(b: PixelBody):
+    from . import capi
+    _site(b.site)
+    if not b.pixel_id or not capi.select_pixel(b.site, b.pixel_id):
+        raise HTTPException(404, "Pixel bulunamadı; listeyi yenileyin.")
+    return capi.list_pixels(b.site)
+
+
+@router.get("/capi")
+def capi_get(site: str):
+    from . import capi
+    return capi.overview(_site(site))
+
+
+@router.put("/capi")
+def capi_put(b: CapiBody):
+    from . import capi
+    _site(b.site)
+    if b.token is not None and _is_sample(b.site):
+        raise HTTPException(409, SAMPLE_MESSAGE)
+    if b.token is not None and not (20 <= len(b.token.strip()) <= 1000):
+        raise HTTPException(400, "Token geçersiz görünüyor.")
+    if b.pixel_id is not None and not capi.select_pixel(b.site, b.pixel_id):
+        raise HTTPException(404, "Pixel bulunamadı; listeyi yenileyin.")
+    code = (b.test_event_code or "").strip()[:40] or None if b.test_event_code is not None else None
+    kw = {k: v for k, v in (("enabled", b.enabled), ("quality_event", b.quality_event)) if v is not None}
+    if b.test_event_code is not None:
+        kw["test_event_code"] = code
+    try:
+        capi.save_config(b.site, token=b.token, clear_token=b.clear_token, **kw)
+    except CryptoUnavailable as e:
+        raise HTTPException(503, str(e))
+    return capi.overview(b.site)
+
+
+@router.put("/capi/mappings")
+def capi_mappings(b: MappingsBody):
+    from . import capi
+    _site(b.site)
+    try:
+        capi.save_mappings(b.site, [r.model_dump() for r in b.rows])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return capi.overview(b.site)
+
+
+@router.post("/capi/test")
+def capi_test(b: PixelBody, request: Request):
+    from ..collect.routes import client_ip
+    from . import capi
+    _site(b.site)
+    return capi.send_test(b.site, client_ip(request), request.headers.get("user-agent"))
+
+
+@router.get("/pixel-health")
+def pixel_health(f: q.Filters = Depends(filters)):
+    from ..query.pixel import pixel_health as ph
+    try:
+        return ph(f)
     except ValueError as e:
         raise HTTPException(400, str(e))

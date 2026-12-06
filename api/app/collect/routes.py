@@ -106,6 +106,9 @@ class Ctx(BaseModel):
     screen_w: float | None = None
     ua: str | None = None
     test: bool | None = None
+    fbp: str | None = None       # _fbp cookie (metrics.md, "Meta Pixel and Conversions API")
+    fbc: str | None = None
+    consent: bool | None = None  # the tracker uses a persistent id
 
 
 class Attr(BaseModel):
@@ -474,6 +477,29 @@ async def collect(request: Request):
     return Response(status_code=204)
 
 
+def _enqueue_capi(c, b: CollectBody, request: Request, ua_str: str, evs):
+    """Outbox rows for mapped events (metrics.md, "Meta Pixel and Conversions API"); never calls Meta here."""
+    from ..meta import capi
+    from ..query.privacy import consent_mode
+    mode = consent_mode(b.site) or "persistent"
+    persistent = bool(b.context.consent) if b.context.consent is not None else mode == "persistent"
+    origin = None
+    try:
+        u = urlparse(b.context.url or "")
+        if u.scheme in ("http", "https") and u.hostname:
+            origin = f"{u.scheme}://{u.netloc}"
+    except ValueError:
+        pass
+    consent_ok = mode != "ask_first" or persistent
+    ctx = {"ip": client_ip(request) if consent_ok else None, "ua": ua_str if consent_ok else None,
+           "fbp": ((b.context.fbp or "")[:200] or None) if consent_ok else None,
+           "fbc": ((b.context.fbc or "")[:300] or None) if consent_ok else None,
+           "consent_ok": consent_ok, "persistent": persistent and consent_ok, "origin": origin}
+    capi.enqueue(c, b.site, b.session_id,
+                 [{"type": e.type, "ts": t, "path": (e.path or "").split("?")[0][:300] or None, "props": e.props or {}}
+                  for e, t in evs], ctx)
+
+
 def _collect(b: CollectBody, request: Request):
     now = datetime.now(timezone.utc)
     if not SAFE_ID.match(b.site) or _rate_limited(b.site, request):
@@ -505,7 +531,8 @@ def _collect(b: CollectBody, request: Request):
         landing_path = pv or (urlparse(url).path if url else None)
         _ensure_session(c, site, b.session_id, b.visitor_id, first_ts, ua_str, b.context.referrer,
                         attr, url, landing_path, sw, _is_test(request, b.context.test), b.context.ua)
-        srow = c.execute("SELECT source, device FROM sessions WHERE id=%(i)s FOR UPDATE", {"i": b.session_id}).fetchone()
+        srow = c.execute("SELECT source, device, is_bot, is_test FROM sessions WHERE id=%(i)s FOR UPDATE",
+                         {"i": b.session_id}).fetchone()
         evs = _accepted_events(c, b, evs)
         c.execute(
             """INSERT INTO visitors (id, site_id, first_seen, first_ad_id, first_source)
@@ -534,7 +561,9 @@ def _collect(b: CollectBody, request: Request):
                      page_count = page_count + %(p)s, event_count = event_count + %(n)s,
                      has_rage_click = has_rage_click OR %(r)s, has_error = has_error OR %(e)s
                    WHERE id=%(i)s""",
-                {"t": last_ts, "p": pages, "n": len(evs), "r": rage, "e": err, "i": b.session_id})
+                {"t": last_ts, "p": pages, "n": sum(1 for e, _ in evs if e.type != "pixel_event"), "r": rage, "e": err, "i": b.session_id})
+            if not srow["is_bot"] and not srow["is_test"]:
+                _enqueue_capi(c, b, request, ua_str, evs)
 
 
 @router.post("/record", status_code=204)

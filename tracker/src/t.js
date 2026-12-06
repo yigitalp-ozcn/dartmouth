@@ -209,7 +209,7 @@ import { record } from 'rrweb';
     touch();
     if (rotated) {
       rotated = false; pageViewId = uuid(); maxScroll = 0; lastScrollThreshold = 0;
-      queue.push(mk('page_view', { title: document.title }));
+      queue.push(pageView());
       // ev was made before touch() noticed the new session.
       ev.props = ev.props || {}; ev.props.page_view_id = pageViewId;
       if (ev.type === 'scroll') { maxScroll = ev.scroll_pct; lastScrollThreshold = ev.scroll_pct; }
@@ -235,7 +235,7 @@ import { record } from 'rrweb';
     try {
       body = JSON.stringify({
         site: SITE, visitor_id: visitorId, session_id: sess.id,
-        context: { url: cleanUrl(location.href), referrer: cleanUrl(document.referrer), screen_w: screen.width || window.innerWidth, ua: UA, test: TEST || undefined },
+        context: ctxExtra({ url: cleanUrl(location.href), referrer: cleanUrl(document.referrer), screen_w: screen.width || window.innerWidth, ua: UA, test: TEST || undefined }),
         attribution: attribution,
         events: queue
       });
@@ -251,8 +251,78 @@ import { record } from 'rrweb';
     try { fetch(url, { method: 'POST', body: body, headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, keepalive: bytes(body) < 60000, mode: 'cors', credentials: 'omit' }).catch(function () {}); } catch (e) {}
   }
 
+  // ---- Meta Pixel (contracts/metrics.md, "Meta Pixel and Conversions API") ----
+  // Pixel state on every page view: present = fbq or the fbevents.js script; loaded = fbevents.js has run.
+  function pixelState() {
+    var f = window.fbq, present = typeof f === 'function', loaded = false;
+    try { loaded = present && typeof f.callMethod === 'function'; } catch (e) {}
+    if (!present) {
+      try { present = !!document.querySelector('script[src*="connect.facebook.net"][src*="fbevents.js"]'); } catch (e) {}
+    }
+    return { present: present, loaded: loaded };
+  }
+  function pageView() {
+    var ev = mk('page_view', { title: document.title }), st = pixelState();
+    ev.props.pixel_present = st.present; ev.props.pixel_loaded = st.loaded;
+    // re-read once the Pixel had time to load; the event is normally still waiting for the 3-second send
+    setTimeout(function () { var s2 = pixelState(); ev.props.pixel_present = s2.present; ev.props.pixel_loaded = s2.loaded; }, 2500);
+    return ev;
+  }
+  // Every Pixel track call becomes a pixel_event with its eventID; a call without one gets "pc-<uuid>", so the
+  // browser event and the server (CAPI) event can be deduplicated by Meta.
+  var PIXEL_CALLS = { track: 1, trackCustom: 1, trackSingle: 2, trackSingleCustom: 2 };
+  function onPixelCall(args) {
+    var method = args && args[0], at = PIXEL_CALLS[method];
+    if (!at || typeof args[at] !== 'string') return;
+    var opts = args[at + 2], id = opts && typeof opts === 'object' && opts.eventID;
+    if (!id) {
+      id = 'pc-' + uuid();
+      var o2 = {};
+      if (opts && typeof opts === 'object') for (var k in opts) o2[k] = opts[k];
+      o2.eventID = id;
+      if (args[at + 1] === undefined || args[at + 1] === null) args[at + 1] = {};
+      args[at + 2] = o2;
+      try { if (args.length < at + 3) args.length = at + 3; } catch (e) {}
+    }
+    emit('pixel_event', { props: { event_name: String(args[at]).slice(0, 60), event_id: String(id).slice(0, 100),
+      custom: /Custom$/.test(method) } });
+  }
+  function wrapFbq(fn) {
+    if (typeof fn !== 'function' || fn.__pcWrap || typeof Proxy === 'undefined') return fn;
+    try {
+      // calls made before this script ran and still waiting in the Pixel stub's queue
+      if (typeof fn.callMethod !== 'function' && fn.queue && fn.queue.length) {
+        for (var i = 0; i < fn.queue.length; i++) { try { onPixelCall(fn.queue[i]); } catch (e) {} }
+      }
+    } catch (e) {}
+    return new Proxy(fn, {
+      apply: function (t, self, args) { try { onPixelCall(args); } catch (e) {} return Reflect.apply(t, self, args); },
+      get: function (t, k) { return k === '__pcWrap' ? true : t[k]; }
+    });
+  }
+  try {
+    var fbqHolder = wrapFbq(window.fbq);
+    // the Pixel may load after this script: wrap whatever is assigned to window.fbq later
+    Object.defineProperty(window, 'fbq', { configurable: true, enumerable: true,
+      get: function () { return fbqHolder; }, set: function (v) { fbqHolder = wrapFbq(v); } });
+  } catch (e) {}
+  // Matching parameters for CAPI: _fbp / _fbc cookies (fbc from the session's fbclid when missing); none in
+  // ask_first before consent. consent = a persistent id is in use.
+  function ctxExtra(ctx) {
+    ctx.consent = !!persistentId;
+    if (MODE === 'ask_first' && !persistentId) return ctx;
+    var fbp = getCookie('_fbp'), fbc = getCookie('_fbc');
+    if (!fbc && sess && sess.attr && sess.attr.fbclid) {
+      if (!sess.fbcTs) { sess.fbcTs = now(); saveSession(); }
+      fbc = 'fb.1.' + sess.fbcTs + '.' + sess.attr.fbclid;
+    }
+    if (fbp) ctx.fbp = String(fbp).slice(0, 200);
+    if (fbc) ctx.fbc = String(fbc).slice(0, 300);
+    return ctx;
+  }
+
   // ---- page_view ----
-  emit('page_view', { title: document.title });
+  push(pageView());
 
   // ---- frustration signals (metrics.md, "Frustration score"): network count, API errors, slow load ----
   var netCount = 0, mutations = 0, leaving = false, apiErrors = 0;

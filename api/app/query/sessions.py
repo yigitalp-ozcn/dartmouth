@@ -440,6 +440,7 @@ def run_query(f: Filters, event: str | None = None, measure: str = "count", brea
     date_e = day_bucket("e.ts", f, params) if granularity == "day" else "NULL::int"
     bd_e = f"NULLIF({FIELDS[breakdown]}, '')" if breakdown else "NULL::text"
     frm = "FROM events e JOIN sessions s ON s.id=e.session_id"
+    cond.append("e.type <> 'pixel_event'")  # internal (metrics.md, "Meta Pixel and Conversions API")
     sql = (f"SELECT {date_e} AS d, {bd_e} AS b, {m} AS v, count(DISTINCT e.session_id) AS n {frm} "
            f"WHERE {' AND '.join(cond)} GROUP BY 1,2 ORDER BY 1,2 LIMIT {MAX_ROWS}")
     rows = fetchall(sql, params)
@@ -459,7 +460,7 @@ def events_catalogue(f: Filters) -> list[dict]:
     rows = fetchall("SELECT e.type, count(*) AS count, max(e.ts) AS last_seen FROM events e "
                     "JOIN sessions s ON s.id=e.session_id "
                     f"WHERE e.site_id=%(s)s AND e.ts >= %(t0)s AND e.ts < %(t1)s AND {countable('s')} "
-                    "GROUP BY e.type ORDER BY count DESC",
+                    "AND e.type <> 'pixel_event' GROUP BY e.type ORDER BY count DESC",
                     {"s": f.site, "t0": t0, "t1": t1})
     return [{"type": r["type"], "count": r["count"], "last_seen": iso(r["last_seen"]),
              "is_goal": r["type"] in gtypes} for r in rows]

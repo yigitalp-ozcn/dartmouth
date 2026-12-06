@@ -135,7 +135,7 @@ def _base(f: Filters, s: dict, params: dict, pfx: str) -> str:
     need_ma = any(b in AD_DIMS for b in s["breakdown"]) or any(fl["field"] in AD_DIMS for fl in s["filters"])
     join = "LEFT JOIN meta_ads ma ON ma.site_id=s.site_id AND ma.id=NULLIF(s.ad_id, '') " if need_ma else ""
     return (f"SELECT {d} AS d, {', '.join(keys)}, e.session_id, e.visitor_id, {pv} AS pv "
-            f"FROM events e JOIN sessions s ON s.id=e.session_id {join}WHERE {' AND '.join(cond)}")
+            f"FROM events e JOIN sessions s ON s.id=e.session_id {join}WHERE e.type <> 'pixel_event' AND {' AND '.join(cond)}")
 
 
 def buckets(f: Filters, granularity: str) -> list[date]:

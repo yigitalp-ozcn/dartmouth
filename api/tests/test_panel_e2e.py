@@ -1762,3 +1762,103 @@ def test_final_faz3_visitor_quality():
         with conn() as c:
             c.execute("DELETE FROM sessions WHERE id=%s", (live_id,))
             c.execute("DELETE FROM alerts WHERE site_id='demo' AND key='e2e'")
+
+
+def test_final_faz4_pixel_and_capi():
+    """Faz 4: Ayarlar > Meta Pixel (sample Pixel, mapping, test event preview, the qualified-visit confirmation, last
+    payloads), Kampanyalar > Pixel sağlığı (statuses with numbers, the event table; the primary goal's Meta count equals
+    the measurement audit's), the Gizlilik card and the pixel alert in the bell."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample screens")
+    from app.db import conn
+    OUT.mkdir(parents=True, exist_ok=True)
+    with conn() as c:
+        c.execute("DELETE FROM alerts WHERE site_id='demo' AND kind='pixel' AND bucket='e2e'")
+        c.execute("INSERT INTO alerts (site_id,kind,key,bucket,data) VALUES ('demo','pixel','pixel_missing_pages','e2e',"
+                  "'{\"code\": \"pixel_missing_pages\"}'::jsonb)")
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 500 else None)
+
+            # Ayarlar > Meta Pixel
+            open_panel(page, "/settings?site=demo&tab=pixel")
+            tab = page.get_by_test_id("pixel-tab")
+            expect(tab).to_be_visible(timeout=20000)
+            expect(page.get_by_test_id("pixel-card")).to_contain_text("Lina Studio Pixel")
+            expect(page.get_by_test_id("pixel-card")).to_contain_text("Seçili")
+            expect(page.get_by_test_id("mapping-purchase").locator("select")).to_have_value("Purchase")
+            expect(page.get_by_test_id("mapping-purchase")).to_contain_text("offsite_conversion.fb_pixel_purchase")
+            assert page.get_by_test_id("mapping-purchase").get_by_test_id("mapping-conflict").count() == 0
+            expect(page.get_by_test_id("capi-outbox")).to_contain_text("Gönderilecekti")
+            page.wait_for_timeout(400)
+            page.screenshot(path=str(OUT / "faz4-settings-pixel.png"), full_page=True)
+
+            # Test event on the sample site: payload preview only
+            page.get_by_test_id("capi-test").click()
+            expect(page.get_by_test_id("capi-test-result")).to_contain_text("Örnek site", timeout=15000)
+            payload = page.get_by_test_id("capi-card").get_by_test_id("capi-payload")
+            expect(payload).to_contain_text('"action_source": "website"')
+            expect(payload).to_contain_text('"event_name": "PageView"')
+            # the last queued payloads: IP masked, hashed external_id, fbp
+            recent = page.get_by_test_id("capi-outbox").get_by_test_id("capi-payload").first
+            expect(recent).to_contain_text("external_id")
+            expect(recent).to_contain_text(".0\"")
+            recent.scroll_into_view_if_needed()
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(OUT / "faz4-payload.png"))
+
+            # the qualified-visit event asks for confirmation; cancelled here
+            page.get_by_test_id("capi-quality-toggle").click()
+            dlg = page.get_by_role("dialog")
+            expect(dlg).to_contain_text("Bu bir tahmindir")
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(OUT / "faz4-quality-confirm.png"))
+            dlg.get_by_role("button", name="Vazgeç").click()
+            expect(page.get_by_test_id("capi-quality-toggle")).not_to_be_checked()
+
+            # Kampanyalar > Pixel sağlığı
+            open_panel(page, "/campaigns?site=demo&meta_tab=pixel")
+            expect(page.get_by_test_id("pixel-health")).to_be_visible(timeout=30000)
+            expect(page.get_by_test_id("pixel-status-pixel_missing_pages")).to_contain_text("/checkout")
+            expect(page.get_by_test_id("pixel-status-pixel_blocked_high")).to_contain_text("Safari")
+            health = page.request.get(URL + "/api/meta/pixel-health", params={"site": "demo"}).json()
+            audit = page.request.get(URL + "/api/meta/measurement", params={"site": "demo"}).json()
+            primary = next(e for e in health["events"] if e["is_primary"])
+            audit_meta = sum(r["meta_count"] or 0 for r in audit["rows"])
+            assert primary["meta_reported"] == audit_meta, (primary["meta_reported"], audit_meta)
+            expect(page.get_by_test_id("pixel-meta-primary")).to_contain_text(f"{int(audit_meta)}")
+            expect(page.get_by_test_id("pixel-emq")).to_contain_text("Örnek sitede erişilemiyor")
+            page.wait_for_timeout(400)
+            page.screenshot(path=str(OUT / "faz4-pixel-health.png"), full_page=True)
+
+            # the agent answers "Meta neden az sayıyor?" from get_pixel_health (the e2e stub repeats the tool's numbers)
+            bar = page.get_by_test_id("agent-bar")
+            bar.get_by_role("textbox").fill("Meta neden az sayıyor?")
+            bar.get_by_role("textbox").press("Enter")
+            sheet = page.get_by_test_id("agent-sheet")
+            expect(sheet.get_by_test_id("agent-answer").last).to_contain_text("/checkout sayfasında Pixel yok", timeout=30000)
+            sheet.get_by_role("button", name="Ajan ne yaptı? (1)").click()
+            expect(sheet).to_contain_text("Pixel sağlığı okunuyor")
+            page.wait_for_timeout(600)
+            page.screenshot(path=str(OUT / "faz4-agent.png"))
+            page.keyboard.press("Escape")
+
+            # Gizlilik: what goes to Meta
+            open_panel(page, "/settings?site=demo&tab=privacy")
+            expect(page.get_by_test_id("privacy-meta")).to_contain_text("E-posta ve telefon hiçbir zaman")
+
+            # Bell: the pixel alert opens Pixel sağlığı
+            page.get_by_test_id("alert-bell").click()
+            item = page.get_by_role("link").filter(has_text="Bazı sayfalarda Pixel yok").first
+            item.click()
+            page.wait_for_url(lambda u: "/campaigns" in u and "meta_tab=pixel" in u)
+            expect(page.get_by_test_id("pixel-health")).to_be_visible(timeout=30000)
+            assert not errors, errors
+            browser.close()
+    finally:
+        with conn() as c:
+            c.execute("DELETE FROM alerts WHERE site_id='demo' AND kind='pixel' AND bucket='e2e'")

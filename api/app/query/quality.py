@@ -40,7 +40,7 @@ FRUSTRATION_TYPES = ("rage_click", "dead_click", "js_error", "api_error", "slow_
 CLICK_TYPES = ("click", "rage_click", "dead_click")
 # the tracker's own types and the standard commerce events: everything else is a custom event of the site
 BUILTIN = {"page_view", "click", "rage_click", "dead_click", "scroll", "js_error", "api_error", "slow_load", "form_start",
-           "form_submit", "form_abandon", "view_item", "add_to_cart", "begin_checkout", "add_payment_info", "purchase"}
+           "form_submit", "form_abandon", "view_item", "add_to_cart", "begin_checkout", "add_payment_info", "purchase", "pixel_event"}
 LANDINGS = ("home", "product", "blog", "cart", "other")
 SOURCES = ("meta", "google", "organic_social", "referral", "email", "direct")
 SOURCE_LABELS = {"meta": "Meta", "google": "Google", "organic_social": "Organik sosyal", "referral": "Yönlendiren site",
@@ -210,7 +210,7 @@ _RETURNING = ("EXISTS (SELECT 1 FROM sessions p WHERE p.site_id=s.site_id AND p.
 def _window_events(c, ids: list[str]) -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {i: [] for i in ids}
     for r in c.execute("SELECT e.session_id, e.type, e.ts, e.path, e.scroll_pct FROM events e JOIN sessions s ON "
-                       "s.id=e.session_id WHERE e.session_id = ANY(%(i)s) AND e.ts < s.started_at + make_interval(secs => %(w)s) "
+                       "s.id=e.session_id WHERE e.session_id = ANY(%(i)s) AND e.type <> 'pixel_event' AND e.ts < s.started_at + make_interval(secs => %(w)s) "
                        "ORDER BY e.session_id, e.ts, e.id", {"i": ids, "w": WINDOW_S}).fetchall():
         out[r["session_id"]].append(r)
     return out
@@ -327,6 +327,7 @@ def score_sessions(where_sql: str, params: dict, batch: int = 1000, now: datetim
             for r in rows:
                 by_site.setdefault(r["site_id"], []).append(r)
             writes = []
+            reached: dict[str, list] = {}
             for st, rs in by_site.items():
                 if st not in goals:
                     goals[st] = primary_goal(st)
@@ -334,9 +335,15 @@ def score_sessions(where_sql: str, params: dict, batch: int = 1000, now: datetim
                 vecs = _vectors(c, rs, goals[st], *meta[st])
                 for r, (sc, ver, why) in zip(rs, score_vectors(st, vecs)):
                     writes.append((sc, ver, Jsonb(why), now, r["id"]))
+                    if sc is not None and sc >= QUALIFIED_MIN["simple" if ver == 0 else "learned"]:
+                        reached.setdefault(st, []).append(
+                            (r["id"], sc, ver, r["started_at"] + timedelta(seconds=WINDOW_S)))
             with c.cursor() as cur:
                 cur.executemany("UPDATE sessions SET quality_score=%s, quality_model_version=%s, quality_reasons=%s, "
                                 "quality_at=%s WHERE id=%s", writes)
+            from ..meta import capi   # the qualified visit event (metrics.md); only when the site turned it on
+            for st, items in reached.items():
+                capi.enqueue_quality(st, [i for i in items if i[3] > now - timedelta(days=7)])
             done += len(rows)
             last = rows[-1]["id"]
 

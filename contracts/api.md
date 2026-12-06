@@ -331,6 +331,31 @@ Lost-money fields (`baseline_cvr` with its numerator `baseline_goals` and denomi
 ```
 Statuses follow metrics.md, “Measurement audit”. Without a mapping every row has `status: "no_mapping"`, `meta_count: null`, `diff: null` and `ratio: null`. While a session-only filter is active: `"available": false` and every row's `meta_count`, `our_goal_sessions`, `diff`, `ratio` and `status` are null. With no goal configured `goal` is null and `rows` is empty. Without synced data: `{"available": true, "goal": {…}, "rows": [], "counts": {"consistent": 0, "over": 0, "under": 0, "insufficient": 0, "no_mapping": 0}}`.
 
+## Meta Pixel and Conversions API (metrics.md, "Meta Pixel and Conversions API", "Pixel health")
+Writes on a sample site answer 403 for accounts (site isolation); the admin may change the sample's settings, which never
+reach Meta.
+- `GET /api/meta/pixels?site` → `{"pixels": [{"id", "name", "last_fired_time", "is_selected"}], "fetched_at"}` (stored).
+- `POST /api/meta/pixels/refresh {site}` fetches `adspixels` of the selected account (sample: the stored sample Pixel);
+  `POST /api/meta/pixels/select {site, pixel_id}`.
+- `GET /api/meta/capi?site` → `{"pixel": {id, name} | null, "token_set", "test_event_code", "enabled", "quality_event",
+  "is_sample", "can_send": token and pixel and not sample, "mappings": [{"source", "label", "kind": "event"|"goal",
+  "goal": {id, name, is_primary, meta_action_type} | null, "meta_event", "send_capi", "seen": events in 30 days,
+  "conflict": bool, "expected_action_types": [...]}], "outbox": {"pending", "sent", "failed", "preview", "skipped"},
+  "recent": [last 10 rows: {"event_name", "event_id", "event_time", "status", "source", "payload" (IP masked),
+  "response", "last_error"}]}`.
+- `PUT /api/meta/capi {site, token?, clear_token?, test_event_code?, enabled?, quality_event?, pixel_id?}`; the token is
+  never echoed. `PUT /api/meta/capi/mappings {site, rows: [{source, meta_event, send_capi}]}` (400 on an invalid
+  event name).
+- `POST /api/meta/capi/test {site}` → `{"sent": bool, "preview": bool, "payload", "events_received", "fbtrace_id",
+  "error"}`.
+- `GET /api/meta/pixel-health?site&from&to` → `{"status": "ok"|..., "statuses": [{"code", "numbers"}], "events":
+  [{"meta_event", "source", "ours", "goal_sessions", "pixel", "pixel_ratio", "capi": {status: n}, "meta_reported",
+  "action_type"}], "pages_without_pixel": [{"path", "page_views", "without", "share", "sessions"}], "not_loaded":
+  {"sessions", "base", "share", "by_browser": [{"key", "sessions", "base", "share"}], "by_device": [...]},
+  "dedup": {"matched", "base", "rate"}, "latency_s", "dataset_quality": {"available", "reason", "events": [...]},
+  "pixel": {id, name} | null, "low_data_min": 30}`.
+- Alerts: kind `pixel`, key = status code, data = the status numbers.
+
 ## Live-review compatibility additions
 
 These clarifications supersede the earlier generic labels and suggestion descriptions.
