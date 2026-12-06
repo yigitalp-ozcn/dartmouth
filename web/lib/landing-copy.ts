@@ -18,8 +18,8 @@ export const LANDING = {
     menu: "Menü",
   },
   solutions: [
-    { slug: "e-ticaret", title: "E-ticaret markaları", body: "Reklam bütçesinin nerede kaybolduğunu reklam bazında gör.", icon: "ShoppingBag" },
-    { slug: "ajanslar", title: "Sosyal medya ajansları", body: "Müşteri analizini saatler yerine dakikalarda bitir.", icon: "Users" },
+    { slug: "reklamverenler", title: "Küçük ve orta ölçekli reklamverenler", body: "Meta'ya bütçe ayırıyor ama analist tutamıyorsan: paranın nerede kaybolduğunu reklam bazında, TL olarak gör. Hedefin satış, form ya da kayıt olabilir.", icon: "Megaphone" },
+    { slug: "ajanslar", title: "Sosyal medya ajansları", body: "Birden çok reklamverenin hesabını yönetiyorsan: her müşterinin analizini saatler yerine dakikalarda bitir, sonucu kanıtla göster.", icon: "Users" },
   ],
   hero: {
     titleA: "Reklam paran",
@@ -163,7 +163,7 @@ export const LANDING = {
   },
   useCases: {
     title: "Kimler için?",
-    sub: "Meta'ya bütçe ayıran, analiz ekibi sınırlı ve sonucunu kanıtla anlatması gereken ekipler için.",
+    sub: "Meta'da reklam veren küçük ve orta ölçekli işletmeler ve onların reklamlarını yöneten ajanslar için. Analiz ekibin yoksa analistin biz oluruz.",
     more: "Detayları gör",
   },
   trust: {
@@ -238,7 +238,7 @@ export const LANDING = {
     company: "Şirket / marka",
     kind: "İşletme türü",
     kinds: [
-      { value: "ecommerce", label: "E-ticaret markası" },
+      { value: "ecommerce", label: "Reklamveren (marka / işletme)" },
       { value: "agency", label: "Sosyal medya / performans ajansı" },
       { value: "other", label: "Diğer" },
     ],
@@ -269,20 +269,20 @@ export const SOLUTIONS: Record<string, {
   solutionTitle: string; solutions: { title: string; body: string }[]; resultTitle: string;
   results: { title: string; body: string }[]; ctaTitle: string; ctaBody: string;
 }> = {
-  "e-ticaret": {
-    eyebrow: "E-ticaret markaları",
+  reklamverenler: {
+    eyebrow: "Küçük ve orta ölçekli reklamverenler",
     title: "Reklam bütçen nerede kayboluyor: reklamda mı, sitede mi?",
-    sub: "Meta reklamın tıklama getiriyor ama satış gelmiyorsa, sorunun reklamda mı sitede mi olduğunu tahmin etmek zorunda değilsin.",
+    sub: "Meta'ya her ay bütçe ayırıyorsun ama analiz ekibin yok. Reklam tıklama getiriyor ama satış, form ya da kayıt gelmiyorsa, sorunun reklamda mı sitede mi olduğunu tahmin etmek zorunda değilsin.",
     problemTitle: "Bugün ne oluyor?",
     problems: [
-      { title: "Tıklama var, satış yok", body: "Reklam paneli iyi görünüyor; site analitiği sadece sayfa görüntülemesi söylüyor. Arada ne olduğu belirsiz." },
-      { title: "Yanlış kitle mi, kötü sayfa mı?", body: "Hedeflediğin müşteriyle sitene gelen müşteri farklı olabilir; bunu görecek araç ve analist yok." },
-      { title: "Meta ile site uyuşmuyor", body: "Meta'nın saydığı satın almalarla sitedeki siparişler tutmaz; işe yarayan reklam yanlışlıkla kapatılabilir." },
+      { title: "Tıklama var, sonuç yok", body: "Reklam paneli iyi görünüyor; site analitiği sadece sayfa görüntülemesi söylüyor. Satışın ya da formun neden gelmediği belirsiz." },
+      { title: "Yanlış kitle mi, kötü sayfa mı?", body: "Hedeflediğin müşteriyle sitene gelen müşteri farklı olabilir; küçük bir ekipte bunu görecek araç ve analist yok." },
+      { title: "Meta ile site uyuşmuyor", body: "Meta'nın saydığı dönüşümlerle sitedeki sipariş ve başvurular tutmaz; işe yarayan reklam yanlışlıkla kapatılabilir." },
     ],
     solutionTitle: `${BRAND} ile`,
     solutions: [
       { title: "Reklam bazında kaybedilen para", body: "Her reklamın, diğerlerinin ortalaması kadar dönüştürseydi getireceği sonuçla farkı TL olarak görünür; reklamlar kayba göre sıralanır." },
-      { title: "Ziyaretçi kalite skoru", body: "Reklamın getirdiği ziyaretçilerin satın almaya ne kadar yakın olduğunu gör; sorun kitlede mi sayfada mı, ayır." },
+      { title: "Ziyaretçi kalite skoru", body: "Reklamın getirdiği ziyaretçilerin satın almaya ya da form doldurmaya ne kadar yakın olduğunu gör; sorun kitlede mi sayfada mı, ayır." },
       { title: "Yapay zekâ analisti", body: "“Bu reklam neden satmıyor?” diye sor; ajan veriye bakar, hipotezini sınar ve kanıt oturumlarıyla öneri getirir." },
       { title: "Ölçüm denetimi", body: "Meta sayımını sitedeki gerçek hedeflerle karşılaştır; Pixel ya da Conversions API sorunlarını yakala." },
     ],
@@ -292,7 +292,7 @@ export const SOLUTIONS: Record<string, {
       { title: "Daha hızlı düzeltme", body: "Geliştirici ekibine tahmin değil, izlenebilir oturum ve hata grubu gönderirsin." },
       { title: "Güvenilir rakamlar", body: "Raporladığın dönüşüm, sitende gerçekten olanla aynı olur." },
     ],
-    ctaTitle: "Mağazanda ne olduğunu görmeye hazır mısın?",
+    ctaTitle: "Reklamından sonra sitende ne olduğunu görmeye hazır mısın?",
     ctaBody: "Siteni dakikalar içinde bağla ya da ekibimizden detaylı bilgi al.",
   },
   ajanslar: {

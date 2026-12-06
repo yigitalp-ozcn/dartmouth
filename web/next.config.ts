@@ -15,6 +15,10 @@ const nextConfig: NextConfig = {
   // instead of Next's default 30 s, which cut long investigations off with an empty answer.
   compress: false,
   experimental: { proxyTimeout: 200_000 },
+  // The first solution page used to be e-commerce only; keep its old links working.
+  async redirects() {
+    return [{ source: "/cozumler/e-ticaret", destination: "/cozumler/reklamverenler", permanent: true }];
+  },
   async rewrites() {
     const api = (process.env.INTERNAL_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
     return [
