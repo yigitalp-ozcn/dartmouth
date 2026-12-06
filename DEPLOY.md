@@ -67,7 +67,7 @@ python -m app.maintenance.demo_account --email demo@gmail.com --password demo --
 ```
 
 Her deploy'dan sonra çalışır ve aynı sonucu verir: site yoksa oluşturur, örnek veri yoksa ya da en yeni oturumu bir
-günden eskiyse veriyi bugüne göre yeniden üretir (yaklaşık 1 dakika), hesabı oluşturur ya da şifresini sıfırlar ve
+günden eskiyse 90 günlük örnek veriyi bugüne göre yeniden üretir (yaklaşık 2–3 dakika), hesabı oluşturur ya da şifresini sıfırlar ve
 siteyi bu hesaba verir. Site örnek site olarak kalır: Meta'ya istek atmaz, başka hesaplara salt okunur görünür.
 Hesap sitenin sahibi olduğu için şifreyi bilen ayarları değiştirebilir; sunumdan sonra komutu kaldırıp şifreyi
 değiştirmek için aynı komutu başka `--password` ile çalıştır. Oturum kayıtları için `/data/templates` şablonları

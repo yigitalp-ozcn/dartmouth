@@ -59,6 +59,35 @@ TITLES = {"/": "Lina Studio", "/products/kaban": "Kış Kabanı", "/products/tri
           "/checkout": "Ödeme", "/thanks": "Teşekkürler", "/blog/kis-kombinleri": "Kış kombinleri"}
 HOUR_W = [1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 6, 7, 8, 8, 7, 7, 7, 8, 9, 10, 11, 11, 8, 4]
 
+# ---------------- 90-day history (sample-scenario.md, "90-day history") ----------------
+# Days 28..89 before the run date come from their own random streams, so the last 28 days keep every number. Each
+# problem of the story starts on a fixed number of days before the run date (inclusive); one was fixed in the past.
+HISTORY_DAYS = 62                 # 28 + 62 = 90 days in all
+HIST_SEED, HIST_JOURNEY_SEED = 4343, 4444
+HIST_PREFIX = "sh-"               # history session ids (sort after the "s-" ids: recordings keep their sessions)
+SIZE_CHART_BREAK = 42             # a site update: the mobile size chart starts covering "Sepete ekle" (video ad)
+AD4_DOUBLE_FROM = 38              # a GTM change: the returning-shoppers ad fires Purchase twice
+TRIKO_PIXEL_FROM = 33             # a theme change drops the Pixel from the knitwear checkout
+SAFARI_ERR_FROM = 29              # checkout.js validate error on desktop Safari
+PAY_OUTAGE = (70, 57)             # payment provider answers 502 from 70 to 57 days ago, then it was fixed
+PAY_ERR_RATE = 0.55
+PROMO = (84, 78)                  # season opening week: traffic x1.6
+PROMO_LIFT = 1.6
+HEALTHY_AD1 = dict(rage=0.0, chart={"mobile": 0.5, "desktop": 0.35}, atc_chart=0.36,
+                   atc_nochart={"mobile": 0.14, "desktop": 0.3}, mob_pu=0.35)
+
+
+def timeline(P: dict, off: int | None) -> dict:
+    """A history profile as it was `off` days before the run date (None: the last 28 days, unchanged)."""
+    if off is None:
+        return P
+    P = dict(P, safari_err=off <= SAFARI_ERR_FROM)
+    if P.get("rage") and off > SIZE_CHART_BREAK:
+        P.update(HEALTHY_AD1)
+    if PAY_OUTAGE[1] <= off <= PAY_OUTAGE[0]:
+        P["pay_err"] = PAY_ERR_RATE
+    return P
+
 
 def wchoice(rng, pairs):
     tot = sum(w for _, w in pairs)
@@ -182,7 +211,13 @@ def sim(rng, P, device, browser, os_):
     add("begin_checkout", "/cart", 0.2, props={"value": PRICE[land if land in PRICE else "/products/kaban"]})
     pageview("/checkout", 0.5)
     add("add_payment_info", "/checkout", rng.uniform(8, 25))
-    if device == "desktop" and browser == "Safari" and rng.random() < 0.75:
+    if P.get("pay_err") and rng.random() < P["pay_err"]:   # history only: the payment provider outage
+        add("api_error", "/checkout", rng.uniform(1, 4), props={"status": 502, "method": "POST", "path": "/api/payment/init"})
+        add("js_error", "/checkout", 0.3, props={"message": "PaymentError: Ödeme sağlayıcısı yanıt vermedi (502)",
+                                                 "file": "/static/payment.js", "line": 64})
+        st["err"] = True
+        pu = 0.04
+    if P.get("safari_err", True) and device == "desktop" and browser == "Safari" and rng.random() < 0.75:
         add("js_error", "/checkout", rng.uniform(0.5, 3),
             props={"message": "TypeError: Cannot read properties of undefined (reading 'validate')",
                    "file": "/static/checkout.js", "line": 218})
@@ -231,7 +266,7 @@ def pick_client(rng, P, device):
 
 
 # ---------------- run ----------------
-def generate(now: datetime | None = None) -> dict:
+def generate(now: datetime | None = None, history: bool = True) -> dict:
     """Pure deterministic scenario generation; no database or filesystem changes."""
     rng = random.Random(42)
     now = (now or datetime.now(UTC)).astimezone(UTC)
@@ -262,9 +297,9 @@ def generate(now: datetime | None = None) -> dict:
     visitors: dict[str, dict] = {}
     pool: dict[str, list[str]] = {"mobile": [], "tablet": [], "desktop": []}
     sessions, events = [], []
-    def emit(rng, start, P, vid, device, browser, os_, screen_w, in_app):
+    def emit(rng, start, P, vid, device, browser, os_, screen_w, in_app, prefix="s-"):
         evs, st = sim(rng, P, device, browser, os_)
-        sid = f"s-{rng.getrandbits(64):016x}"
+        sid = f"{prefix}{rng.getrandbits(64):016x}"
         ad = P.get("ad")
         if ad:
             source, medium, ref = "meta", "paid_social", rng.choice(["https://l.instagram.com/", "https://m.facebook.com/"])
@@ -296,47 +331,81 @@ def generate(now: datetime | None = None) -> dict:
                            e.get("page_h"), e.get("scroll_pct"), json.dumps(props)))
 
 
-    for start, key in plan:
-        P = PROFILES[key]
-        device = pick_device(rng, P)
-        reuse = rng.random() < (0.35 if key == "ad4" else 0.10)
-        if reuse and pool[device]:
-            vid = rng.choice(pool[device])
-            v = visitors[vid]
-            browser, os_, screen_w, in_app = v["browser"], v["os"], v["screen_w"], v["in_app"]
-        else:
-            browser, os_, screen_w, in_app = pick_client(rng, P, device)
-            vid = f"v-{rng.getrandbits(64):016x}"
-            visitors[vid] = dict(first_seen=start, first_ad=P.get("ad"), first_source=None, browser=browser, os=os_,
-                                 screen_w=screen_w, in_app=in_app)
-            pool[device].append(vid)
-        emit(rng, start, P, vid, device, browser, os_, screen_w, in_app)
+    def simulate(rng, plan, pool, offs=None, vprefix="v-", sprefix="s-"):
+        for start, key in plan:
+            off = offs(start) if offs else None
+            P = timeline(PROFILES[key], off)
+            device = pick_device(rng, P)
+            reuse = rng.random() < (0.35 if key == "ad4" else 0.10)
+            if reuse and pool[device]:
+                vid = rng.choice(pool[device])
+                v = visitors[vid]
+                browser, os_, screen_w, in_app = v["browser"], v["os"], v["screen_w"], v["in_app"]
+            else:
+                browser, os_, screen_w, in_app = pick_client(rng, P, device)
+                vid = f"{vprefix}{rng.getrandbits(64):016x}"
+                visitors[vid] = dict(first_seen=start, first_ad=P.get("ad"), first_source=None, browser=browser, os=os_,
+                                     screen_w=screen_w, in_app=in_app)
+                pool[device].append(vid)
+            emit(rng, start, P, vid, device, browser, os_, screen_w, in_app, sprefix)
+
+    simulate(rng, plan, pool)
 
     # 2b) multi-session journeys from a second random stream (sample-scenario.md, "Multi-session journeys"): the
     # sessions above keep their numbers. First visit from a Meta ad, a return 1-5 days later directly, through Google
     # or through an ad; about a third of the returns buy.
-    jrng = random.Random(4242)
     back = dict(PROFILES["ad4"], landing=[("/", 30), ("/products/kaban", 50), ("/products/triko", 20)], nav_p=0.8,
                 bounce=0.05, atc_chart=0.6, atc_nochart={"mobile": 0.6, "desktop": 0.6}, co=0.85, co_d=0.85, pu=0.75, pu_d=0.75)
-    for d in days:
-        for _ in range(4):
-            P = PROFILES[wchoice(jrng, [("ad1", 50), ("ad2", 25), ("ad3", 25)])]
-            start = datetime(d.year, d.month, d.day, tzinfo=UTC) + timedelta(
-                seconds=wchoice(jrng, list(enumerate(HOUR_W))) * 3600 + jrng.uniform(0, 3600))
-            ret = start + timedelta(days=jrng.randint(1, 5), seconds=jrng.uniform(-3 * 3600, 3 * 3600))
-            how = wchoice(jrng, [("direct", 40), ("google", 35), ("ad", 25)])
-            ret_ad = wchoice(jrng, [(AD1, 2), (AD2, 1), (AD4, 1)])
-            device = pick_device(jrng, P)
-            browser, os_, screen_w, in_app = pick_client(jrng, P, device)
-            vid = f"j-{jrng.getrandbits(64):016x}"
-            if start > now - timedelta(minutes=10):
-                continue
-            visitors[vid] = dict(first_seen=start, first_ad=P["ad"], first_source=None, browser=browser, os=os_,
-                                 screen_w=screen_w, in_app=in_app)
-            emit(jrng, start, P, vid, device, browser, os_, screen_w, in_app)
-            if ret <= now - timedelta(minutes=10):
-                RP = dict(back, ad=ret_ad) if how == "ad" else dict(back, ad=None, source=how)
-                emit(jrng, ret, RP, vid, device, browser, os_, screen_w, in_app)
+
+    def journeys(jrng, jdays, limit, offs=None, vprefix="j-", sprefix="s-"):
+        for d in jdays:
+            for _ in range(4):
+                key = wchoice(jrng, [("ad1", 50), ("ad2", 25), ("ad3", 25)])
+                start = datetime(d.year, d.month, d.day, tzinfo=UTC) + timedelta(
+                    seconds=wchoice(jrng, list(enumerate(HOUR_W))) * 3600 + jrng.uniform(0, 3600))
+                P = timeline(PROFILES[key], offs(start) if offs else None)
+                ret = start + timedelta(days=jrng.randint(1, 5), seconds=jrng.uniform(-3 * 3600, 3 * 3600))
+                how = wchoice(jrng, [("direct", 40), ("google", 35), ("ad", 25)])
+                ret_ad = wchoice(jrng, [(AD1, 2), (AD2, 1), (AD4, 1)])
+                device = pick_device(jrng, P)
+                browser, os_, screen_w, in_app = pick_client(jrng, P, device)
+                vid = f"{vprefix}{jrng.getrandbits(64):016x}"
+                if start > limit:
+                    continue
+                visitors[vid] = dict(first_seen=start, first_ad=P["ad"], first_source=None, browser=browser, os=os_,
+                                     screen_w=screen_w, in_app=in_app)
+                emit(jrng, start, P, vid, device, browser, os_, screen_w, in_app, sprefix)
+                if ret <= limit:
+                    RP = dict(back, ad=ret_ad) if how == "ad" else dict(back, ad=None, source=how)
+                    emit(jrng, ret, timeline(RP, offs(ret) if offs else None), vid, device, browser, os_, screen_w,
+                         in_app, sprefix)
+
+    journeys(random.Random(4242), days, now - timedelta(minutes=10))
+
+    # 3) 90-day history (sample-scenario.md, "90-day history"): days 28..89 before the run date. A history session
+    # starts at least 3 hours before the 28-day window, so its Istanbul-local day (Meta insights) never shares a day
+    # with the window and the window keeps every number.
+    if history:
+        window = datetime(days[0].year, days[0].month, days[0].day, tzinfo=UTC)
+        cut = window - timedelta(hours=3, seconds=1)
+        hdays = [today - timedelta(days=27 + HISTORY_DAYS - i) for i in range(HISTORY_DAYS)]
+
+        def offs(ts):
+            return (today - ts.date()).days
+
+        hrng = random.Random(HIST_SEED)
+        hplan = []
+        for key, P in PROFILES.items():
+            for d in hdays:
+                off = (today - d).days
+                base = P["prev"] * (1.0 if key == "ad1" else 1.3) * (PROMO_LIFT if PROMO[1] <= off <= PROMO[0] else 1.0)
+                n = max(0, round(base * (1.18 if d.weekday() >= 5 else 1.0) * hrng.gauss(1.0, 0.08)))
+                for _ in range(n):
+                    sec = wchoice(hrng, list(enumerate(HOUR_W))) * 3600 + hrng.uniform(0, 3600)
+                    hplan.append((datetime(d.year, d.month, d.day, tzinfo=UTC) + timedelta(seconds=sec), key))
+        hplan = sorted((p for p in hplan if p[0] <= cut), key=lambda x: (x[0], x[1]))
+        simulate(hrng, hplan, {"mobile": [], "tablet": [], "desktop": []}, offs, "vh-", HIST_PREFIX)
+        journeys(random.Random(HIST_JOURNEY_SEED), hdays, cut, offs, "jh-", HIST_PREFIX)
 
     return {"as_of": now, "visitors": visitors, "sessions": sessions, "events": events}
 
@@ -392,7 +461,7 @@ def write_generated(data: dict, c) -> dict:
             cp.write_row(r)
     c.execute("DELETE FROM meta_oauth_states WHERE site_id=%s", (SITE,))
     from .meta_demo import seed_meta
-    seed_meta(False, connection=c)
+    seed_meta(False, connection=c, now=data.get("as_of"))
     from .pixel_demo import seed_pixel
     seed_pixel(c, data.get("as_of"))   # sample Pixel and CAPI previews (sample-scenario.md)
     return {"sessions": len(sessions), "events": len(events), "visitors": len(visitors), "old_synthetic_ids": old}
@@ -417,6 +486,8 @@ def run(verbose: bool = True, now: datetime | None = None) -> dict:
     remove_old_synthetic_files(result.pop("old_synthetic_ids"), [r[0] for r in data["sessions"]])
     from ..query.frustration import rescore_all
     result["scored"] = rescore_all(SITE)   # closed demo sessions get their frustration score now, not after 5 minutes
+    from .history import train_history
+    result["quality_history"] = train_history(data["as_of"])   # weekly model history (sample-scenario.md)
     from ..query.quality import score_site
     result["quality"] = score_site(SITE)   # visitor quality: scored, and the sample model trained (metrics.md)
     result["seconds"] = time.time() - t_start

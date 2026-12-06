@@ -1,6 +1,6 @@
 """Demo account (api.md, "Accounts"; DEPLOY.md, "Demo hesabı"): one account that owns the sample site `demo`, so a
 presentation logs in with e-mail and password and sees every screen filled with the sample scenario
-(contracts/sample-scenario.md: the losing video ad, measurement audit, funnel drop, frustration, errors, visitor
+(contracts/sample-scenario.md, 90 days with a dated history: the losing video ad, measurement audit, funnel drop, frustration, errors, visitor
 quality, Meta Pixel and CAPI previews). Preview by default; --apply writes.
 
   python -m app.maintenance.demo_account --email demo@gmail.com --password demo            # preview

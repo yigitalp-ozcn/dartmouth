@@ -1,7 +1,9 @@
 """Sample Pixel and Conversions API data for the demo site (contracts/sample-scenario.md, "Pixel and Conversions API").
 
 Derived from the seeded synthetic sessions with its own random stream (seed 4040), so the sessions and events above
-keep their numbers. Never talks to Meta: the sample Pixel has no token and the CAPI rows are previews built by the
+keep their numbers; the 90-day history's sessions (sample-scenario.md, "90-day history") come after the last 28 days'
+sessions in the stream, so those keep their numbers too, and the knitwear checkout and the double Purchase start on
+their story day. Never talks to Meta: the sample Pixel has no token and the CAPI rows are previews built by the
 same payload code as a real site's."""
 import hashlib
 import json
@@ -11,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from psycopg.types.json import Jsonb
 
 from ..meta import capi
-from .gen import AD4, SITE
+from .gen import AD4, AD4_DOUBLE_FROM, HIST_PREFIX, SITE, TRIKO_PIXEL_FROM
 
 UTC = timezone.utc
 PIXEL_ID = "100000000000777"
@@ -49,7 +51,8 @@ def seed_pixel(c, now: datetime | None = None) -> dict:
               "s.id=x.session_id AND NOT s.is_synthetic)", (SITE,))
 
     sessions = c.execute("SELECT id, visitor_id, started_at, landing_path, browser, ad_id, fbclid, is_bot, is_test "
-                         "FROM sessions WHERE site_id=%s AND is_synthetic ORDER BY started_at, id", (SITE,)).fetchall()
+                         "FROM sessions WHERE site_id=%s AND is_synthetic ORDER BY id LIKE %s, started_at, id",
+                         (SITE, HIST_PREFIX + "%")).fetchall()
     mapped = tuple(capi.DEFAULT_MAPPINGS)
     evs: dict[str, list] = {}
     for r in c.execute("SELECT id, session_id, ts, type, path, props FROM events WHERE site_id=%s AND type = ANY(%s) "
@@ -62,7 +65,9 @@ def seed_pixel(c, now: datetime | None = None) -> dict:
     since = now - timedelta(days=CAPI_DAYS)
     for s in sessions:
         blocked = s["browser"] == "Safari" and rng.random() < SAFARI_BLOCKED
-        triko = (s["landing_path"] or "").startswith("/products/triko")
+        off = (now.date() - s["started_at"].astimezone(UTC).date()).days
+        triko = (s["landing_path"] or "").startswith("/products/triko") and off <= TRIKO_PIXEL_FROM
+        double = s["ad_id"] == AD4 and off <= AD4_DOUBLE_FROM
         fbp = f"fb.1.{int(s['started_at'].timestamp() * 1000)}.{rng.getrandbits(31)}"
         fbc = f"fb.1.{int(s['started_at'].timestamp() * 1000)}.{s['fbclid']}" if s["fbclid"] else None
         present_by_pv: dict[str, bool] = {}
@@ -78,7 +83,7 @@ def seed_pixel(c, now: datetime | None = None) -> dict:
             name = capi.DEFAULT_MAPPINGS[e["type"]]
             eid = _id(s["id"], e["id"])
             twins[(e["id"],)] = eid
-            fire = [eid] + ([_id(s["id"], e["id"], "dup")] if name == "Purchase" and s["ad_id"] == AD4 else [])
+            fire = [eid] + ([_id(s["id"], e["id"], "dup")] if name == "Purchase" and double else [])
             for k, fid in enumerate(fire):   # the returning-shoppers ad fires Purchase twice (sample-scenario.md)
                 pixel_rows.append((SITE, s["id"], s["visitor_id"], e["ts"] + timedelta(milliseconds=300 + 400 * k),
                                    "pixel_event", e["path"], s["ad_id"],

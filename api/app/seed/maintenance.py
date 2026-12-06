@@ -235,6 +235,8 @@ def apply_manifest(plan):
         result["scored"] = rescore_all(SITE)
         done.append("frustration scores computed")
         step = "visitor quality"
+        from .history import train_history
+        result["quality_history"] = train_history(as_of)   # weekly model history (sample-scenario.md)
         from ..query.quality import score_site
         result["quality"] = score_site(SITE)
         done.append("visitor quality scored and model trained")
