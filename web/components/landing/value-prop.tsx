@@ -15,7 +15,7 @@ const KIND: Record<string, { icon: LucideIcon; active: string; tile: string }> =
   done: { icon: BadgeCheck, active: "border-emerald-200 bg-emerald-50", tile: "bg-emerald-100 text-emerald-600" },
 };
 
-/** Revois' reasoning feed, as the investigation agent: steps light up one by one, finished ones fade. */
+/** The agent's reasoning feed: steps light up one by one, finished ones fade. */
 function AgentFeed() {
   const [step, setStep] = useState(0);
   useEffect(() => {
@@ -23,7 +23,7 @@ function AgentFeed() {
     return () => clearTimeout(t);
   }, [step]);
   return (
-    <div className="relative h-[460px] overflow-hidden rounded-3xl border border-zinc-200 bg-white p-6 shadow-[0_20px_60px_rgba(24,24,27,0.08)]">
+    <div className="relative h-[580px] overflow-hidden rounded-3xl border border-zinc-200 bg-white p-6 shadow-[0_20px_60px_rgba(24,24,27,0.08)]">
       <div className="flex items-center gap-2 text-sm font-semibold text-zinc-900">
         <span className="flex size-7 items-center justify-center rounded-lg bg-gradient-to-br from-brand to-brand-amber text-white"><Sparkles className="size-4" /></span>
         {V.feedTitle}
@@ -64,9 +64,10 @@ export function ValueProp() {
     <section id="urun" className="scroll-mt-24 bg-stone-50 py-24">
       <div className="container mx-auto grid items-center gap-16 px-4 md:px-6 lg:grid-cols-2">
         <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.5 }}>
-          <h2 className="text-4xl font-bold tracking-tight text-zinc-900 md:text-5xl">{V.title}</h2>
+          <p className="font-mono text-xs font-medium tracking-[0.12em] text-brand uppercase">{V.eyebrow}</p>
+          <h2 className="mt-3 text-4xl font-bold tracking-tight text-zinc-900 md:text-5xl">{V.title}</h2>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-zinc-600">{V.body}</p>
-          <ul className="mt-10 space-y-6">
+          <ul className="mt-10 space-y-5">
             {V.points.map((p) => (
               <li key={p.title} className="flex gap-4">
                 <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-orange-100"><Check className="size-4 text-brand" strokeWidth={2.5} /></span>

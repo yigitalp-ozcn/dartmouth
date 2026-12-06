@@ -7,7 +7,7 @@ import { ContactSection } from "./contact-section";
 
 const fade = { initial: { opacity: 0, y: 20 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true }, transition: { duration: 0.5 } };
 
-/** Solution page: hero -> problem -> solution -> result -> "Detaylı bilgi al" (Revois use-case layout). */
+/** Solution page: hero -> problem -> solution -> result -> "Detaylı bilgi al" (Adnostic use-case layout). */
 export function UseCaseLayout({ slug }: { slug: string }) {
   const s = SOLUTIONS[slug];
   return (
@@ -47,7 +47,7 @@ export function UseCaseLayout({ slug }: { slug: string }) {
       <section className="bg-stone-50 py-24">
         <div className="container mx-auto px-4 md:px-6">
           <h2 className="text-center text-3xl font-bold tracking-tight text-zinc-900 md:text-4xl">{s.solutionTitle}</h2>
-          <div className="mx-auto mt-12 grid max-w-5xl gap-4 md:grid-cols-3">
+          <div className="mx-auto mt-12 grid max-w-6xl gap-4 md:grid-cols-2 lg:grid-cols-4">
             {s.solutions.map((p, i) => (
               <motion.div key={p.title} {...fade} transition={{ duration: 0.5, delay: i * 0.08 }}
                 className="relative overflow-hidden rounded-3xl border border-zinc-700 bg-gradient-to-br from-zinc-900 to-zinc-800 p-7 text-white">

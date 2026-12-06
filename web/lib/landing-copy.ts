@@ -1,11 +1,11 @@
 // Landing page and solution pages: every user-facing Turkish string lives here (design.md "Landing").
-// Prices are placeholders until pricing is decided: search for PLACEHOLDER.
+// Rule: claim only what the panel actually does (README "Özellikler"). Prices follow the pitch deck.
 import { BRAND } from "./copy";
 
 export const LANDING = {
   meta: {
-    title: `${BRAND} — Reklamdan sonra ne olduğunu gör`,
-    description: "Meta reklam harcamanı sitedeki gerçek ziyaretçi davranışına bağla: hangi reklamın para kaybettirdiğini, ziyaretçinin nerede takıldığını ve nedenini tek panelde gör.",
+    title: `${BRAND} — Reklam paran nerede kayboluyor?`,
+    description: "Meta reklam verini sitedeki ziyaretçi davranışıyla birleştiren yapay zekâ destekli reklam analitiği: sorunun reklamda mı, sitede mi, ölçümde mi olduğunu bulur ve neyi değiştireceğini söyler.",
   },
   nav: {
     product: "Ürün",
@@ -18,72 +18,126 @@ export const LANDING = {
     menu: "Menü",
   },
   solutions: [
-    { slug: "e-ticaret", title: "E-ticaret markaları", body: "Sepetten ödemeye kaybı reklam bazında gör.", icon: "ShoppingBag" },
+    { slug: "e-ticaret", title: "E-ticaret markaları", body: "Reklam bütçesinin nerede kaybolduğunu reklam bazında gör.", icon: "ShoppingBag" },
     { slug: "ajanslar", title: "Sosyal medya ajansları", body: "Müşteri analizini saatler yerine dakikalarda bitir.", icon: "Users" },
   ],
   hero: {
-    titleA: "Reklama tıklayan ziyaretçi sitende",
-    titleB: "ne yaşıyor?",
-    sub: `${BRAND}, Meta reklam harcamanı sitedeki gerçek davranışa bağlar: hangi reklamın para kaybettirdiğini, ziyaretçinin nerede takıldığını ve nedenini tek panelde gösterir.`,
+    titleA: "Reklam paran",
+    titleB: "nerede kayboluyor?",
+    sub: `${BRAND}, Meta reklam verini sitedeki ziyaretçi davranışıyla birleştirir. Sorunun reklamda mı, sitede mi, ölçümde mi olduğunu bulur ve neyi değiştireceğini söyler.`,
     primary: "Ücretsiz başla",
     secondary: "Detaylı bilgi al",
     note: "Kurulum tek satır kod · Meta'da yalnızca okuma izni",
     demo: {
-      ad: "Meta reklamı · Yaz koleksiyonu %30",
-      page: "/urun/keten-gomlek",
-      live: "Canlı oturum",
-      events: [
-        { t: "00:02", text: "Reklamdan ürün sayfasına geldi", tone: "muted" },
-        { t: "00:09", text: "Beden tablosunu açtı", tone: "muted" },
-        { t: "00:21", text: "Sepete ekledi", tone: "success" },
-        { t: "00:34", text: "“Ödemeye geç” butonuna 4 kez tıkladı", tone: "warning" },
-        { t: "00:36", text: "JS hatası: ödeme formu yüklenmedi", tone: "danger" },
-        { t: "00:41", text: "Siteden çıktı", tone: "danger" },
+      agent: `${BRAND} ajanı`,
+      live: "Veri analisti",
+      question: "Bu hafta reklamdan neden satış gelmedi?",
+      thinking: "Analiz ediyor…",
+      thought: (n: number) => `${n} adımda analiz etti`,
+      steps: [
+        { icon: "Megaphone", text: "Reklam metrikleri alındı", meta: "12 reklam · son 7 gün" },
+        { icon: "Filter", text: "En zayıf huni adımı bulundu", meta: "Ürün → Sepet" },
+        { icon: "Smartphone", text: "Cihaz kırılımına bakıldı", meta: "mobilde düşüş" },
+        { icon: "FlaskConical", text: "Kohort testi", meta: "hipotez doğrulandı" },
       ],
-      score: "Hayal kırıklığı skoru",
-      states: ["Kaydediliyor", "Sinyal bulundu", "Etki hesaplandı"],
-      loss: "Bu sorunun bu reklamdaki payı",
-      lossValue: "≈ ₺1.840 / gün",
+      answer: "Reklam hızlı alışveriş vadediyor, ama mobilde ziyaretçilerin çoğu beden seçimi adımında çıkıyor.",
+      diagnosisLabel: "Sorunun yeri",
+      diagnosis: ["Reklam", "Site", "Ölçüm"],
+      diagnosisActive: 1,
+      recs: ["Beden seçimini sadeleştir.", "Reklam mesajını sayfayla uyumlu yap."],
+      approve: "Onayına sunuldu",
+      input: "Ajana bir soru sor…",
     },
   },
   strip: [
-    { icon: "PlayCircle", title: "Oturum kayıtları", body: "Ziyaretçinin ekranını olduğu gibi izle." },
-    { icon: "Gauge", title: "Hayal kırıklığı skoru", body: "Öfke tıklaması, hata ve yavaşlık tek skorda." },
-    { icon: "Megaphone", title: "Meta entegrasyonu", body: "Salt okunur; reklamlarına dokunmaz." },
-    { icon: "Sparkles", title: "Yapay zekâ analisti", body: "Bulguyu kanıt oturumlarıyla getirir." },
-    { icon: "Flame", title: "Isı haritaları", body: "Tıklama ve kaydırma, cihaz bazında." },
-    { icon: "ShieldCheck", title: "KVKK uyumlu", body: "Form alanları kaynağında maskelenir." },
+    { icon: "Sparkles", title: "Yapay zekâ analisti", body: "Sorunu bulur, veriyle sınar, öneri yazar." },
+    { icon: "Target", title: "Ziyaretçi kalite skoru", body: "İlk 60 saniyeden satın alma olasılığı." },
+    { icon: "Wallet", title: "Kaybedilen para", body: "Her reklamın boşa giden harcaması, TL olarak." },
+    { icon: "Scale", title: "Ölçüm denetimi", body: "Meta'nın saydığı ile sitende olan yan yana." },
+    { icon: "PlayCircle", title: "Oturum kayıtları", body: "Kanıt oturumlarını ve ısı haritalarını izle." },
+    { icon: "ShieldCheck", title: "Salt okunur, KVKK uyumlu", body: "Reklamlarına dokunmaz; kişisel veri maskelenir." },
   ],
-  value: {
-    title: "Tıklamadan sonrası artık kara kutu değil.",
-    body: "Reklam paneli sana tıklamayı ve harcamayı söyler; site analitiği sayfa görüntülemeyi. Aradaki boşlukta para kaybedersin. Adnostic ikisini aynı ekranda birleştirir.",
-    points: [
-      { title: "Reklam ve site aynı ekranda", body: "Her reklamın harcaması, getirdiği oturumlar ve dönüşümü yan yana." },
-      { title: "Kanıtla gelen bulgular", body: "Her bulgu ölçülebilir bir kurala, bir kohort testine ve izlenebilir oturumlara dayanır." },
-      { title: "Ölçüm denetimi", body: "Meta'nın saydığı dönüşümle sitende gerçekleşeni karşılaştır; eksik ya da fazla sayımı yakala." },
+  how: {
+    eyebrow: "Nasıl çalışır",
+    title: `${BRAND} ne yapar?`,
+    quote: "Ziyaretçileri tanıyıp reklam bütçeni kazandıran kitleye yönlendiren, yapay zekâ destekli reklam analitiği.",
+    steps: [
+      {
+        icon: "Database", n: "01", title: "Topla", tag: "Reklam + site verisi",
+        body: "Meta reklam verisini salt okunur bağlantıyla, Pixel ve Conversions API durumunu ve sitedeki her ziyareti tek satırlık takip koduyla toplar.",
+        items: ["Meta Marketing API (ads_read)", "Meta Pixel + Conversions API", "Sayfa, tıklama, hata, oturum kaydı"],
+      },
+      {
+        icon: "Brain", n: "02", title: "Tanı", tag: "Ziyaretçiyi puanlar",
+        body: "Her oturuma, ilk 60 saniyedeki davranışından satın alma olasılığı verir. Veri biriktikçe siten için kendi modeli eğitilir.",
+        items: ["Basit mod: açıklanabilir puan tablosu", "Öğrenen mod: sitenin kendi verisiyle model", "Her skorun yanında en etkili 3 neden"],
+      },
+      {
+        icon: "GitCompareArrows", n: "03", title: "Karşılaştır", tag: "Hedeflenen ↔ gelen",
+        body: "Reklamın getirdiği ziyaretçinin kalitesini satışla karşılaştırır ve sorunun yerini ayırır.",
+        items: ["Ziyaretçi niteliksiz → sorun reklamda (kitle)", "Ziyaretçi nitelikli, satış yok → sorun sitede", "Meta ile site uyuşmuyor → sorun ölçümde"],
+      },
+      {
+        icon: "ListChecks", n: "04", title: "Öner", tag: "Neyi değiştireceğin",
+        body: "Ajan hipotezini veriyle sınar ve yalnız testi geçen bulguyu, kanıt oturumlarıyla birlikte öneri olarak yazar.",
+        items: ["Kayba etkisine göre sıralı öneriler", "Her bulgu kanıt oturumuyla gelir", "Son karar sende: onayla ya da reddet"],
+      },
     ],
-    feedTitle: "Yapay zekâ analisti çalışıyor",
+  },
+  value: {
+    eyebrow: "Yapay zekâ analisti",
+    title: `Arkada bir analist çalışıyor: ${BRAND} ajanı.`,
+    body: "Ajan tek seferde cevap üreten bir sohbet botu değil. Hangi veriye bakacağına kendisi karar verir; her adımını canlı görürsün.",
+    points: [
+      { title: "Veriyi kendisi toplar", body: "Meta reklam verisine, Pixel'e, huniye ve oturumlara kendi araçlarıyla bakar. Baktığın ekranı ve tarih aralığını bilir." },
+      { title: "Nedeni kendisi bulur", body: "Sorunun reklamda mı, sitede mi, ölçümde mi olduğunu ayırır; hipotezini kohort testiyle sınar." },
+      { title: "Öneri üretip sıralar", body: "Ne yapılması gerektiğini, etkisi en büyük olandan başlayarak yazar. Bulgu onayına düşer, son karar sende." },
+      { title: "Uydurma sayı yok", body: "Cevaptaki her sayı veriyle karşılaştırılır; tutmayan sayı düzeltilir. Kişisel veri modele gitmeden maskelenir." },
+    ],
+    feedTitle: "Ajan analiz ediyor",
     feed: [
-      { kind: "info", title: "Meta verisi alındı", body: "12 reklam · son 14 gün · ₺48.200 harcama" },
-      { kind: "work", title: "Oturumlar tarandı", body: "1.240 oturum, 5 reklamdan geldi" },
-      { kind: "signal", title: "Sinyal bulundu", body: "Ödeme butonunda öfke tıklaması, mobil Safari" },
-      { kind: "test", title: "Kohort testi", body: "Bu sinyali yaşayanlar %1,2, diğerleri %4,8 dönüştü · p < 0,05" },
+      { kind: "info", title: "Reklam metrikleri alındı", body: "12 reklam · son 14 gün · ₺48.200 harcama" },
+      { kind: "work", title: "Huni ve cihaz kırılımı", body: "En büyük düşüş: ürün → sepet, mobilde" },
+      { kind: "signal", title: "Oturumlar okundu", body: "Düşen oturumlarda ortak işaret: mobilde beden tablosu açılıp çıkılmış" },
+      { kind: "test", title: "Kohort testi", body: "Bu kuralı yaşayanlar %1,2, diğerleri %4,8 dönüştü · p < 0,05" },
       { kind: "money", title: "Etki hesaplandı", body: "Reklam “Yaz %30” kaybının ≈ %38'i bu sorundan" },
-      { kind: "done", title: "Bulgu onayına sunuldu", body: "3 kanıt oturumu eklendi" },
+      { kind: "done", title: "Bulgu onayına sunuldu", body: "Öneri + 3 kanıt oturumu eklendi" },
     ],
   },
   features: {
     title: "Reklamdan satışa giden yolun tamamı",
-    sub: "Kurulumdan bulguya kadar ihtiyacın olan her şey tek panelde.",
+    sub: "Sorunun yerini bulmak için gereken her ekran tek panelde.",
+    audience: {
+      title: "Hedeflenen ↔ gelen ziyaretçi",
+      body: "Her reklamın getirdiği ziyaretçilerin ne kadarının nitelikli olduğunu gör. Az satan reklam nitelikli ziyaretçi getiriyorsa sorun sitede, getirmiyorsa hedeflemede.",
+      head: ["Reklam", "Kaliteli ziyaretçi payı"],
+      rows: [
+        { name: "Yaz %30 · Video", share: 0.18, tag: "Sorun reklamda", tone: "ad" },
+        { name: "Keten gömlek · Carousel", share: 0.46, tag: "Sorun sitede", tone: "site" },
+        { name: "Yeni sezon · Reels", share: 0.52, tag: "Sağlıklı", tone: "ok" },
+      ],
+      note: "Kalite bir tahmindir, ölçülmüş dönüşüm değildir.",
+    },
     funnel: {
       title: "Huni ve yolculuk",
       body: "Ziyaretçinin hangi adımda koptuğunu reklam, cihaz ve kaynak bazında gör.",
       steps: ["Reklam", "Ürün", "Sepet", "Ödeme", "Satın alma"],
       values: ["1.240", "812", "264", "131", "58"],
     },
+    audit: {
+      title: "Ölçüm denetimi ve Pixel sağlığı",
+      body: "Bizim kaydımız, Pixel, Conversions API ve Meta raporu yan yana. Eksik ya da çift sayımı yakala.",
+      rows: [
+        { label: "Sitede gerçekleşen", value: "58" },
+        { label: "Pixel", value: "116" },
+        { label: "Conversions API", value: "0" },
+        { label: "Meta raporu", value: "112" },
+      ],
+      warn: "Meta fazla sayıyor · Pixel satın almayı iki kez gönderiyor",
+    },
     errors: {
       title: "Hata grupları",
-      body: "JS ve API hataları gruplanır; kaç oturumu ve ne kadar parayı etkilediği görünür.",
+      body: "JS ve API hataları gruplanır; hangi reklamın ziyaretçisini ve kaç oturumu etkilediği görünür.",
       rows: [
         { label: "TypeError: payment is undefined", meta: "142 oturum" },
         { label: "POST /api/cart 500", meta: "37 oturum" },
@@ -92,35 +146,36 @@ export const LANDING = {
     },
     install: {
       title: "Dakikalar içinde kurulum",
-      body: "Tek satır script ya da mevcut altyapın.",
+      body: "Tek satır takip kodu; Google Tag Manager, Shopify ve WordPress için adım adım talimat.",
       items: ["Script", "Google Tag Manager", "Shopify", "WordPress", "Meta", "UTM"],
     },
     loss: {
-      title: "Kaybedilen para",
-      body: "Her reklam diğerlerinin ortalamasıyla kıyaslanır; aradaki fark harcamanın boşa giden kısmıdır. Sorun reklamda mı sitede mi, ayrı ayrı görürsün.",
+      title: "Para nereye kaçıyor?",
+      body: "Her reklam diğerlerinin ortalamasıyla kıyaslanır; aradaki fark harcamanın boşa giden kısmıdır. Reklamlar kayba göre sıralanır, her satırda “Neden?” ile ajana sorarsın.",
       head: ["Reklam", "Harcama", "Dönüşüm", "Kayıp"],
       rows: [
         { name: "Yaz %30 · Video", spend: "₺14.200", conv: "%1,4", loss: "₺6.150", w: 0.82 },
         { name: "Keten gömlek · Carousel", spend: "₺9.800", conv: "%2,9", loss: "₺1.320", w: 0.24 },
         { name: "Yeni sezon · Reels", spend: "₺11.400", conv: "%3,8", loss: "₺0", w: 0.02 },
       ],
-      tag: "Sorun sitede",
+      tag: "Neden?",
     },
   },
   useCases: {
     title: "Kimler için?",
-    sub: "Reklam bütçesi yöneten ve sonucunu kanıtla anlatması gereken ekipler için.",
+    sub: "Meta'ya bütçe ayıran, analiz ekibi sınırlı ve sonucunu kanıtla anlatması gereken ekipler için.",
     more: "Detayları gör",
   },
   trust: {
     eyebrow: "Güvenlik ve gizlilik",
     title: "KVKK uyumlu, salt okunur, kaynağında maskeli.",
-    body: "Adnostic Meta'dan yalnızca okuma izni (ads_read) ister; reklamlarında hiçbir şeyi değiştiremez. Ziyaretçi verisi senin kontrolündedir.",
+    body: `${BRAND} Meta'dan yalnızca okuma izni (ads_read) ister; reklamlarında hiçbir şeyi değiştiremez. Ziyaretçi verisi senin kontrolündedir.`,
     more: "Detaylı bilgi al",
     boxTitle: "Güvenlik özellikleri",
     items: [
       "Meta'da yalnızca ads_read izni, şifreli saklanan erişim anahtarı",
       "Form alanları ve hassas metin tarayıcıda, gönderilmeden maskelenir",
+      "E-posta, telefon, IBAN, kart ve TC kimlik no. yapay zekâya gitmeden maskelenir",
       "Onay (consent) modları ve site bazında veri saklama süresi",
       "Ziyaretçi verisini dışa aktarma ve silme",
       "Her hesap yalnızca kendi sitelerini görür",
@@ -128,46 +183,50 @@ export const LANDING = {
   },
   pricing: {
     eyebrow: "Fiyatlandırma",
-    title: "Büyüdükçe ölçeklenen paketler",
-    sub: "Hesap oluşturmak ücretsiz, kredi kartı gerekmez. Paketi siten büyüdükçe seç.", // PLACEHOLDER terms
-    monthly: "Aylık",
-    yearly: "Yıllık",
-    yearlyNote: "2 ay bizden",
+    title: "Ücretsiz başla, büyüdükçe yüksel.",
+    sub: "Aylık abonelik. Fiyat, analiz edilen ziyaret sayısıyla ölçeklenir.",
     perMonth: "/ay",
-    billedYearly: "yıllık faturalandırılır",
-    popular: "En çok tercih edilen",
+    popular: "En popüler",
     cta: "Ücretsiz başla",
-    contactCta: "Detaylı bilgi al",
-    // PLACEHOLDER prices (TRY, monthly). Yearly = monthly × 10 / 12.
+    ctaPaid: "Başla",
+    contactCta: "Teklif al",
+    quote: "Teklif",
     plans: [
       {
-        key: "baslangic", name: "Başlangıç", price: 1490, popular: false,
-        body: "Tek markası olan ve reklamdan sonrasını görmeye başlayan işletmeler.",
-        features: ["1 site", "Aylık 10.000 oturum", "Oturum kayıtları ve ısı haritaları", "Hayal kırıklığı skoru", "Huni ve yolculuk analizi"],
+        key: "free", name: "Free", segment: "Ücretsiz giriş", price: 0, visits: "0–5K ziyaret / ay", popular: false,
+        features: ["Temel reklam özeti", "Sınırlı davranış analizi"],
       },
       {
-        key: "buyume", name: "Büyüme", price: 3990, popular: true,
-        body: "Meta'ya düzenli bütçe ayıran ve kaybı reklam bazında görmek isteyen markalar.",
-        features: ["3 site", "Aylık 50.000 oturum", "Meta entegrasyonu ve kaybedilen para", "Yapay zekâ analisti ve bulgular", "Ani artış uyarıları", "Ölçüm denetimi"],
+        key: "basic", name: "Basic", segment: "Küçük satıcı", price: 39, visits: "5K–50K ziyaret / ay", popular: false,
+        features: ["Reklam + site analizi", "Hedef müşteri uyumu"],
       },
       {
-        key: "ajans", name: "Ajans", price: 9990, popular: false,
-        body: "Birden çok müşteri hesabını yöneten sosyal medya ve performans ajansları.",
-        features: ["10 müşteri sitesi", "Aylık 250.000 oturum", "Büyüme paketindeki her şey", "Müşteri bazında raporlar", "Öncelikli destek"],
+        key: "growth", name: "Growth", segment: "Büyüyen satıcı", price: 99, visits: "50K–250K ziyaret / ay", popular: true,
+        features: ["Basic'teki her şey", "5 kat daha fazla ziyaret"],
       },
-    ],
-    custom: "Daha fazla site ya da oturum mu lazım?",
+      {
+        key: "premium", name: "Premium", segment: "Orta ölçekli satıcı", price: 249, visits: "250K–1M ziyaret / ay", popular: false,
+        features: ["Yüksek ziyaret hacmi", "Öncelikli teşhis"],
+      },
+      {
+        key: "enterprise", name: "Enterprise", segment: "Çoklu marka", price: null, visits: "1M+ ziyaret / ay", popular: false,
+        features: ["Çoklu marka", "Çoklu reklam hesabı"],
+      },
+    ] as { key: string; name: string; segment: string; price: number | null; visits: string; popular: boolean; features: string[] }[],
+    custom: "Ajans olarak birden çok markayı mı yönetiyorsun?",
     customCta: "Detaylı bilgi al",
   },
   faq: {
     title: "Sık sorulan sorular",
     items: [
-      { q: "Kurulum ne kadar sürer?", a: "Sitene tek satır script eklemen ya da Google Tag Manager, Shopify veya WordPress yöntemlerinden birini seçmen yeterli. İlk ziyaret birkaç dakika içinde panelde görünür." },
-      { q: "Meta hesabıma erişim vermek güvenli mi?", a: "Adnostic yalnızca ads_read (okuma) izni ister. Reklam oluşturamaz, bütçe değiştiremez, hiçbir şeyi yayından kaldıramaz. Erişim anahtarı şifreli saklanır ve bağlantıyı istediğin an kesebilirsin." },
+      { q: "Kurulum ne kadar sürer?", a: "Sitene tek satır script eklemen yeterli; Google Tag Manager, Shopify ve WordPress için adım adım talimat panelde. İlk ziyaret birkaç dakika içinde panelde görünür." },
+      { q: "Meta hesabıma erişim vermek güvenli mi?", a: `${BRAND} yalnızca ads_read (okuma) izni ister. Reklam oluşturamaz, bütçe değiştiremez, hiçbir şeyi yayından kaldıramaz. Erişim anahtarı şifreli saklanır ve bağlantıyı istediğin an kesebilirsin.` },
+      { q: "Yapay zekâ ajanı sayı uydurur mu?", a: "Ajan sayı üretmez; sayıları veri katmanından alır. Cevaptaki her sayı araçların döndürdüğü sayılarla karşılaştırılır, tutmayan sayı düzeltilir. Bulgular da ancak istatistiksel testi geçerse önerilir ve senin onayına düşer." },
+      { q: "Ziyaretçi kalite skoru nedir?", a: "Her oturumun ilk 60 saniyesindeki davranışından hesaplanan satın alma olasılığıdır. Veri azken açıklanabilir bir puan tablosu kullanılır; yeterli veri birikince siten için kendi modeli eğitilir. Bir tahmindir; kişisel veri ve ziyaretçi kimliği modelde kullanılmaz." },
       { q: "KVKK açısından nasıl çalışıyor?", a: "Form alanları ve işaretlediğin hassas alanlar tarayıcıda, sunucuya gönderilmeden maskelenir. Onay modları, veri saklama süreleri ve ziyaretçi verisini dışa aktarma/silme araçları panelde hazır." },
       { q: "Sitemi yavaşlatır mı?", a: "Takip kodu asenkron yüklenir ve sayfanın açılmasını beklemez. Kayıt verisi parçalar hâlinde, arka planda gönderilir." },
-      { q: "Ajans olarak birden çok müşteriyi yönetebilir miyim?", a: "Evet. Her müşteri sitesi ayrı bir site olarak eklenir; veriler birbirine karışmaz. Ajans paketi birden çok müşteri sitesi için tasarlandı." },
-      { q: "Ücretsiz deneyebilir miyim?", a: "Hesabını ücretsiz oluşturup siteni bağlayabilir, ilk verilerini panelde görebilirsin. Paket ve deneme koşulları için “Detaylı bilgi al” formundan bize yaz." }, // PLACEHOLDER terms
+      { q: "Ajans olarak birden çok müşteriyi yönetebilir miyim?", a: "Evet. Her müşteri sitesi ayrı bir site olarak eklenir; veriler birbirine karışmaz. Çoklu marka ve çoklu reklam hesabı için Enterprise paketi var." },
+      { q: "Ücretsiz deneyebilir miyim?", a: "Evet. Free paket ayda 5.000 ziyarete kadar ücretsiz, kredi kartı gerekmez. İstersen önce demo mağaza verisiyle paneli gez." },
     ],
   },
   contact: {
@@ -204,7 +263,7 @@ export const LANDING = {
   },
 };
 
-/** Solution pages (/cozumler/[slug]). Draft copy, to be refined with real cases. */
+/** Solution pages (/cozumler/[slug]). */
 export const SOLUTIONS: Record<string, {
   eyebrow: string; title: string; sub: string; problemTitle: string; problems: { title: string; body: string }[];
   solutionTitle: string; solutions: { title: string; body: string }[]; resultTitle: string;
@@ -212,19 +271,20 @@ export const SOLUTIONS: Record<string, {
 }> = {
   "e-ticaret": {
     eyebrow: "E-ticaret markaları",
-    title: "Reklam bütçen sepette mi kayboluyor, ödemede mi?",
+    title: "Reklam bütçen nerede kayboluyor: reklamda mı, sitede mi?",
     sub: "Meta reklamın tıklama getiriyor ama satış gelmiyorsa, sorunun reklamda mı sitede mi olduğunu tahmin etmek zorunda değilsin.",
     problemTitle: "Bugün ne oluyor?",
     problems: [
       { title: "Tıklama var, satış yok", body: "Reklam paneli iyi görünüyor; site analitiği sadece sayfa görüntülemesi söylüyor. Arada ne olduğu belirsiz." },
-      { title: "Hatalar sessizce para yakar", body: "Mobilde açılmayan bir ödeme formu ya da yavaş bir sepet sayfası, kimse fark etmeden günlerce bütçe tüketir." },
-      { title: "Meta ile site uyuşmuyor", body: "Meta'nın saydığı satın almalarla sitedeki siparişler tutmaz; hangisine güveneceğini bilemezsin." },
+      { title: "Yanlış kitle mi, kötü sayfa mı?", body: "Hedeflediğin müşteriyle sitene gelen müşteri farklı olabilir; bunu görecek araç ve analist yok." },
+      { title: "Meta ile site uyuşmuyor", body: "Meta'nın saydığı satın almalarla sitedeki siparişler tutmaz; işe yarayan reklam yanlışlıkla kapatılabilir." },
     ],
-    solutionTitle: "Adnostic ile",
+    solutionTitle: `${BRAND} ile`,
     solutions: [
-      { title: "Reklam bazında kaybedilen para", body: "Her reklamın, diğerlerinin ortalaması kadar dönüştürseydi getireceği sonuçla farkı TL olarak görünür." },
-      { title: "Kanıt oturumları", body: "Öfke tıklaması, hata ve yavaşlık yaşayan oturumları izle; sorunu ekip arkadaşına linkle göster." },
-      { title: "Ölçüm denetimi", body: "Meta sayımını sitedeki gerçek hedeflerle karşılaştır; piksel ya da dönüşüm API'si sorunlarını yakala." },
+      { title: "Reklam bazında kaybedilen para", body: "Her reklamın, diğerlerinin ortalaması kadar dönüştürseydi getireceği sonuçla farkı TL olarak görünür; reklamlar kayba göre sıralanır." },
+      { title: "Ziyaretçi kalite skoru", body: "Reklamın getirdiği ziyaretçilerin satın almaya ne kadar yakın olduğunu gör; sorun kitlede mi sayfada mı, ayır." },
+      { title: "Yapay zekâ analisti", body: "“Bu reklam neden satmıyor?” diye sor; ajan veriye bakar, hipotezini sınar ve kanıt oturumlarıyla öneri getirir." },
+      { title: "Ölçüm denetimi", body: "Meta sayımını sitedeki gerçek hedeflerle karşılaştır; Pixel ya da Conversions API sorunlarını yakala." },
     ],
     resultTitle: "Ne kazanırsın?",
     results: [
@@ -238,18 +298,19 @@ export const SOLUTIONS: Record<string, {
   ajanslar: {
     eyebrow: "Sosyal medya ajansları",
     title: "Müşteri raporunu saatlerce değil, dakikalar içinde hazırla.",
-    sub: "Reklam verisini, site davranışını ve dönüşümü elle birleştirmek ekibinin haftasını alıyor. Adnostic bu analizi her müşteri için hazır getirir.",
+    sub: `Reklam verisini, site davranışını ve dönüşümü elle birleştirmek ekibinin haftasını alıyor. ${BRAND} bu analizi her müşteri için hazır getirir.`,
     problemTitle: "Bugün ne oluyor?",
     problems: [
-      { title: "Veri analizi zaman yiyor", body: "Meta, GA ve müşterinin paneli arasında tablo birleştirmek her ay aynı saatleri tüketiyor." },
+      { title: "Veri analizi zaman yiyor", body: "Meta, analitik aracı ve müşterinin paneli arasında tablo birleştirmek her ay aynı saatleri tüketiyor." },
       { title: "“Reklam çalışmıyor” tartışması", body: "Satış düştüğünde suç reklama kalıyor; sorunun sitede olduğunu kanıtlamak zor." },
       { title: "Kişi başına sınırlı müşteri", body: "Analiz elle yapıldıkça bir uzmanın yönetebileceği müşteri sayısı sınırlı kalıyor." },
     ],
-    solutionTitle: "Adnostic ile",
+    solutionTitle: `${BRAND} ile`,
     solutions: [
       { title: "Her müşteri ayrı site", body: "Müşteri sitelerini ayrı ayrı ekle; veriler birbirine karışmaz, her biri kendi paneline sahip olur." },
       { title: "Yapay zekâ analisti", body: "“Bu reklam neden kaybettiriyor?” sorusuna kanıt oturumları ve kohort testiyle yanıt gelir." },
-      { title: "Hazır raporlar", body: "Kampanya, huni ve karşılaştırma raporlarını kaydet; her ay yeniden kurma." },
+      { title: "Sorunun yeri ayrı ayrı", body: "Ziyaretçi kalite skoru ve ölçüm denetimiyle sorunun reklamda, sitede ya da ölçümde olduğunu müşteriye gösterirsin." },
+      { title: "Kayıtlı raporlar", body: "Kendi raporlarını kur ve kaydet, CSV olarak indir; her ay yeniden kurma." },
     ],
     resultTitle: "Ne kazanırsın?",
     results: [
@@ -258,6 +319,6 @@ export const SOLUTIONS: Record<string, {
       { title: "Daha fazla müşteri, aynı ekip", body: "Analiz yükü azaldıkça her uzman daha fazla hesabı yönetebilir." },
     ],
     ctaTitle: "Ajansının analiz yükünü hafifletelim.",
-    ctaBody: "Ajans paketi ve çoklu müşteri kurulumu için detaylı bilgi al.",
+    ctaBody: "Çoklu marka ve çoklu reklam hesabı kurulumu için detaylı bilgi al.",
   },
 };

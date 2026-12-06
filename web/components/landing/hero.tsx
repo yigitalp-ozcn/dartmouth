@@ -2,114 +2,118 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, Megaphone, MousePointerClick } from "lucide-react";
+import { ArrowRight, BadgeCheck, Check, Loader2, SendHorizontal, Sparkles } from "lucide-react";
 import { LANDING } from "@/lib/landing-copy";
 import { cn } from "@/lib/utils";
+import { ICONS } from "./icons";
 
 const H = LANDING.hero;
 const D = H.demo;
-const EVENTS = D.events;
-const SCORES = [0, 4, 8, 12, 40, 62, 72]; // frustration score after each event (index = events shown)
-
-const TONE: Record<string, string> = {
-  muted: "bg-zinc-500",
-  success: "bg-emerald-400",
-  warning: "bg-amber-400",
-  danger: "bg-rose-500",
-};
+const S = D.steps.length;
+// Phases: 0 empty · 1 question · 2..S+1 reasoning steps · S+2 answer · S+3 diagnosis · S+4 recommendations · S+5 approved
+const LAST = S + 5;
+const DELAY = (p: number) => (p === 0 ? 700 : p === 1 ? 1100 : p <= S + 1 ? 1000 : p === S + 2 ? 2400 : p === LAST ? 4200 : 1500);
 
 /** Typed text for the newest line; earlier lines are shown whole. */
 function Typed({ text, active }: { text: string; active: boolean }) {
   const [n, setN] = useState(active ? 0 : text.length);
   useEffect(() => {
     if (!active) return;
-    const id = setInterval(() => setN((v) => (v >= text.length ? v : v + 1)), 22);
+    const id = setInterval(() => setN((v) => (v >= text.length ? v : v + 1)), 18);
     return () => clearInterval(id);
   }, [active, text]);
-  return <>{text.slice(0, n)}{active && n < text.length && <span className="ml-0.5 inline-block h-3.5 w-px animate-pulse bg-zinc-300 align-middle" />}</>;
+  return <>{active ? text.slice(0, n) : text}{active && n < text.length && <span className="ml-0.5 inline-block h-3.5 w-px animate-pulse bg-zinc-300 align-middle" />}</>;
 }
 
-function SessionDemo() {
-  const [shown, setShown] = useState(0); // number of events visible
-  const [done, setDone] = useState(false);
+const fadeIn = { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0 }, transition: { duration: 0.25 } };
+
+/** The agent chat from the panel (/agent), as a looping demo: question → live reasoning → diagnosis → ranked advice. */
+function AgentChatDemo() {
+  const [p, setP] = useState(0);
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout>;
-    if (shown < EVENTS.length) t = setTimeout(() => setShown((s) => s + 1), shown === 0 ? 700 : 1300);
-    else if (!done) t = setTimeout(() => setDone(true), 900);
-    else t = setTimeout(() => { setShown(0); setDone(false); }, 4200);
+    const t = setTimeout(() => setP((v) => (v >= LAST ? 0 : v + 1)), DELAY(p));
     return () => clearTimeout(t);
-  }, [shown, done]);
-  const score = SCORES[shown];
-  const stage = done ? 2 : shown >= 4 ? 1 : 0;
+  }, [p]);
+  const stepsShown = Math.max(0, Math.min(S, p - 1));
+  const thinking = p >= 2 && p <= S + 1;
+  const answered = p >= S + 2;
   return (
     <div className="relative mx-auto w-full max-w-md">
       <div aria-hidden className="absolute -inset-6 rounded-[2rem] bg-brand/15 blur-[60px]" />
       <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-zinc-900/80 shadow-[0_24px_80px_rgba(0,0,0,0.6)] backdrop-blur-xl">
-        {/* header: ad -> landing page */}
         <div className="flex items-center justify-between gap-3 border-b border-white/5 px-5 py-4">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#1877f2]/20 text-[#5b9dff]"><Megaphone className="size-4" /></span>
-            <div className="min-w-0">
-              <p className="truncate text-xs font-medium text-white">{D.ad}</p>
-              <p className="truncate font-mono text-[11px] text-zinc-500">{D.page}</p>
-            </div>
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-brand to-brand-amber text-white"><Sparkles className="size-4" /></span>
+            <p className="text-sm font-medium text-white">{D.agent}</p>
           </div>
-          <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-2.5 py-1 text-[11px] text-zinc-300">
+          <span className="flex items-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-2.5 py-1 text-[11px] text-zinc-300">
             <span className="relative flex size-2"><span className="absolute inline-flex size-full animate-ping rounded-full bg-brand opacity-70" /><span className="relative inline-flex size-2 rounded-full bg-brand" /></span>
             {D.live}
           </span>
         </div>
-        {/* timeline */}
-        <div className="min-h-[248px] space-y-2.5 px-5 py-4">
+
+        <div className="min-h-[392px] space-y-3 px-5 py-4">
           <AnimatePresence initial={false}>
-            {EVENTS.slice(0, shown).map((e, i) => (
-              <motion.div key={`${e.t}-${i}`} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}
-                className="flex items-start gap-3">
-                <span className="mt-0.5 w-10 shrink-0 font-mono text-[11px] text-zinc-500">{e.t}</span>
-                <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", TONE[e.tone])} />
-                <span className={cn("text-[13px] leading-snug", e.tone === "danger" ? "text-rose-300" : e.tone === "warning" ? "text-amber-200" : "text-zinc-300")}>
-                  {e.tone === "warning" && <MousePointerClick className="mr-1 inline size-3.5 -translate-y-px" />}
-                  <Typed text={e.text} active={i === shown - 1 && !done} />
-                </span>
+            {p >= 1 && (
+              <motion.div key="q" {...fadeIn} className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-white/10 px-3.5 py-2 text-[13px] text-white">
+                <Typed text={D.question} active={p === 1} />
               </motion.div>
-            ))}
-          </AnimatePresence>
-          {shown === 0 && (
-            <div className="flex items-center gap-1.5 pt-2 pl-[52px]">
-              <span className="size-1.5 animate-bounce rounded-full bg-zinc-500" />
-              <span className="size-1.5 animate-bounce rounded-full bg-zinc-500 [animation-delay:120ms]" />
-              <span className="size-1.5 animate-bounce rounded-full bg-zinc-500 [animation-delay:240ms]" />
-            </div>
-          )}
-        </div>
-        {/* frustration score */}
-        <div className="border-t border-white/5 px-5 py-4">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-zinc-400">{D.score}</span>
-            <span className={cn("font-mono text-sm font-semibold tabular-nums", score >= 30 ? "text-brand-soft" : "text-zinc-300")}>{score}<span className="text-zinc-600">/100</span></span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/5">
-            <motion.div className="h-full rounded-full bg-gradient-to-r from-brand-amber via-brand-soft to-brand" animate={{ width: `${score}%` }} transition={{ type: "spring", stiffness: 80, damping: 18 }} />
-          </div>
-          <AnimatePresence>
-            {done && (
-              <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                className="mt-3 flex items-center justify-between rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2">
-                <span className="text-xs text-rose-200">{D.loss}</span>
-                <span className="font-mono text-sm font-semibold text-rose-300">{D.lossValue}</span>
+            )}
+            {p >= 2 && (
+              <motion.div key="steps" {...fadeIn} className="rounded-2xl border border-white/5 bg-black/30 px-3.5 py-3">
+                <p className="flex items-center gap-2 text-xs text-zinc-400">
+                  {thinking ? <Loader2 className="size-3.5 animate-spin text-brand-soft" /> : <Check className="size-3.5 text-emerald-400" />}
+                  {thinking ? D.thinking : D.thought(S)}
+                </p>
+                <div className="mt-2 space-y-1.5">
+                  {D.steps.slice(0, stepsShown).map((s, i) => {
+                    const Icon = ICONS[s.icon];
+                    const cur = thinking && i === stepsShown - 1;
+                    return (
+                      <motion.div key={s.text} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} className="flex items-center gap-2 text-[12px]">
+                        <Icon className={cn("size-3.5 shrink-0", cur ? "text-brand-soft" : "text-zinc-500")} />
+                        <span className={cur ? "text-zinc-200" : "text-zinc-400"}>{s.text}</span>
+                        <span className="ml-auto truncate text-[11px] text-zinc-600">{s.meta}</span>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            )}
+            {answered && (
+              <motion.div key="a" {...fadeIn} className="space-y-3">
+                <p className="text-[13px] leading-relaxed text-zinc-200"><Typed text={D.answer} active={p === S + 2} /></p>
+                {p >= S + 3 && (
+                  <motion.div {...fadeIn} className="flex items-center gap-2">
+                    <span className="text-[11px] text-zinc-500">{D.diagnosisLabel}</span>
+                    {D.diagnosis.map((d, i) => (
+                      <span key={d} className={cn("rounded-full border px-2.5 py-0.5 text-[11px] font-medium",
+                        i === D.diagnosisActive ? "border-brand/50 bg-brand/15 text-brand-soft" : "border-white/10 text-zinc-600")}>{d}</span>
+                    ))}
+                  </motion.div>
+                )}
+                {p >= S + 4 && (
+                  <motion.ol {...fadeIn} className="space-y-1.5">
+                    {D.recs.map((r, i) => (
+                      <li key={r} className="flex gap-2.5 rounded-xl border border-white/5 bg-white/[0.03] px-3 py-2 text-[13px] text-zinc-200">
+                        <span className="font-mono text-brand-soft">{i + 1}.</span>{r}
+                      </li>
+                    ))}
+                  </motion.ol>
+                )}
+                {p >= S + 5 && (
+                  <motion.p {...fadeIn} className="flex items-center gap-1.5 text-xs text-emerald-300"><BadgeCheck className="size-4" />{D.approve}</motion.p>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
         </div>
-      </div>
-      {/* status pills */}
-      <div className="relative mt-5 flex flex-wrap justify-center gap-2">
-        {D.states.map((s, i) => (
-          <span key={s} className={cn("rounded-full border px-3 py-1 text-xs font-medium transition-all duration-300",
-            i === stage ? "border-brand/40 bg-brand/15 text-brand-soft" : i < stage ? "border-white/10 bg-white/5 text-zinc-300" : "border-white/5 bg-transparent text-zinc-600")}>
-            {s}
-          </span>
-        ))}
+
+        <div className="border-t border-white/5 px-4 py-3">
+          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-[13px] text-zinc-500">
+            {D.input}<SendHorizontal className="ml-auto size-4" />
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -139,7 +143,7 @@ export function Hero() {
           <p className="text-sm text-zinc-500">{H.note}</p>
         </motion.div>
         <motion.div initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.7, delay: 0.15 }}>
-          <SessionDemo />
+          <AgentChatDemo />
         </motion.div>
       </div>
     </section>

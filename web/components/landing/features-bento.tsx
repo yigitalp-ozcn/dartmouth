@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { Bug, Code2, Filter, Megaphone, ShoppingBag, Tag, Wallet, Globe, Link2, type LucideIcon } from "lucide-react";
+import { Bug, Code2, Filter, Megaphone, Scale, ShoppingBag, Tag, Target, TriangleAlert, Wallet, Globe, Link2, type LucideIcon } from "lucide-react";
 import { LANDING } from "@/lib/landing-copy";
 import { cn } from "@/lib/utils";
 
@@ -126,20 +126,76 @@ function LossTable() {
           </span>
         </div>
       ))}
-      <div className="absolute top-12 right-3 rounded-full border border-brand/40 bg-brand/15 px-2.5 py-0.5 text-[11px] font-medium text-brand-soft">{L.tag}</div>
+      <div className="absolute top-1.5 right-3 rounded-full border border-brand/40 bg-brand/15 px-2.5 py-0.5 text-[11px] font-medium text-brand-soft">{L.tag}</div>
     </motion.div>
+  );
+}
+
+const AUDIENCE_TONE: Record<string, { bar: string; tag: string }> = {
+  ad: { bar: "bg-rose-500", tag: "border-rose-500/40 bg-rose-500/10 text-rose-300" },
+  site: { bar: "bg-amber-400", tag: "border-amber-400/40 bg-amber-400/10 text-amber-200" },
+  ok: { bar: "bg-emerald-400", tag: "border-emerald-400/40 bg-emerald-400/10 text-emerald-300" },
+};
+
+/** Per-ad visitor quality share: low quality points at targeting, good quality with no sales points at the site. */
+function AudienceQuality() {
+  const A = F.audience;
+  const [seen, setSeen] = useState(false);
+  return (
+    <motion.div onViewportEnter={() => setSeen(true)} viewport={{ once: true }} className="relative mt-6 space-y-3">
+      {A.rows.map((r, i) => {
+        const t = AUDIENCE_TONE[r.tone];
+        return (
+          <div key={r.name} className="rounded-xl border border-zinc-700/60 bg-zinc-800/60 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="truncate text-zinc-200">{r.name}</span>
+              <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium", t.tag)}>{r.tag}</span>
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-900">
+                <motion.span className={cn("block h-full rounded-full", t.bar)} initial={{ width: 0 }} animate={{ width: seen ? `${r.share * 100}%` : 0 }} transition={{ duration: 0.9, delay: 0.2 + i * 0.15 }} />
+              </span>
+              <span className="w-9 text-right font-mono text-[11px] text-zinc-400 tabular-nums">%{Math.round(r.share * 100)}</span>
+            </div>
+          </div>
+        );
+      })}
+      <p className="text-[11px] text-zinc-500">{A.head[1]} · {A.note}</p>
+    </motion.div>
+  );
+}
+
+/** Our count vs. Pixel vs. CAPI vs. Meta's report, with the double-count warning. */
+function PixelAudit() {
+  const A = F.audit;
+  return (
+    <div className="relative mt-6">
+      <div className="grid grid-cols-2 gap-2">
+        {A.rows.map((r, i) => (
+          <div key={r.label} className={cn("rounded-xl border px-3 py-2.5", i === 0 ? "border-emerald-400/40 bg-emerald-400/10" : "border-zinc-700/60 bg-zinc-800/60")}>
+            <p className="text-[11px] text-zinc-400">{r.label}</p>
+            <p className={cn("mt-0.5 font-mono text-lg font-semibold tabular-nums", i === 0 ? "text-emerald-300" : "text-zinc-200")}>{r.value}</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[12px] text-amber-200">
+        <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />{A.warn}
+      </p>
+    </div>
   );
 }
 
 export function FeaturesBento() {
   const cards = [
-    { cls: "lg:col-span-2", icon: Filter, title: F.funnel.title, body: F.funnel.body, el: <FunnelFlow /> },
-    { cls: "", icon: Bug, title: F.errors.title, body: F.errors.body, el: <ErrorList /> },
-    { cls: "", icon: Code2, title: F.install.title, body: F.install.body, el: <InstallGrid /> },
     { cls: "lg:col-span-2", icon: Wallet, title: F.loss.title, body: F.loss.body, el: <LossTable /> },
+    { cls: "", icon: Scale, title: F.audit.title, body: F.audit.body, el: <PixelAudit /> },
+    { cls: "", icon: Target, title: F.audience.title, body: F.audience.body, el: <AudienceQuality /> },
+    { cls: "lg:col-span-2", icon: Filter, title: F.funnel.title, body: F.funnel.body, el: <FunnelFlow /> },
+    { cls: "lg:col-span-2", icon: Bug, title: F.errors.title, body: F.errors.body, el: <ErrorList /> },
+    { cls: "", icon: Code2, title: F.install.title, body: F.install.body, el: <InstallGrid /> },
   ];
   return (
-    <section id="nasil-calisir" className="scroll-mt-24 bg-white py-24">
+    <section id="ozellikler" className="scroll-mt-24 bg-white py-24">
       <div className="container mx-auto px-4 md:px-6">
         <div className="mx-auto max-w-2xl text-center">
           <h2 className="text-4xl font-bold tracking-tight text-zinc-900 md:text-5xl">{F.title}</h2>

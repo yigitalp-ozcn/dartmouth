@@ -1,4 +1,10 @@
-import { Flame, Gauge, Megaphone, PlayCircle, ShieldCheck, ShoppingBag, Sparkles, Users, type LucideIcon } from "lucide-react";
+import {
+  Brain, Database, Filter, FlaskConical, GitCompareArrows, ListChecks, Megaphone, PlayCircle, Scale, ShieldCheck,
+  ShoppingBag, Smartphone, Sparkles, Target, Users, Wallet, type LucideIcon,
+} from "lucide-react";
 
 /** Icon names used in lib/landing-copy.ts. */
-export const ICONS: Record<string, LucideIcon> = { Flame, Gauge, Megaphone, PlayCircle, ShieldCheck, ShoppingBag, Sparkles, Users };
+export const ICONS: Record<string, LucideIcon> = {
+  Brain, Database, Filter, FlaskConical, GitCompareArrows, ListChecks, Megaphone, PlayCircle, Scale, ShieldCheck,
+  ShoppingBag, Smartphone, Sparkles, Target, Users, Wallet,
+};

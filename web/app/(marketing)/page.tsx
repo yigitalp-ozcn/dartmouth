@@ -3,6 +3,7 @@ import { ContactSection } from "@/components/landing/contact-section";
 import { Faq } from "@/components/landing/faq";
 import { FeaturesBento } from "@/components/landing/features-bento";
 import { Hero } from "@/components/landing/hero";
+import { HowItWorks } from "@/components/landing/how-it-works";
 import { PlatformStrip } from "@/components/landing/platform-strip";
 import { Pricing } from "@/components/landing/pricing";
 import { Trust } from "@/components/landing/trust";
@@ -17,6 +18,7 @@ export default function HomePage() {
     <>
       <Hero />
       <PlatformStrip />
+      <HowItWorks />
       <ValueProp />
       <FeaturesBento />
       <UseCases />
