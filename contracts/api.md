@@ -182,6 +182,25 @@ Session analytics accept a required `site`, optional inclusive `from` and `to` d
 - `POST /api/sessions/{id}/summary?site` creates it (or returns the cached one for the same input):
   `{"summary": {"text", "source": "model"|"corrected"|"template", "created_at"}}`. Agent off: 409. Another site's session: 404.
 
+## Visitor quality (metrics.md, "Visitor quality score")
+- `GET /api/sessions` rows also carry `quality_score` (0–1, null until scored), `quality_model_version` (0 = Basit mod) and
+  `quality_reasons`; the filter `quality=high|low|none` keeps qualified (≥ `QUALIFIED_MIN` of the score's mode), scored
+  below it, or unscored sessions. `GET /api/sessions/{id}` adds `quality: {"score", "mode": "simple"|"learned",
+  "model_version", "qualified", "reasons": [{"feature", "label", "direction", "value"}]}`.
+- `GET /api/live` rows carry `quality_score` and `qualified` (null before the session is 60 seconds old).
+- `GET /api/meta/campaigns`: every ad, ad set, campaign and the totals carry `quality_scored`, `qualified_sessions`,
+  `avg_quality` (mean of the scored sessions; null with none) and `qualified_share` (`qualified_sessions / quality_scored`).
+- `GET /api/quality/model?site` → `{"mode": "simple"|"learned", "qualified_min", "active": {model row} | null,
+  "history": [model rows, newest first, at most 30], "progress": {"sessions", "goals", "min_sessions", "min_goals",
+  "missing_sessions", "missing_goals", "eligible"}, "features": [{"key", "label", "group", "definition"}], "simple_rules":
+  [{"key", "label", "points"}], "is_sample"}`. A model row: `{"version", "created_at", "kind", "train_sessions", "train_goals",
+  "test_sessions", "test_goals", "metrics": {"auc", "pr_auc", "brier", "base_rate", "calibration": [{"bin", "predicted",
+  "observed", "sessions"}]}, "candidates", "active_metrics", "importances": [{"feature", "label", "importance"}], "active",
+  "decision", "reason", "is_sample"}`.
+- `POST /api/quality/retrain?site` trains now (metrics.md) and answers `{"result": "accepted"|"rejected"|"not_eligible",
+  "model": {model row} | null, "progress"}`. A sample site is read-only for accounts (403, api.md "Site isolation"); its
+  model is trained by the seed and by the nightly job like any other site's.
+
 ## Summary card
 
 - `GET /api/summary?site&from&to&goal` (and the session filters) returns the overview's “Özet”: up to four sentences and up to three actions built by rules from the query layer (metrics.md, “Summary”). It never calls the model, so it works while the agent is off.

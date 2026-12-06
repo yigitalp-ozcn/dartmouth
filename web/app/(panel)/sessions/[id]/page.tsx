@@ -9,6 +9,7 @@ import { DeviceIcon, Pill, SessionBadges } from "@/components/sessions/labels";
 import { RecordingPlayer, isPlayable, type PlayerHandle } from "@/components/sessions/player";
 import { Timeline } from "@/components/sessions/timeline";
 import { FrustrationPanel } from "@/components/sessions/frustration";
+import { QualityPanel } from "@/components/sessions/quality";
 import { MomentsStrip, nextSkip } from "@/components/sessions/moments-strip";
 import { SessionSummaryCard } from "@/components/sessions/summary-card";
 import { useRecording, useSession } from "@/lib/api";
@@ -79,6 +80,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
             </section>
             <aside className="space-y-4">
               <SessionSummaryCard id={id} />
+              <QualityPanel d={d} />
               <FrustrationPanel d={d} />
               <div className="rounded-xl border bg-card p-3">
               <h2 className="mb-2 px-2 text-sm font-semibold">{UI.session.flow} <span className="font-normal text-muted-foreground">{UI.session.flowHint}</span></h2>

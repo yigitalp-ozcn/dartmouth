@@ -11,13 +11,14 @@ import { AdLossSheet } from "@/components/campaigns/ad-loss-sheet";
 import { LinkStatusBadge } from "@/components/meta/link-check";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useFilters } from "@/lib/filters";
-import { FRUSTRATION, INSIGHTS, META, T } from "@/lib/copy";
+import { FRUSTRATION, INSIGHTS, META, QUALITY, T } from "@/lib/copy";
 import { int, money, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { MetaAdRow, MetaCampaigns, MetaMetrics } from "@/lib/types";
 
 type SortKey = "spend" | "impressions" | "inline_link_clicks" | "sessions" | "click_to_site" | "goal_sessions" | "cvr"
-  | "cost_per_session" | "cost_per_goal" | "lost_money" | "lost_per_day" | "frustrated_share";
+  | "cost_per_session" | "cost_per_goal" | "lost_money" | "lost_per_day" | "frustrated_share"
+  | "avg_quality" | "qualified_share";
 type Sort = { key: SortKey; dir: "asc" | "desc" };
 const DEFAULT_SORT: Sort = { key: "lost_money", dir: "desc" };
 
@@ -40,7 +41,7 @@ function sortRows<T extends MetaMetrics & { name: string | null; id: string | nu
   });
 }
 
-const COLS: { key: SortKey; label: string; kind: "money" | "int" | "pct" | "loss" | "frustration" }[] = [
+const COLS: { key: SortKey; label: string; kind: "money" | "int" | "pct" | "loss" | "frustration" | "quality_avg" | "quality_share" }[] = [
   { key: "spend", label: META.colSpend, kind: "money" },
   { key: "impressions", label: META.colImpressions, kind: "int" },
   { key: "inline_link_clicks", label: META.colLinkClicks, kind: "int" },
@@ -53,6 +54,8 @@ const COLS: { key: SortKey; label: string; kind: "money" | "int" | "pct" | "loss
   { key: "cost_per_goal", label: META.colCpg, kind: "money" },
   { key: "lost_money", label: INSIGHTS.colLost, kind: "loss" },
   { key: "lost_per_day", label: INSIGHTS.colLostPerDay, kind: "loss" },
+  { key: "avg_quality", label: QUALITY.avgCol, kind: "quality_avg" },
+  { key: "qualified_share", label: QUALITY.sharePctCol, kind: "quality_share" },
 ];
 
 function Explained({ text, children, className }: { text: string; children: React.ReactNode; className?: string }) {
@@ -91,6 +94,10 @@ function Cells({ m, currency, costOk, compare, why }: { m: MetaMetrics; currency
       {c.kind === "loss" ? <LossCell m={m} v={v} currency={currency} costOk={costOk} why={c.key === "lost_money" ? why : undefined} />
         : c.kind === "frustration" ? <span title={FRUSTRATION.frustratedShareHint} data-testid="frustrated-share">
             <RateCell num={m.frustrated_sessions ?? 0} den={m.scored_sessions ?? 0} rate={m.frustrated_share ?? null} lowData={(m.scored_sessions ?? 0) < 30} fade={false} /></span>
+        : c.kind === "quality_avg" ? <span title={QUALITY.avgHint} data-testid="avg-quality"
+            className={cn((m.quality_scored ?? 0) < 30 && "opacity-60")}>{v === null ? "—" : int(v * 100)}</span>
+        : c.kind === "quality_share" ? <span title={QUALITY.shareHint} data-testid="qualified-share">
+            <RateCell num={m.qualified_sessions ?? 0} den={m.quality_scored ?? 0} rate={m.qualified_share ?? null} lowData={(m.quality_scored ?? 0) < 30} fade={false} /></span>
         : c.key === "cvr" ? <RateCell num={m.goal_sessions} den={m.sessions} rate={m.cvr} lowData={m.low_data} fade={false} />
           : c.kind === "money" ? money(v, currency) : c.kind === "pct" ? pct(v) : int(v)}
       {pc && m.prev && <DeltaLine cur={v} prev={m.prev[c.key as keyof typeof m.prev]} rate={pc.rate} invert={pc.invert} />}

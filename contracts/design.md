@@ -319,3 +319,16 @@ developer-only component gallery and is excluded).
 - **Isı haritası > Karşılaştır:** a third mode next to Tıklama/Kaydırma: two cohort pickers (ad A; ad B or "Diğer tüm trafik"),
   the two click maps side by side, and the element table with görünme / tıklama / hedef per cohort (pct with x / n, low data
   faded); an element whose difference is significant is highlighted and its differing metrics are bold.
+
+## Faz 3 additions (visitor quality)
+- **Oturumlar:** a "Kalite" column (0–100 = score × 100, coloured: qualified green, below the threshold muted, unscored "—")
+  with the three reasons in its tooltip, and a filter "Kalite: hepsi / Kaliteli / Düşük / Puanlanmadı". Session detail: a
+  quality line (score, mode, reasons as + / − chips).
+- **Kampanyalar > Meta tree:** "Ort. kalite" and "Kaliteli %" columns next to "Kaybedilen para" (pct with x / n; low data faded),
+  so cheap but low-quality traffic is visible.
+- **Şu an sitede:** the quality of each live session once it is 60 seconds old.
+- **Ayarlar > Kalite modeli:** mode (Basit / Öğrenen), active version, training date and data size, AUC, PR-AUC and Brier, a
+  calibration chart (predicted vs observed per bin, with the diagonal), the strongest features, the training history
+  (version, date, sessions / goals, AUC, Brier, kabul / ret with the reason), "Şimdi yeniden eğit", the progress to Öğrenen
+  mod while below the threshold ("X oturum ve Y hedef daha gerekiyor"), the Basit mod rules, the feature definitions, and the
+  "Örnek veride eğitildi" label on a sample site.

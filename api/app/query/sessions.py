@@ -9,6 +9,7 @@ from ..db import fetchall, fetchone
 from ..pageviews import canonical_timeline
 from .errors import group_cond_sql, valid_id
 from .frustration import FRUSTRATED_MIN, SIGNALS, breakdown
+from .quality import qualified, qualified_sql, reasons_out, session_quality
 from .core import (LOW_DATA_MIN, BadQuery, Filters, DEVICE_LABELS, countable, day_bucket, get_goals, get_steps, goal_sql,
                    iso, low, period_bounds, period_days, primary_goal, ratio, step_selects, where)
 
@@ -25,6 +26,9 @@ def _row(r: dict, steps: list[dict]) -> dict:
             "landing_path": r["landing_path"], "furthest_step": furthest, "goal_reached": bool(r["goal_hit"]),
             "has_rage_click": r["has_rage_click"], "has_error": r["has_error"], "has_recording": r["has_recording"],
             "frustration_score": r.get("frustration_score"), "frustration_signals": r.get("frustration_signals"),
+            "quality_score": r.get("quality_score"), "quality_model_version": r.get("quality_model_version"),
+            "quality_qualified": qualified(r.get("quality_score"), r.get("quality_model_version")),
+            "quality_reasons": reasons_out(r.get("quality_reasons")),
             "recording": ("ok" if r["has_recording"] and r.get("has_full_snapshot")
                           else "expired" if r.get("recording_deleted_at") else "missing")}
 
@@ -39,7 +43,8 @@ def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None =
              not_reached: str | None = None, has_rage_click: bool | None = None,
              has_error: bool | None = None, recording: str | None = None, limit: int = 50, offset: int = 0,
              session_ids: list[str] | None = None, visitor_ids: list[str] | None = None,
-             frustrated: bool | None = None, signal: str | None = None, error_group: str | None = None) -> dict:
+             frustrated: bool | None = None, signal: str | None = None, error_group: str | None = None,
+             quality: str | None = None) -> dict:
     f = f.resolved()
     goal = primary_goal(f.site, f.goal_id)
     steps = get_steps(f.site)
@@ -67,6 +72,14 @@ def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None =
             raise ValueError(f"unknown signal {signal}")
         params["sig"] = signal
         cond.append("q.frustration_signals ? %(sig)s")
+    if quality not in (None, "", "high", "low", "none"):
+        raise ValueError("quality must be high|low|none")
+    if quality == "high":           # metrics.md, "Visitor quality score": qualified by the threshold of its mode
+        cond.append(qualified_sql("q"))
+    elif quality == "low":
+        cond.append(f"q.quality_score IS NOT NULL AND NOT {qualified_sql('q')}")
+    elif quality == "none":
+        cond.append("q.quality_score IS NULL")
     if error_group:                 # Hatalar: the sessions of one error group (metrics.md, "Error groups")
         if not valid_id(error_group):
             raise ValueError("error_group must be a group id")
@@ -160,6 +173,7 @@ def session_detail(session_id: str, site: str | None = None) -> dict | None:
                        "x": e["x"], "y": e["y"], "props": props})
     out["events"] = events
     out["frustration"] = {"score": r.get("frustration_score"), "signals": breakdown(r.get("frustration_signals"))}
+    out["quality"] = session_quality(r)
     out["timeline_events"] = canonical_timeline(events)
     out["timeline_text"] = "\n".join(timeline_line(e) for e in out["timeline_events"])
     out["moments"] = moments(events, goal)

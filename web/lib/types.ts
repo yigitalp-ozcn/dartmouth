@@ -154,7 +154,39 @@ export interface SessionRow {
   /** Frustration score 0-100 (metrics.md, "Frustration score"); null until the closed session is scored */
   frustration_score?: number | null;
   frustration_signals?: Partial<Record<FrustrationSignal, { count: number; points: number }>> | null;
+  /** Visitor quality 0-1 (metrics.md, "Visitor quality score"); null until the session is 60 s old and scored */
+  quality_score?: number | null;
+  /** 0 = Basit mod, else the model version */
+  quality_model_version?: number | null;
+  quality_qualified?: boolean | null;
+  quality_reasons?: QualityReason[];
 }
+export interface QualityReason { feature: string; label: string; direction: "+" | "−"; value: number | null }
+export interface SessionQuality {
+  score: number; mode: "simple" | "learned"; model_version: number; qualified: boolean; reasons: QualityReason[];
+}
+export interface QualityCalibrationBin { bin: number; lo: number; hi: number; sessions: number; predicted: number | null; observed: number | null }
+export interface QualityMetrics { auc: number | null; pr_auc: number | null; brier: number; base_rate: number | null; calibration?: QualityCalibrationBin[] }
+export interface QualityModelRow {
+  version: number; created_at: string; kind: "logistic" | "boosting" | null;
+  train_sessions: number; train_goals: number; test_sessions: number; test_goals: number;
+  data_from: string | null; test_from: string | null; data_to: string | null;
+  metrics: QualityMetrics | Record<string, never>; candidates: Partial<Record<"logistic" | "boosting", QualityMetrics>>;
+  active_metrics: (QualityMetrics & { version: number }) | null;
+  importances: { feature: string; label: string; importance: number }[];
+  active: boolean; decision: "accepted" | "rejected"; reason: string; is_sample: boolean;
+}
+export interface QualityProgress {
+  sessions: number; goals: number; min_sessions: number; min_goals: number;
+  missing_sessions: number; missing_goals: number; eligible: boolean;
+}
+export interface QualityModelInfo {
+  mode: "simple" | "learned"; qualified_min: number; qualified_mins: { simple: number; learned: number };
+  active: QualityModelRow | null; history: QualityModelRow[]; progress: QualityProgress;
+  features: { key: string; label: string; group: "behaviour" | "context"; definition: string }[];
+  simple_rules: { key: string; label: string; points: number }[]; simple_base: number; is_sample: boolean;
+}
+export interface QualityRetrain { result: "accepted" | "rejected" | "not_eligible"; model: QualityModelRow | null; progress: QualityProgress }
 export type FrustrationSignal = "rage_click" | "dead_click" | "js_error" | "api_error" | "slow_load" | "button_retry"
   | "field_retry" | "page_loop" | "quick_skim" | "low_activity";
 export type ImpactCondition =
@@ -196,6 +228,7 @@ export interface SessionDetail extends SessionRow {
   frustration?: { score: number | null; signals: { kind: FrustrationSignal; count: number; points: number }[] };
   /** player markers (metrics.md, "Session moments") */
   moments?: SessionMoment[];
+  quality?: SessionQuality | null;
 }
 export type MomentKind = "frustration" | "error" | "goal" | "cart" | "page";
 export interface SessionMoment { t_ms: number; kind: MomentKind; type: string; label: string }
@@ -408,6 +441,11 @@ export interface MetaMetrics {
   frustrated_sessions?: number;
   scored_sessions?: number;
   frustrated_share?: number | null;
+  /** visitor quality (metrics.md, "Visitor quality score"): scored sessions, qualified ones, mean score, qualified share */
+  quality_scored?: number;
+  qualified_sessions?: number;
+  avg_quality?: number | null;
+  qualified_share?: number | null;
   /** ad set / campaign / totals rows only */
   loss_partial?: boolean | null;
   /** matched sessions below 30; independent of loss_status */
@@ -586,6 +624,8 @@ export interface ReportResult {
 export interface LiveRow {
   session_id: string; device: string; source: string; ad_id: string | null; ad_name: string | null; page: string | null;
   duration_s: number; event_count: number; last_event_at: string;
+  /** null before the session is 60 seconds old */
+  quality_score?: number | null; qualified?: boolean | null;
 }
 export interface Live { count: number; from_meta: number; as_of: string; rows: LiveRow[] }
 

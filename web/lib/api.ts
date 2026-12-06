@@ -2,6 +2,7 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import { request, useSites, apiUrl, ApiError } from "./client";
 import { useFilters } from "./filters";
+import type { QualityModelInfo, QualityRetrain } from "./types";
 import type { Impact, ImpactCondition, ErrorsResponse, AlertsResponse, SessionSummaryText, HeatmapCompare,
   Summary, Attribution, ReportQuery, ReportResult, Live, Journeys, JourneyLevel, Paths, PathStartKind,
   CampaignDimension, CampaignRow, Compare, CompareMetric, EventCatalogItem, Funnel, Goal, GoalInput,
@@ -133,6 +134,8 @@ export interface SessionsQuery {
   frustrated?: boolean; signal?: string | null;
   /** sessions with an event of this error group (api.md, "Errors and alerts") */
   error_group?: string | null;
+  /** visitor quality: qualified, scored below the threshold, or not scored */
+  quality?: "high" | "low" | "none" | null;
 }
 /** Impact card (api.md, GET /api/impact); adId overrides the panel's ad filter when given. */
 export const useImpact = (condition: ImpactCondition | null, adId?: string | null) =>
@@ -293,6 +296,19 @@ export function useMarkAlertsRead() {
   return useMutation({
     mutationFn: (ids?: number[]) => request<{ updated: number }>("/api/alerts/read", { method: "POST", params: { site }, body: JSON.stringify(ids ? { ids } : {}) }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["alerts", site] }),
+  });
+}
+/** Ayarlar > Kalite modeli (api.md, "Visitor quality") */
+export function useQualityModel() {
+  const { site, ready } = useFilters();
+  return useQuery({ queryKey: ["quality-model", site], queryFn: () => request<QualityModelInfo>("/api/quality/model", { params: { site } }), enabled: ready });
+}
+export function useRetrainQuality() {
+  const { site } = useFilters();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => request<QualityRetrain>("/api/quality/retrain", { method: "POST", params: { site } }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["quality-model", site] }); qc.invalidateQueries({ queryKey: ["sessions"] }); qc.invalidateQueries({ queryKey: ["meta-campaigns"] }); },
   });
 }
 export function useSessionSummary(id: string | undefined, enabled = true) {

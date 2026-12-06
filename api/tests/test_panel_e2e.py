@@ -1663,3 +1663,102 @@ def test_final_faz2_moments_summary_errors_bell_compare():
     with conn() as c:
         c.execute("DELETE FROM alerts WHERE site_id='demo' AND key='e2e'")
     assert not errors, errors
+
+
+def test_final_faz3_visitor_quality():
+    """Faz 3: the Kalite column and filter on Oturumlar, the quality line in session detail, the quality columns of the
+    Meta tree, quality in Şu an sitede, Ayarlar > Kalite modeli (sample label, calibration, history, retrain) and the
+    drift alert in the bell."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample screens")
+    from datetime import datetime, timedelta, timezone
+    from app.db import conn
+    OUT.mkdir(parents=True, exist_ok=True)
+    now = datetime.now(timezone.utc)
+    live_id = "e2e-faz3-live"
+    with conn() as c:
+        c.execute("DELETE FROM sessions WHERE id=%s", (live_id,))
+        c.execute("INSERT INTO sessions (id,site_id,visitor_id,started_at,ended_at,source,device,browser,page_count,"
+                  "landing_path) VALUES (%s,'demo','e2e-v',%s,%s,'direct','mobile','Safari',1,'/products/kaban')",
+                  (live_id, now - timedelta(seconds=95), now))
+        c.execute("INSERT INTO events (site_id,session_id,visitor_id,ts,type,path) VALUES ('demo',%s,'e2e-v',%s,"
+                  "'page_view','/products/kaban')", (live_id, now - timedelta(seconds=95)))
+        c.execute("DELETE FROM alerts WHERE site_id='demo' AND kind='quality_drift' AND key='e2e'")
+        c.execute("INSERT INTO alerts (site_id,kind,key,bucket,data) VALUES ('demo','quality_drift','e2e','e2e',"
+                  "'{\"model_version\": 1, \"sessions\": 900, \"expected_goals\": 40.2, \"actual_goals\": 71, \"days\": 7}'::jsonb)")
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 500 else None)
+
+            # Oturumlar: column and the "Kaliteli" filter
+            open_panel(page, "/sessions?site=demo")
+            expect(page.get_by_test_id("quality-score").first).to_be_visible(timeout=20000)
+            all_total = page.request.get(URL + "/api/sessions", params={"site": "demo", "limit": 1}).json()["total"]
+            page.get_by_test_id("quality-filter").click()
+            page.get_by_role("option", name="Kaliteli", exact=True).click()
+            page.wait_for_url(lambda u: "quality=high" in u)
+            expect(page.get_by_test_id("quality-score").first).to_be_visible(timeout=15000)
+            flags = page.get_by_test_id("quality-score").evaluate_all("els => els.map(e => e.dataset.qualified)")
+            assert flags and set(flags) == {"true"}, flags
+            high = page.request.get(URL + "/api/sessions", params={"site": "demo", "quality": "high", "limit": 1}).json()["total"]
+            low = page.request.get(URL + "/api/sessions", params={"site": "demo", "quality": "low", "limit": 1}).json()["total"]
+            none = page.request.get(URL + "/api/sessions", params={"site": "demo", "quality": "none", "limit": 1}).json()["total"]
+            assert high + low + none == all_total and 0 < high < all_total
+            page.screenshot(path=str(OUT / "faz3-sessions.png"), full_page=True)
+
+            # Session detail: score, mode and reasons
+            page.get_by_test_id("quality-score").first.locator("xpath=ancestor::tr").click()
+            panel = page.get_by_test_id("quality-panel")
+            expect(panel).to_be_visible(timeout=20000)
+            expect(panel).to_contain_text("Öğrenen mod")
+            assert panel.get_by_test_id("quality-reason").count() >= 1
+            page.screenshot(path=str(OUT / "faz3-session-quality.png"), full_page=True)
+
+            # Kampanyalar: the Meta tree's quality columns
+            open_panel(page, "/campaigns?site=demo")
+            expect(page.get_by_test_id("qualified-share").first).to_be_visible(timeout=20000)
+            expect(page.get_by_test_id("avg-quality").first).to_be_visible()
+            page.get_by_test_id("qualified-share").first.scroll_into_view_if_needed()
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(OUT / "faz3-campaigns.png"))
+
+            # Şu an sitede: the 95-second-old session has its quality
+            open_panel(page, "/dashboard?site=demo")
+            page.get_by_test_id("live-indicator").click()
+            row = page.get_by_test_id("live-row").filter(has=page.get_by_test_id("live-quality").filter(
+                has=page.get_by_test_id("quality-score")))
+            expect(row.first).to_be_visible(timeout=20000)
+            page.wait_for_timeout(700)
+            page.screenshot(path=str(OUT / "faz3-live.png"))
+            page.keyboard.press("Escape")
+
+            # Bell: the drift alert leads to Ayarlar > Kalite modeli
+            page.get_by_test_id("alert-bell").click()
+            item = page.get_by_role("link").filter(has_text="Kalite modeli sapması").first
+            expect(item).to_contain_text("71 gerçekleşti")
+            item.click()
+            page.wait_for_url(lambda u: "/settings" in u and "tab=quality" in u)
+            tab = page.get_by_test_id("quality-tab")
+            expect(tab).to_be_visible(timeout=20000)
+            expect(page.get_by_test_id("quality-mode")).to_have_text("Öğrenen mod")
+            expect(page.get_by_test_id("quality-sample")).to_be_visible()
+            expect(page.get_by_test_id("calibration-chart")).to_be_visible()
+            assert page.get_by_test_id("quality-importances").locator("li").count() >= 3
+            n_hist = page.get_by_test_id("quality-history").locator("tbody tr").count()
+            assert n_hist >= 1
+            page.wait_for_timeout(600)
+            page.screenshot(path=str(OUT / "faz3-quality-model.png"), full_page=True)
+            page.get_by_test_id("quality-retrain").click()
+            expect(page.get_by_test_id("quality-retrain-msg")).to_be_visible(timeout=60000)
+            expect(page.get_by_test_id("quality-history").locator("tbody tr")).to_have_count(n_hist + 1, timeout=15000)
+            page.screenshot(path=str(OUT / "faz3-quality-retrain.png"), full_page=True)
+            assert not errors, errors
+            browser.close()
+    finally:
+        with conn() as c:
+            c.execute("DELETE FROM sessions WHERE id=%s", (live_id,))
+            c.execute("DELETE FROM alerts WHERE site_id='demo' AND key='e2e'")

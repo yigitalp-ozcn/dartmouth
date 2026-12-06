@@ -3,11 +3,12 @@ from ..db import fetchall, fetchone
 from ..meta.linkcheck import link_status
 from ..meta.text import tr_lower
 from .frustration import FRUSTRATED_MIN
+from .quality import qualified_sql
 from .core import Filters, goal_sql, low, primary_goal, ratio, today, where
 from .insights import compute_losses, public, roll_up
 
 METRIC_KEYS = ("spend", "impressions", "inline_link_clicks", "sessions", "goal_sessions", "frustrated_sessions",
-               "scored_sessions")
+               "scored_sessions", "quality_scored", "qualified_sessions", "quality_sum")
 
 
 def cost_available(f: Filters) -> bool:
@@ -43,13 +44,16 @@ def _derive(m: dict, cost_ok: bool) -> dict:
     m["cost_per_goal"] = _div(m["spend"], m["goal_sessions"], 2) if cost_ok else None
     # frustrated / scored sessions (metrics.md, "Frustration score"); null when none is scored yet
     m["frustrated_share"] = _div(m.get("frustrated_sessions", 0), m.get("scored_sessions", 0), 4)
+    # visitor quality (metrics.md, "Visitor quality score"): mean score and qualified share of the scored sessions
+    m["avg_quality"] = _div(m.pop("quality_sum", 0.0), m.get("quality_scored", 0), 4)
+    m["qualified_share"] = _div(m.get("qualified_sessions", 0), m.get("quality_scored", 0), 4)
     m["low_data"] = low(m["sessions"])  # matched sessions only; independent of loss_status
     return m
 
 
 def _zero() -> dict:
     return {"spend": 0.0, "impressions": 0, "inline_link_clicks": 0, "sessions": 0, "goal_sessions": 0,
-            "frustrated_sessions": 0, "scored_sessions": 0}
+            "frustrated_sessions": 0, "scored_sessions": 0, "quality_scored": 0, "qualified_sessions": 0, "quality_sum": 0.0}
 
 
 def _add(into: dict, m: dict) -> None:
@@ -122,7 +126,9 @@ def _tree(f: Filters) -> dict:
     ad_match = goal_sql(goal, ad_params)
     per_ad = fetchall(f"SELECT NULLIF(s.ad_id,'') AS ad, count(*) AS sessions, "
                       f"count(*) FILTER (WHERE {ad_match}) AS goals, count(s.frustration_score) AS scored, "
-                      f"count(*) FILTER (WHERE s.frustration_score >= {FRUSTRATED_MIN}) AS frustrated FROM sessions s "
+                      f"count(*) FILTER (WHERE s.frustration_score >= {FRUSTRATED_MIN}) AS frustrated, "
+                      f"count(s.quality_score) AS q_scored, count(*) FILTER (WHERE {qualified_sql('s')}) AS q_ok, "
+                      f"coalesce(sum(s.quality_score), 0) AS q_sum FROM sessions s "
                       f"WHERE {ad_w} AND NULLIF(s.ad_id,'') IS NOT NULL GROUP BY 1", ad_params)
     weak_rows = fetchall(f"SELECT tr_lower(s.utm_campaign) AS k, count(*) AS sessions, "
                          f"count(*) FILTER (WHERE {match}) AS goals FROM sessions s WHERE {w} "
@@ -148,7 +154,8 @@ def _tree(f: Filters) -> dict:
         s = spend.get(a["id"])
         all_ads[a["id"]] = {"spend": float(s["spend"]) if s else 0.0, "impressions": int(s["impressions"]) if s else 0,
                             "inline_link_clicks": int(s["ilc"]) if s else 0, "sessions": 0, "goal_sessions": 0,
-                            "frustrated_sessions": 0, "scored_sessions": 0}
+                            "frustrated_sessions": 0, "scored_sessions": 0, "quality_scored": 0,
+                            "qualified_sessions": 0, "quality_sum": 0.0}
     unmatched = []
     for r in per_ad:
         if r["ad"] in all_ads:
@@ -156,6 +163,9 @@ def _tree(f: Filters) -> dict:
             all_ads[r["ad"]]["goal_sessions"] += r["goals"]
             all_ads[r["ad"]]["frustrated_sessions"] += r["frustrated"]
             all_ads[r["ad"]]["scored_sessions"] += r["scored"]
+            all_ads[r["ad"]]["quality_scored"] += r["q_scored"]
+            all_ads[r["ad"]]["qualified_sessions"] += r["q_ok"]
+            all_ads[r["ad"]]["quality_sum"] += float(r["q_sum"])
         elif not f.ad_id or r["ad"] == f.ad_id:
             unmatched.append({"ad_id": r["ad"], "sessions": r["sessions"], "goal_sessions": r["goals"],
                               "cvr": round(ratio(r["goals"], r["sessions"]), 4), "low_data": low(r["sessions"])})

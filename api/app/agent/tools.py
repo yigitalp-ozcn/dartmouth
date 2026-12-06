@@ -658,6 +658,38 @@ def get_errors(site: str, ad_id: str | None = None, device: str | None = None, d
     return r
 
 
+def get_audience_quality(site: str, ad_id: str | None = None, date_from=None, date_to=None, **flt) -> dict:
+    """Visitor quality per ad (app.query.quality.audience) with ad names and percentages."""
+    from ..query import quality
+    f = base_filters(site, date_from, date_to, **flt)
+    r = quality.audience(f, ad_id)
+    names = ad_names(site)
+
+    def pct(v):
+        return None if v is None else round(v * 100, 1)
+
+    def ad_out(a):
+        if not a:
+            return None
+        return {**({"ad": names.get(a["ad_id"], a["ad_id"])} if "ad_id" in a else {}),
+                "scored_sessions": a["scored"], "qualified_sessions": a["qualified"],
+                "qualified_pct": pct(a.get("qualified_share")),
+                **({"avg_quality_pct": pct(a["avg_quality"])} if "avg_quality" in a else {}), "low_data": a["low_data"]}
+    out = {"mode": "Öğrenen mod" if r["mode"] == "learned" else "Basit mod", "model_version": r["model_version"],
+           "qualified_threshold_pct": pct(r["qualified_min"]), "ads": [ad_out(a) for a in r["ads"][:12]],
+           "model_test": None if not r["model"] else {"auc": r["model"]["auc"], "brier": r["model"]["brier"]},
+           "strongest_features": r["top_features"], "trained_on_sample": r["is_sample"]}
+    if r["mode"] == "simple":
+        out["learning_progress"] = {k: r["progress"][k] for k in ("sessions", "goals", "missing_sessions", "missing_goals")}
+    if "comparison" in r:
+        c = r["comparison"]
+        out["comparison"] = {"ad": ad_out(c["ad"]), "other_ads": ad_out(c["others"]), "p": c.get("p"),
+                             "significant": c.get("significant", False)}
+    if any(a["low_data"] for a in r["ads"]):
+        out["note"] = f"{LOW_DATA_MIN} puanlanmış oturumun altındaki reklamlar az veri: kesin sonuç çıkarma."
+    return out
+
+
 def compare_matrix(site: str, rows: str = "ad", cols: str = "funnel_step", metric: str = "reach",
                    attribution: str = "last", date_from=None, date_to=None, **flt) -> dict:
     """The Karşılaştırma matrix (app.query.compare) in compact form for the model."""
@@ -745,6 +777,7 @@ TOOL_LABELS = {
     "get_frustration": "Zorlanma okunuyor", "get_impact": "Etki hesaplanıyor",
     "summarize_sessions": "Oturumlar özetleniyor", "get_element_metrics": "Isı haritası karşılaştırılıyor",
     "get_errors": "Hata grupları okunuyor",
+    "get_audience_quality": "Ziyaretçi kalitesi okunuyor",
 }
 MAX_TOOL_OUTPUT = 7000
 
@@ -1076,5 +1109,18 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
         return emit(lambda: get_errors(site, opt(ad_id, "ad_id"), opt(device, "device"), date_from, date_to,
                                        **rest("ad_id", "device")))
 
+    @tool("get_audience_quality", parse_docstring=True)
+    def t_quality(ad_id: str | None = None) -> str:
+        """Ziyaretçi kalitesi: oturumun ilk 60 saniyesinden (hedeften önce) hesaplanan, hedefe ulaşma olasılığı
+        tahmini. Reklam başına puanlanmış oturum, ortalama kalite ve kaliteli ziyaretçi payı; mod (Basit / Öğrenen),
+        kaliteli eşiği, modelin test sonucu ve en güçlü özellikler. ad_id verilirse o reklam diğer reklamlarla
+        karşılaştırılır (z-testi). "Ucuz ama kalitesiz trafik" sorusu için kullan.
+
+        Args:
+            ad_id: İsteğe bağlı reklam; verilirse diğer reklamlarla karşılaştırılır.
+        """
+        return emit(lambda: get_audience_quality(site, opt(ad_id, "ad_id"), date_from, date_to, **rest("ad_id")))
+
     return [t_overview, t_ad_metrics, t_funnel, t_compare_matrix, t_paths, t_sessions, t_timeline, t_event_types,
-            t_findings, t_compare, t_query, t_draft, t_frustration, t_impact, t_summarize, t_elements, t_errors]
+            t_findings, t_compare, t_query, t_draft, t_frustration, t_impact, t_summarize, t_elements, t_errors,
+            t_quality]

@@ -415,6 +415,8 @@ def run(verbose: bool = True, now: datetime | None = None) -> dict:
     remove_old_synthetic_files(result.pop("old_synthetic_ids"), [r[0] for r in data["sessions"]])
     from ..query.frustration import rescore_all
     result["scored"] = rescore_all(SITE)   # closed demo sessions get their frustration score now, not after 5 minutes
+    from ..query.quality import score_site
+    result["quality"] = score_site(SITE)   # visitor quality: scored, and the sample model trained (metrics.md)
     result["seconds"] = time.time() - t_start
     if verbose:
         print(f"seeded {result['sessions']} sessions, {result['events']} events, {result['visitors']} visitors")

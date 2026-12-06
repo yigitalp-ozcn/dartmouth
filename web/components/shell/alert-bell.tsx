@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
 import { Bell } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ function line(a: AlertItem): string {
     const cur = typeof d.currency === "string" ? d.currency : null;
     return ALERTS.adLossLine(String(d.ad_name ?? a.key), money(num(d.lost_money), cur), money(num(d.baseline_lost), cur));
   }
+  if (a.kind === "quality_drift") return ALERTS.driftLine(int(num(d.expected_goals)), int(num(d.actual_goals)), int(num(d.sessions)));
   return ALERTS.kinds[a.kind] ?? a.kind;
 }
 
@@ -30,7 +32,8 @@ function target(a: AlertItem): [string, Record<string, string | null>] {
   if (a.kind === "error_spike") return ["/errors", {}];
   if (a.kind === "frustration_spike") return ["/sessions", { frustrated: "true" }];
   if (a.kind === "ad_loss_spike") return ["/campaigns", { ad_id: a.key }];
-  return ["/", {}];
+  if (a.kind === "quality_drift") return ["/settings", { tab: "quality" }];
+  return ["/dashboard", {}];
 }
 
 export function AlertBell() {
@@ -38,9 +41,10 @@ export function AlertBell() {
   const q = useAlerts();
   const read = useMarkAlertsRead();
   const unread = q.data?.unread ?? 0;
+  const [open, setOpen] = useState(false);   // following an alert closes the list
   const list = q.data?.alerts ?? [];
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<Button variant="outline" size="icon" className="relative bg-card" aria-label={unread ? ALERTS.unread(unread) : ALERTS.bell} data-testid="alert-bell" />}>
         <Bell aria-hidden strokeWidth={1.5} className="size-4" />
         {unread > 0 && (
@@ -63,7 +67,7 @@ export function AlertBell() {
             const [path, extra] = target(a);
             return (
               <li key={a.id}>
-                <Link href={f.href(path, extra)} onClick={() => !a.read_at && read.mutate([a.id])}
+                <Link href={f.href(path, extra)} onClick={() => { setOpen(false); if (!a.read_at) read.mutate([a.id]); }}
                   className={cn("block rounded-md px-2 py-1.5 text-sm hover:bg-muted", !a.read_at && "bg-accent-subtle/40")}>
                   <span className="flex items-center gap-1.5 text-xs font-semibold">
                     {!a.read_at && <span aria-hidden className="size-1.5 rounded-full bg-accent" />}

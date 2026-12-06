@@ -194,6 +194,7 @@ def delete_site(site_id: str) -> dict | None:
     for sid in sids:
         shutil.rmtree(rec / sid, ignore_errors=True)
     shutil.rmtree(DATA_DIR / "snapshots" / site_id, ignore_errors=True)
+    shutil.rmtree(DATA_DIR / "models" / site_id, ignore_errors=True)   # visitor quality models (metrics.md)
     forget_site_tz(site_id)
     return {"site": site_id, "sessions": len(sids), "events": int(events)}
 

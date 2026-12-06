@@ -62,7 +62,7 @@ def sessions(goal_reached: bool | None = None, reached: str | None = None, not_r
              has_rage_click: bool | None = None, has_error: bool | None = None, recording: str | None = None,
              limit: int = 50, offset: int = 0, journey: str | None = None, level: str = "source", path: str | None = None,
              frustrated: bool | None = None, signal: str | None = None, error_group: str | None = None,
-             f: q.Filters = Depends(filters)):
+             quality: str | None = None, f: q.Filters = Depends(filters)):
     def go():
         sids = vids = None
         if path:
@@ -77,7 +77,7 @@ def sessions(goal_reached: bool | None = None, reached: str | None = None, not_r
             vids = q.journey_visitors(f, level, journey)
         return q.sessions(f, goal_reached, reached, not_reached, has_rage_click, has_error, recording, limit, offset,
                           session_ids=sids, visitor_ids=vids, frustrated=frustrated, signal=signal,
-                          error_group=error_group)
+                          error_group=error_group, quality=quality)
     return run(go)
 
 
@@ -106,6 +106,24 @@ def alerts_read(site: str, body: AlertsRead | None = None):
     if not q.site_exists(site):
         raise HTTPException(404, f"site '{site}' not found")
     return {"updated": A.mark_read(site, body.ids if body else None)}
+
+
+@router.get("/api/quality/model")
+def quality_model(site: str):
+    """Ayarlar > Kalite modeli (metrics.md, "Visitor quality score")."""
+    from ..query import quality as Q
+    if not q.site_exists(site):
+        raise HTTPException(404, f"site '{site}' not found")
+    return run(Q.model_info, site)
+
+
+@router.post("/api/quality/retrain")
+def quality_retrain(site: str):
+    """"Şimdi yeniden eğit": trains now and promotes by the contract's rule."""
+    from ..query import quality as Q
+    if not q.site_exists(site):
+        raise HTTPException(404, f"site '{site}' not found")
+    return run(Q.train, site)
 
 
 @router.get("/api/impact")

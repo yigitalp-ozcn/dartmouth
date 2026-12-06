@@ -296,6 +296,7 @@ the same window's rate on each of the previous 7 days (a day with no base counts
 | --- | --- | --- |
 | `error_spike` (per error group) | the last hour | sessions with an event of the group in the window / sessions with any event in the window |
 | `frustration_spike` | sessions that ended 90–30 minutes ago (scored by then) | frustrated / scored sessions |
+| `quality_drift` (per site, nightly) | the last 7 days | see "Visitor quality score" (≥ 300 sessions; actual vs expected goals) |
 | `ad_loss_spike` (per ad, daily) | yesterday (site timezone) | the ad's lost money yesterday vs the mean of its daily lost money on the 7 days before; affected = the ad's non-goal sessions yesterday; only `loss_status: ok` days |
 One alert per (kind, key) per window (hour, or day for the ad), and none while the same (kind, key) has an alert from the last
 6 hours. Pixel problems (Faz 4) use the same table. No e-mail or Slack.
@@ -311,6 +312,80 @@ clickers), at most 8. Element position = median of click y / page height. Per el
 - **hedef** = sessions that clicked it and reached the goal / sessions that clicked it.
 Every rate carries its numerator and denominator and is low data below 30. A metric differs when the two-proportion z-test gives
 p < 0.05 with both denominators ≥ 30; an element with such a metric is highlighted.
+
+## Visitor quality score (`app.query.quality`, `sessions.quality_score`)
+A 0–1 estimate, before the goal, of "will this session reach the primary goal?". It is computed from the **feature window**:
+the session's events from its start up to 60 seconds, or up to (not including) the first event that meets the primary goal,
+whichever comes first. Nothing after the window is used (no leakage). Only countable sessions (`core.where()`) are scored.
+A session is scored once it is 60 seconds old or closed (30 minutes without events), also while it is live; the score is
+written to `quality_score` (0–1), `quality_model_version` (0 = Basit mod) and `quality_reasons` (the three strongest
+features), with `quality_at`. The background job scores every minute; `GET /api/live` scores its unscored sessions that are
+60 seconds old before answering. The seed scores the sample site and trains its model.
+
+**Features** (one definition, `app.query.quality.FEATURES`; the panel and the agent read their labels from it). The visitor
+id, IP, city, the ad and any personal data are never features.
+
+| key | group | definition (feature window) |
+| --- | --- | --- |
+| `pages` | behaviour | page views (capped at 10) |
+| `max_scroll` | behaviour | deepest scroll threshold reached (0, 25, 50, 75, 100) |
+| `product_view` | behaviour | 1 if a product or price page was seen: a `view_item` event, or a page under `/products/`, `/product/`, `/urun/`, `/p/`, `/pricing`, `/fiyat` |
+| `custom_events` | behaviour | events other than the tracker's own types and the standard commerce events (`view_item`, `add_to_cart`, `begin_checkout`, `add_payment_info`, `purchase`), e.g. `size_chart_open`; capped at 10 |
+| `add_to_cart` | behaviour | 1 if `add_to_cart` |
+| `form_start` | behaviour | 1 if `form_start` |
+| `clicks` | behaviour | clicks (capped at 30) |
+| `frustration` | behaviour | `rage_click`, `dead_click`, `js_error`, `api_error`, `slow_load` events (capped at 10) |
+| `first_interaction_s` | behaviour | seconds from the start to the first click or scroll (60 when none) |
+| `device_mobile`, `device_tablet` | context | the session's device (desktop = both 0) |
+| `in_app_browser` | context | 1 in the Facebook / Instagram in-app browser |
+| `landing_<group>` | context | the landing page group: `home` (`/`), `product`, `blog` (`/blog`), `cart` (`/cart`, `/checkout`), `other` |
+| `source_<source>` | context | `meta`, `google`, `organic_social`, `referral`, `email`, `direct` |
+| `hour_sin`, `hour_cos` | context | the local hour of the start (site timezone) on a circle |
+| `returning` | context | 1 if the visitor had an earlier session on the site; only when the site's `consent_mode` is `persistent` (otherwise 0: a visitor is a day) |
+
+**Basit mod** (rule based, `model_version` 0): 10 points, plus the table, clamped to 0–100, divided by 100.
+
+| rule | points |
+| --- | --- |
+| product or price page seen | +15 |
+| scroll ≥ 50 % | +10 |
+| a custom event (e.g. size chart) | +10 |
+| 2 or more pages | +10 |
+| form started | +10 |
+| added to cart | +35 |
+| returning visitor | +10 |
+| no click or scroll in the window | −10 |
+| each frustration event | −10 (at most −30) |
+The reasons are the three rules with the largest absolute points.
+
+**Öğrenen mod** (`quality_models`, scikit-learn). Training data: the site's closed countable sessions that started in the
+last 90 days; label = the session reached the primary goal. **Threshold to learn: at least 1,000 such sessions and at
+least 50 goal sessions** (`LEARN_MIN_SESSIONS`, `LEARN_MIN_GOALS`); below it the site stays in Basit mod and the panel shows
+how many sessions and goals are missing.
+- Split by time: sessions sorted by start; the last 20 % is the test set, the rest trains.
+- Two candidates: logistic regression (L2, standardised features) and `HistGradientBoostingClassifier`; each is calibrated on
+  the training set (`CalibratedClassifierCV`, 3 folds, isotonic with ≥ 200 training goals, otherwise sigmoid).
+- Test metrics: AUC, PR-AUC (average precision), Brier score, base rate, and a 10-bin calibration table (mean predicted,
+  observed rate, sessions per bin).
+- Choice between the candidates: the lower test Brier score (calibration first); a tie goes to the higher AUC.
+- **Promotion:** with no active model, the chosen candidate becomes active when its test AUC ≥ 0.60. With an active model,
+  the active model is scored on the same new test window; the candidate becomes active iff its AUC ≥ active AUC + 0.01 and
+  its Brier ≤ active Brier. Otherwise the active model stays and the training is recorded as rejected with the reason.
+- Every training is a `quality_models` row: version, time, sessions and goals (train / test), both candidates' metrics,
+  feature importances (logistic: |standardised coefficient|; boosting: permutation importance on the test set, AUC drop),
+  `active`, `decision` and `reason`, and `is_sample` (trained on a sample site: the panel says "Örnek veride eğitildi").
+- Retraining: nightly, and with "Şimdi yeniden eğit". After a promotion the last 35 days are rescored.
+- Explanation per session (the three strongest features): logistic = coefficient × standardised value; boosting = the change
+  in probability when the feature is set to its training median (occlusion). Each reason is `{feature, direction: "+"|"−",
+  value}`. One-hot features (device, landing group, source) and the in-app browser explain a score only when present, and
+  the hour features never do.
+- **Drift check** (nightly, active model): closed sessions of the last 7 days scored by the active model; expected goals =
+  Σ scores, actual = goal sessions. Alert `quality_drift` (bell) when there are ≥ 300 sessions and |actual − expected| >
+  3 × √expected and > 30 % of expected.
+
+**Kaliteli ziyaretçi** (`QUALIFIED_MIN`): score ≥ 0.50 in Basit mod, ≥ 0.20 in Öğrenen mod (a calibrated 20 % chance to
+convert). Per ad (Meta tree, agent): average quality = mean score of the scored sessions; qualified share = qualified /
+scored sessions (with both numbers; low data below 30 scored sessions). Unscored sessions are null, never 0.
 
 ## Cohort test (agent, `app.query.cohort.compare_cohorts`)
 Two-proportion z-test (p from `math.erfc`, no scipy). Pass iff `p < 0.05` AND `n_ad ≥ 30` AND `n_cmp ≥ 30` (`LOW_DATA_MIN`) AND the effect direction matches the hypothesis. Comparison group = sessions of **other ads** with the same device filter, same period.

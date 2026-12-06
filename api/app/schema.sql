@@ -360,7 +360,7 @@ CREATE TABLE IF NOT EXISTS session_summaries (
 CREATE TABLE IF NOT EXISTS alerts (
   id          bigserial PRIMARY KEY,
   site_id     text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
-  kind        text NOT NULL,                 -- error_spike | frustration_spike | ad_loss_spike | pixel (Faz 4)
+  kind        text NOT NULL,                 -- error_spike | frustration_spike | ad_loss_spike | quality_drift | pixel (Faz 4)
   key         text NOT NULL DEFAULT '',      -- error group id, ad id, or ''
   bucket      text NOT NULL,                 -- the window: hour (UTC, ISO) or day: one alert per kind, key and window
   data        jsonb NOT NULL DEFAULT '{}'::jsonb,
@@ -392,3 +392,31 @@ CREATE TABLE IF NOT EXISTS leads (
   message     text NOT NULL DEFAULT '',
   created_at  timestamptz NOT NULL DEFAULT now()
 );
+
+-- ---------- Faz 3: visitor quality score (metrics.md, "Visitor quality score") ----------
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS quality_score real;                 -- 0-1; null until scored
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS quality_model_version integer;      -- 0 = Basit mod, else quality_models.version
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS quality_reasons jsonb;              -- [{feature, direction, value}] (3)
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS quality_at timestamptz;
+CREATE INDEX IF NOT EXISTS sessions_quality_pending ON sessions(started_at) WHERE quality_at IS NULL;
+CREATE TABLE IF NOT EXISTS quality_models (
+  id            bigserial PRIMARY KEY,
+  site_id       text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+  version       integer NOT NULL,                -- 1, 2, ... per site
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  kind          text,                            -- logistic | boosting (the chosen candidate); null when training failed
+  train_sessions integer NOT NULL DEFAULT 0, train_goals integer NOT NULL DEFAULT 0,
+  test_sessions integer NOT NULL DEFAULT 0, test_goals integer NOT NULL DEFAULT 0,
+  data_from     timestamptz, test_from timestamptz, data_to timestamptz,
+  metrics       jsonb NOT NULL DEFAULT '{}'::jsonb,  -- chosen: auc, pr_auc, brier, base_rate, calibration[]
+  candidates    jsonb NOT NULL DEFAULT '{}'::jsonb,  -- {logistic: {...}, boosting: {...}}
+  active_metrics jsonb,                          -- the then-active model on the same test window
+  importances   jsonb NOT NULL DEFAULT '[]'::jsonb,  -- [{feature, importance}]
+  active        boolean NOT NULL DEFAULT false,
+  decision      text NOT NULL,                   -- accepted | rejected
+  reason        text NOT NULL DEFAULT '',
+  is_sample     boolean NOT NULL DEFAULT false,  -- trained on a sample site's data
+  artifact      text,                            -- DATA_DIR/models/<site>/<version>.joblib
+  UNIQUE (site_id, version)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS quality_models_one_active ON quality_models(site_id) WHERE active;

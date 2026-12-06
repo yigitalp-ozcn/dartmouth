@@ -16,6 +16,7 @@ dependencies = [
   "tzdata>=2024.1",
   "langchain>=1.5.2",
   "langchain-openai>=1.8.7",
+  "scikit-learn>=1.5",
 ]
 
 [dependency-groups]

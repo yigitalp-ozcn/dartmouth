@@ -234,6 +234,10 @@ def apply_manifest(plan):
         from ..query.frustration import rescore_all
         result["scored"] = rescore_all(SITE)
         done.append("frustration scores computed")
+        step = "visitor quality"
+        from ..query.quality import score_site
+        result["quality"] = score_site(SITE)
+        done.append("visitor quality scored and model trained")
     except Exception as exc:
         raise RuntimeError(
             f"Seed database changes are committed, but the step '{step}' failed: {exc}. Done: {'; '.join(done)}. "

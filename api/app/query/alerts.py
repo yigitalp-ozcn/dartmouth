@@ -17,7 +17,7 @@ MIN_AFFECTED = 10
 FACTOR = 3.0
 DAYS = 7
 QUIET = timedelta(hours=6)
-KINDS = ("error_spike", "frustration_spike", "ad_loss_spike", "pixel")
+KINDS = ("error_spike", "frustration_spike", "ad_loss_spike", "quality_drift", "pixel")
 _COUNTABLE = "NOT s.is_bot AND NOT s.is_test"
 
 

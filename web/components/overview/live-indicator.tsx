@@ -1,5 +1,6 @@
 "use client";
-import { UI } from "@/lib/copy";
+import { QUALITY, UI } from "@/lib/copy";
+import { QualityScore } from "@/components/sessions/quality";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -49,6 +50,10 @@ export function LiveIndicator() {
                     <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground">
                       <span className="block">{duration(r.duration_s)} · {int(r.event_count)} olay</span>
                       <span className="block">{ago(r.last_event_at)}</span>
+                      <span className="mt-0.5 flex items-center justify-end gap-1" data-testid="live-quality">{QUALITY.liveCol}
+                        {r.quality_score === null || r.quality_score === undefined
+                          ? <span>{QUALITY.liveWaiting}</span>
+                          : <QualityScore score={r.quality_score} qualified={r.qualified} />}</span>
                     </span>
                   </button>
                 </li>
