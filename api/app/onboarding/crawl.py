@@ -20,7 +20,7 @@ TOTAL_BUDGET_S = 25.0
 MAX_BYTES = 1_500_000
 MAX_PAGES = 6
 MAX_REDIRECTS = 3
-USER_AGENT = "PostclickBot/1.0 (+onboarding site check)"
+USER_AGENT = "AdnosticBot/1.0 (+onboarding site check)"
 LINK_HINTS = ("urun", "ürün", "product", "kategori", "category", "collection", "shop", "magaza", "mağaza", "store",
               "sepet", "cart", "basket", "odeme", "ödeme", "checkout", "iletisim", "iletişim", "contact",
               "hakkimizda", "hakkımızda", "about", "fiyat", "pricing", "teklif", "randevu", "blog")

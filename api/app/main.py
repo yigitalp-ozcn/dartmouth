@@ -72,7 +72,7 @@ async def lifespan(app: FastAPI):
 
 
 # require_site_access: an account session reaches only its own (and sample) sites, on every route (app.tenancy)
-app = FastAPI(title="Postclick API", lifespan=lifespan, dependencies=[Depends(require_site_access)])
+app = FastAPI(title="Adnostic API", lifespan=lifespan, dependencies=[Depends(require_site_access)])
 app.add_middleware(PanelAuth)  # inside CORS, so a 401 still carries CORS headers
 app.add_middleware(CORSMiddleware, allow_origins=WEB_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 app.add_middleware(OpenCollectCORS)  # added last = outermost: wins over CORSMiddleware for collection paths

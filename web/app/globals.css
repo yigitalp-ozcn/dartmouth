@@ -5,7 +5,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ---------------------------------------------------------------------------
-   Postclick visual language. Single token set; `:root` is the light theme and
+   Adnostic visual language. Single token set; `:root` is the light theme and
    `.dark` overrides the primitives. See contracts/design.md > "Görsel dil".
    Rules that matter:
    - `--accent` is the brand orange (attention / brand), never loss or error.

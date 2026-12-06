@@ -3,7 +3,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BarChart3, Bug, Columns3, Filter, Flame, LayoutDashboard, Megaphone, PlayCircle, Route, Settings, Sparkles, Zap, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { AUTH, BRAND, NAV, T } from "@/lib/copy";
+import { Logo } from "@/components/landing/logo";
+import { AUTH, NAV, T } from "@/lib/copy";
 import { useAuthStatus } from "@/lib/api";
 import { LogOut } from "lucide-react";
 import { useFilters } from "@/lib/filters";
@@ -59,10 +60,9 @@ function Account() {
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col bg-card">
-      {/* Wordmark, uppercased in CSS so the accessible name stays "Postclick". */}
-      <Link href="/dashboard" onClick={onNavigate}
-        className="flex items-center px-5 py-4 text-[15px] font-semibold uppercase tracking-[0.02em] text-foreground">
-        {BRAND}
+      {/* Wordmark (brand deck), lowercase in CSS so the accessible name stays "Adnostic". */}
+      <Link href="/dashboard" onClick={onNavigate} className="flex items-center px-5 py-4">
+        <Logo tone="current" className="text-[19px]" />
       </Link>
       <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3">
         {NAV.top.map((i) => <Item key={i.href} {...i} onNavigate={onNavigate} />)}

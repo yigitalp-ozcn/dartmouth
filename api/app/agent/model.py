@@ -17,4 +17,4 @@ def build_model():
     from langchain_openai import ChatOpenAI
     return ChatOpenAI(base_url=config.LLM_BASE_URL, api_key=config.LLM_API_KEY, model=config.LLM_MODEL,
                       temperature=0.2, timeout=TIMEOUT_S, max_retries=1,
-                      default_headers={"HTTP-Referer": "https://postclick.app", "X-Title": "Postclick"})
+                      default_headers={"HTTP-Referer": "https://adnostic.app", "X-Title": "Adnostic"})

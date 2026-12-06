@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { markSetup, request, saveInstallMethod, useAnalyzeSite, useConfirmSite, useCreateSite, useMetaStatus, useSites } from "@/lib/api";
+import { Logo } from "@/components/landing/logo";
 import { BRAND, META, ONBOARDING as O, UI, UI2 } from "@/lib/copy";
 import { MetaConnectionCard } from "@/components/meta/connection-card";
 import { cn } from "@/lib/utils";
@@ -78,9 +79,7 @@ export function SetupWizard() {
   return (
     <div className="min-h-screen bg-background">
       <header className="mx-auto flex max-w-3xl items-center justify-between px-6 pt-6">
-        <Link href="/dashboard" className="flex items-center gap-2 text-sm font-semibold">
-          <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground"><Sparkles className="size-4" /></span>{BRAND}
-        </Link>
+        <Link href="/dashboard" className="flex items-center"><Logo tone="current" className="text-[19px]" /></Link>
         {(sites.data ?? []).length > 0 && (
           <Link href={siteId ? `/dashboard?site=${siteId}` : "/dashboard"} className="text-sm text-muted-foreground hover:text-foreground">{O.backToPanel}</Link>
         )}

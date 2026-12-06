@@ -1,4 +1,4 @@
-/* Loads the Postclick tracker from the API origin. ?site=xyz overrides the site id (testing, recording rig). The API accepts
+/* Loads the Adnostic tracker from the API origin. ?site=xyz overrides the site id (testing, recording rig). The API accepts
    the store host only for sites that list it (contracts/api.md, "Site boundary"), so an override can no longer write into a
    customer site that does not. */
 (function () {

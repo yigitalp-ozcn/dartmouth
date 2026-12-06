@@ -1,6 +1,6 @@
 # Panel design
 
-Postclick is a Turkish-language behavioral analytics panel. The product name is defined in `web/lib/copy.ts`.
+Adnostic (formerly Postclick) is a Turkish-language behavioral analytics panel. The product name is defined in `web/lib/copy.ts` (`BRAND`). The wordmark (`components/landing/logo.tsx`, from the brand deck) is the lowercase bold name with tight tracking followed by an orange (#FF4A00) full stop; the tab icon is `app/icon.svg`. Technical identifiers keep the old name so installed trackers and Meta mappings keep working: the tracker API `postclick.consent()` / `postclick.visitorId()`, the `X-Postclick-Test` header and the CAPI event `PostclickQualifiedVisit`.
 
 ## Navigation and controls
 

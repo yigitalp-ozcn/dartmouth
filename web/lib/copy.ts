@@ -1,5 +1,5 @@
 // ALL user-facing Turkish strings live here. Rename the product in one place.
-export const BRAND = "Postclick";
+export const BRAND = "Adnostic";
 /** note next to the demo store host that the API allows automatically (Ayarlar > İzinli alan adları) */
 export const AUTOMATIC_DOMAIN_LABEL = "demo mağaza — otomatik";
 export const MISSING_DIMENSION = { ad: "Reklamsız / bilinmiyor", campaign: "Kampanyasız / bilinmiyor", source: "Bilinmiyor" } as const;
@@ -456,7 +456,7 @@ export const AUTH = {
   backHome: "Ana sayfaya dön",
   terms: "Hesap oluşturarak kullanım koşullarını ve KVKK aydınlatma metnini kabul etmiş olursun.",
   sideTitle: "Reklama tıklayan ziyaretçi sitende ne yaşıyor?",
-  sideBody: "Postclick, Meta reklam harcamanı sitedeki gerçek davranışa bağlar: hangi reklamın para kaybettirdiğini ve nedenini tek panelde gösterir.",
+  sideBody: "Adnostic, Meta reklam harcamanı sitedeki gerçek davranışa bağlar: hangi reklamın para kaybettirdiğini ve nedenini tek panelde gösterir.",
   sidePoints: ["Oturum kayıtları ve hayal kırıklığı skoru", "Reklam bazında kaybedilen para", "Kanıtla gelen yapay zekâ bulguları"],
   admin: "Yönetici",
 };
@@ -578,7 +578,7 @@ export const PRIVACY = {
   downloaded: "İndirildi.",
   noVisitor: "Bu kimlikle bir ziyaretçi yok.",
   failed: "İşlem yapılamadı.",
-  exportFile: (id: string) => `postclick-ziyaretci-${id}.json`,
+  exportFile: (id: string) => `adnostic-ziyaretci-${id}.json`,
   deleteTitle: "Ziyaretçi silinsin mi?",
   deleteBodyA: "Bu ziyaretçinin (",
   deleteBodyB: ") tüm oturumları, olayları ve kayıtları silinecek. Geri alınamaz.",
@@ -611,7 +611,7 @@ export const PRIVACY = {
     ["pc_attr", "Çerez", "Oturumun reklam ve UTM bilgisi", "Kaynaklı ziyarette", "30 dk", "Hepsi"],
     ["pc_test", "sessionStorage", "Test trafiği işareti (sayılmaz)", "?pc_test=1 ile açılınca", "Sekme kapanınca", "Hepsi"],
   ] as [string, string, string, string, string, string][],
-  footer: "Ad, e-posta gibi kişisel veri toplanmaz; veriler Postclick sunucusunda tutulur ve reklam ağlarıyla paylaşılmaz. Sitenin gizlilik politikasında analitik kullanımını belirtmeni öneririz.",
+  footer: "Ad, e-posta gibi kişisel veri toplanmaz; veriler Adnostic sunucusunda tutulur ve reklam ağlarıyla paylaşılmaz. Sitenin gizlilik politikasında analitik kullanımını belirtmeni öneririz.",
 };
 
 // ---------- Dimension labels: the single source (reports, compare, sessions, journeys, filters) ----------
@@ -1167,8 +1167,8 @@ export const UI = {
     timezoneBody: "Günlük grafikler ve tarih aralıkları bu saat dilimine göre bölünür. Meta verisi reklam hesabının saat dilimini kullanır.",
   },
   tracking: {
-    mailSubject: "Postclick takip kodu kurulumu",
-    mailBody: (snippet: string) => `Merhaba,\n\nLütfen aşağıdaki kodu sitemizin tüm sayfalarında </head> etiketinden hemen önce ekler misin?\n\n${snippet}\n\nKurulumdan sonra ilk ziyaret Postclick panelinde görünecek.\n\nTeşekkürler`,
+    mailSubject: "Adnostic takip kodu kurulumu",
+    mailBody: (snippet: string) => `Merhaba,\n\nLütfen aşağıdaki kodu sitemizin tüm sayfalarında </head> etiketinden hemen önce ekler misin?\n\n${snippet}\n\nKurulumdan sonra ilk ziyaret Adnostic panelinde görünecek.\n\nTeşekkürler`,
     placeA: "Bu satırı sitenin tüm sayfalarına, kapanış",
     placeB: "etiketinden önce ekle.",
     sendDev: "Geliştiriciye gönder",
@@ -1208,7 +1208,7 @@ export const UI2 = {
 // ---------- Meta Pixel ve Conversions API (metrics.md, "Meta Pixel and Conversions API", "Pixel health") ----------
 export const PIXEL = {
   settings: {
-    scope: "Postclick reklamlarına dokunmaz. Yalnızca seçtiğin Pixel'e, CAPI açıkken, sunucudan olay gönderir.",
+    scope: "Adnostic reklamlarına dokunmaz. Yalnızca seçtiğin Pixel'e, CAPI açıkken, sunucudan olay gönderir.",
     sample: "Örnek sitede hiçbir olay Meta'ya gitmez: aşağıdaki yükler “gönderilecekti” önizlemesidir.",
     pixelTitle: "Pixel",
     pixelHint: "Bağlı reklam hesabının Pixel'leri. Olaylar yalnızca seçili Pixel'e gider.",
@@ -1224,8 +1224,8 @@ export const PIXEL = {
     test: "Test olayı gönder", testSent: (n: string, trace: string) => `Meta ${n} olay aldı (fbtrace_id ${trace}).`,
     testPreview: "Örnek site: olay gönderilmedi, gönderilecek yük aşağıda.",
     mappingTitle: "Olay eşlemesi",
-    mappingHint: "Hangi Postclick olayının hangi Meta olayı olarak gideceği. Hedefin Meta eylem türü Ölçüm denetiminde kullanılır ve bu olayla uyumlu olmalı.",
-    cols: { source: "Postclick olayı", goal: "Hedef / Meta eylem türü", metaEvent: "Meta olayı", send: "CAPI ile gönder", seen: "Son 30 gün" },
+    mappingHint: "Hangi Adnostic olayının hangi Meta olayı olarak gideceği. Hedefin Meta eylem türü Ölçüm denetiminde kullanılır ve bu olayla uyumlu olmalı.",
+    cols: { source: "Adnostic olayı", goal: "Hedef / Meta eylem türü", metaEvent: "Meta olayı", send: "CAPI ile gönder", seen: "Son 30 gün" },
     none: "— gönderme —", custom: "Özel olay…", customPrompt: "Özel olay adı (harf ile başlar; harf, rakam, alt çizgi)",
     conflict: "Uyumsuz", conflictHint: (types: string) => `Bu hedefin Meta eylem türü bu olayı saymaz. Beklenen: ${types}`,
     suggest: (t: string) => `Öneri: ${t}`, saveMappings: "Eşlemeyi kaydet",

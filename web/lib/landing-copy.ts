@@ -56,7 +56,7 @@ export const LANDING = {
   ],
   value: {
     title: "Tıklamadan sonrası artık kara kutu değil.",
-    body: "Reklam paneli sana tıklamayı ve harcamayı söyler; site analitiği sayfa görüntülemeyi. Aradaki boşlukta para kaybedersin. Postclick ikisini aynı ekranda birleştirir.",
+    body: "Reklam paneli sana tıklamayı ve harcamayı söyler; site analitiği sayfa görüntülemeyi. Aradaki boşlukta para kaybedersin. Adnostic ikisini aynı ekranda birleştirir.",
     points: [
       { title: "Reklam ve site aynı ekranda", body: "Her reklamın harcaması, getirdiği oturumlar ve dönüşümü yan yana." },
       { title: "Kanıtla gelen bulgular", body: "Her bulgu ölçülebilir bir kurala, bir kohort testine ve izlenebilir oturumlara dayanır." },
@@ -115,7 +115,7 @@ export const LANDING = {
   trust: {
     eyebrow: "Güvenlik ve gizlilik",
     title: "KVKK uyumlu, salt okunur, kaynağında maskeli.",
-    body: "Postclick Meta'dan yalnızca okuma izni (ads_read) ister; reklamlarında hiçbir şeyi değiştiremez. Ziyaretçi verisi senin kontrolündedir.",
+    body: "Adnostic Meta'dan yalnızca okuma izni (ads_read) ister; reklamlarında hiçbir şeyi değiştiremez. Ziyaretçi verisi senin kontrolündedir.",
     more: "Detaylı bilgi al",
     boxTitle: "Güvenlik özellikleri",
     items: [
@@ -163,7 +163,7 @@ export const LANDING = {
     title: "Sık sorulan sorular",
     items: [
       { q: "Kurulum ne kadar sürer?", a: "Sitene tek satır script eklemen ya da Google Tag Manager, Shopify veya WordPress yöntemlerinden birini seçmen yeterli. İlk ziyaret birkaç dakika içinde panelde görünür." },
-      { q: "Meta hesabıma erişim vermek güvenli mi?", a: "Postclick yalnızca ads_read (okuma) izni ister. Reklam oluşturamaz, bütçe değiştiremez, hiçbir şeyi yayından kaldıramaz. Erişim anahtarı şifreli saklanır ve bağlantıyı istediğin an kesebilirsin." },
+      { q: "Meta hesabıma erişim vermek güvenli mi?", a: "Adnostic yalnızca ads_read (okuma) izni ister. Reklam oluşturamaz, bütçe değiştiremez, hiçbir şeyi yayından kaldıramaz. Erişim anahtarı şifreli saklanır ve bağlantıyı istediğin an kesebilirsin." },
       { q: "KVKK açısından nasıl çalışıyor?", a: "Form alanları ve işaretlediğin hassas alanlar tarayıcıda, sunucuya gönderilmeden maskelenir. Onay modları, veri saklama süreleri ve ziyaretçi verisini dışa aktarma/silme araçları panelde hazır." },
       { q: "Sitemi yavaşlatır mı?", a: "Takip kodu asenkron yüklenir ve sayfanın açılmasını beklemez. Kayıt verisi parçalar hâlinde, arka planda gönderilir." },
       { q: "Ajans olarak birden çok müşteriyi yönetebilir miyim?", a: "Evet. Her müşteri sitesi ayrı bir site olarak eklenir; veriler birbirine karışmaz. Ajans paketi birden çok müşteri sitesi için tasarlandı." },
@@ -220,7 +220,7 @@ export const SOLUTIONS: Record<string, {
       { title: "Hatalar sessizce para yakar", body: "Mobilde açılmayan bir ödeme formu ya da yavaş bir sepet sayfası, kimse fark etmeden günlerce bütçe tüketir." },
       { title: "Meta ile site uyuşmuyor", body: "Meta'nın saydığı satın almalarla sitedeki siparişler tutmaz; hangisine güveneceğini bilemezsin." },
     ],
-    solutionTitle: "Postclick ile",
+    solutionTitle: "Adnostic ile",
     solutions: [
       { title: "Reklam bazında kaybedilen para", body: "Her reklamın, diğerlerinin ortalaması kadar dönüştürseydi getireceği sonuçla farkı TL olarak görünür." },
       { title: "Kanıt oturumları", body: "Öfke tıklaması, hata ve yavaşlık yaşayan oturumları izle; sorunu ekip arkadaşına linkle göster." },
@@ -238,14 +238,14 @@ export const SOLUTIONS: Record<string, {
   ajanslar: {
     eyebrow: "Sosyal medya ajansları",
     title: "Müşteri raporunu saatlerce değil, dakikalar içinde hazırla.",
-    sub: "Reklam verisini, site davranışını ve dönüşümü elle birleştirmek ekibinin haftasını alıyor. Postclick bu analizi her müşteri için hazır getirir.",
+    sub: "Reklam verisini, site davranışını ve dönüşümü elle birleştirmek ekibinin haftasını alıyor. Adnostic bu analizi her müşteri için hazır getirir.",
     problemTitle: "Bugün ne oluyor?",
     problems: [
       { title: "Veri analizi zaman yiyor", body: "Meta, GA ve müşterinin paneli arasında tablo birleştirmek her ay aynı saatleri tüketiyor." },
       { title: "“Reklam çalışmıyor” tartışması", body: "Satış düştüğünde suç reklama kalıyor; sorunun sitede olduğunu kanıtlamak zor." },
       { title: "Kişi başına sınırlı müşteri", body: "Analiz elle yapıldıkça bir uzmanın yönetebileceği müşteri sayısı sınırlı kalıyor." },
     ],
-    solutionTitle: "Postclick ile",
+    solutionTitle: "Adnostic ile",
     solutions: [
       { title: "Her müşteri ayrı site", body: "Müşteri sitelerini ayrı ayrı ekle; veriler birbirine karışmaz, her biri kendi paneline sahip olur." },
       { title: "Yapay zekâ analisti", body: "“Bu reklam neden kaybettiriyor?” sorusuna kanıt oturumları ve kohort testiyle yanıt gelir." },
