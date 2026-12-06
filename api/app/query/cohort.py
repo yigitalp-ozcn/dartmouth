@@ -25,6 +25,18 @@ def _cond_sql(cond: dict, params: dict, pfx: str) -> list[str]:
         out.append("s.has_rage_click")
     if cond.get("has_error"):
         out.append("s.has_error")
+    if cond.get("has_signal"):      # a frustration signal in the session's breakdown (metrics.md, "Frustration score")
+        params[pfx + "sg"] = cond["has_signal"]
+        out.append(f"s.frustration_signals ? %({pfx}sg)s")
+    if cond.get("clicked"):         # a click on one element (impact card from a heatmap element)
+        ck = cond["clicked"]
+        params[pfx + "cs"] = ck["selector"]
+        page = ""
+        if ck.get("path"):
+            params[pfx + "cp"] = ck["path"]
+            page = f" AND e.path=%({pfx}cp)s"
+        out.append(f"EXISTS (SELECT 1 FROM events e WHERE e.session_id=s.id AND e.type IN ('click','rage_click','dead_click') "
+                   f"AND e.selector=%({pfx}cs)s{page})")
     if cond.get("page_prefix"):
         params[pfx + "pp"] = cond["page_prefix"]
         out.append(f"EXISTS (SELECT 1 FROM events e WHERE e.session_id=s.id AND e.type='page_view' "

@@ -254,6 +254,87 @@ import { record } from 'rrweb';
   // ---- page_view ----
   emit('page_view', { title: document.title });
 
+  // ---- frustration signals (metrics.md, "Frustration score"): network count, API errors, slow load ----
+  var netCount = 0, mutations = 0, leaving = false, apiErrors = 0;
+  function isOwn(url) {
+    try {
+      var u = new URL(url, location.href);
+      return u.origin === BASE && /^\/(collect|record|t-config)\/?$/.test(u.pathname);
+    } catch (e) { return false; }
+  }
+  function apiError(status, method, url) {
+    if (apiErrors >= 20) return;          // at most 20 a page
+    var path = '';
+    try { path = new URL(url, location.href).pathname; } catch (e) {}
+    apiErrors++;
+    // status, method and the URL path only: never the query string or a body
+    emit('api_error', { props: { status: status, method: String(method || 'GET').toUpperCase().slice(0, 10), path: path.slice(0, 300) } });
+  }
+  if (window.fetch) {
+    var origFetch = window.fetch;
+    window.fetch = function (input, init) {
+      var url = '', method = 'GET';
+      try {
+        url = typeof input === 'string' ? input : (input && input.url) || String(input);
+        method = (init && init.method) || (input && input.method) || 'GET';
+      } catch (e) {}
+      var p = origFetch.apply(this, arguments);
+      if (isOwn(url)) return p;
+      netCount++;
+      return p.then(function (r) {
+        try { if (r && r.status >= 400) apiError(r.status, method, url); } catch (e) {}
+        return r;
+      }, function (err) {
+        try { if (!err || err.name !== 'AbortError') apiError(0, method, url); } catch (e) {}
+        throw err;
+      });
+    };
+  }
+  if (window.XMLHttpRequest && XMLHttpRequest.prototype) {
+    var xOpen = XMLHttpRequest.prototype.open, xSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (m, u) {
+      try { this.__pc = { m: m, u: String(u) }; } catch (e) {}
+      return xOpen.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function () {
+      var x = this, info = x.__pc;
+      try {
+        if (info && !isOwn(info.u)) {
+          netCount++;
+          x.addEventListener('abort', function () { x.__pcAbort = true; });
+          x.addEventListener('loadend', function () {
+            if (x.status >= 400) apiError(x.status, info.m, info.u);
+            else if (x.status === 0 && !x.__pcAbort) apiError(0, info.m, info.u);
+          });
+        }
+      } catch (e) {}
+      return xSend.apply(this, arguments);
+    };
+  }
+  try {
+    new MutationObserver(function (list) { mutations += list.length; })
+      .observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
+  } catch (e) {}
+  window.addEventListener('beforeunload', function () { leaving = true; });
+  window.addEventListener('pagehide', function () { leaving = true; });
+  function checkLoad() {
+    try {
+      var nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+      var ms = nav ? nav.loadEventEnd - nav.startTime
+        : (performance.timing ? performance.timing.loadEventEnd - performance.timing.navigationStart : 0);
+      if (ms >= 3000) emit('slow_load', { props: { load_ms: Math.round(ms) } });
+    } catch (e) {}
+  }
+  if (document.readyState === 'complete') setTimeout(checkLoad, 0);
+  else window.addEventListener('load', function () { setTimeout(checkLoad, 0); });
+  // An element that looks clickable: links, buttons, role=button, submit inputs, summary, onclick, pointer cursor.
+  function clickable(el) {
+    var t = el.closest && el.closest('a[href],button,[role="button"],input[type="submit"],input[type="button"],summary,[onclick]');
+    if (t) return t.tagName === 'A' && t.target === '_blank' ? null : t;   // a new tab changes nothing here
+    try { if (getComputedStyle(el).cursor === 'pointer') return el; } catch (e) {}
+    return null;
+  }
+
   // ---- clicks + rage ----
   var recent = [], lastRage = 0;
   document.addEventListener('click', function (e) {
@@ -265,6 +346,14 @@ import { record } from 'rrweb';
     var link = el.closest && el.closest('a[href]');
     var href = link && /^https?:/.test(link.href) ? cleanUrl(link.href) : '';
     emit('click', { selector: sel, text: textOf(el), x: x, y: y, page_w: sz.w, page_h: sz.h, props: { href: href } });
+    if (clickable(el)) {
+      // dead click: no DOM change, no navigation and no network request within 1 s
+      var m0 = mutations, n0 = netCount, h0 = location.href, dc = { selector: sel, text: textOf(el), x: x, y: y, page_w: sz.w, page_h: sz.h };
+      setTimeout(function () {
+        if (leaving || mutations !== m0 || netCount !== n0 || location.href !== h0) return;
+        emit('dead_click', dc);
+      }, 1000);
+    }
     recent = recent.filter(function (c) { return t - c.t <= 1000; });
     recent.push({ t: t, x: x, y: y });
     var near = recent.filter(function (c) { return Math.abs(c.x - x) <= 30 && Math.abs(c.y - y) <= 30; });

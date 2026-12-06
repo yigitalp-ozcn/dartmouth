@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, CardSkeleton } from "@/components/states";
 import { DeviceIcon, Pill, SessionBadges } from "@/components/sessions/labels";
 import { RecordingPlayer, isPlayable, type PlayerHandle } from "@/components/sessions/player";
 import { Timeline } from "@/components/sessions/timeline";
+import { FrustrationPanel } from "@/components/sessions/frustration";
 import { useRecording, useSession } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { PAGES, T, UI, UI2 } from "@/lib/copy";
@@ -58,9 +59,12 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
                   : <EmptyState icon={<VideoOff className="size-5" />} title={T.recordingMissing} body={T.recordingBroken} className="py-20" />
               )}
             </section>
-            <aside className="rounded-xl border bg-card p-3">
+            <aside className="space-y-4">
+              <FrustrationPanel d={d} />
+              <div className="rounded-xl border bg-card p-3">
               <h2 className="mb-2 px-2 text-sm font-semibold">{UI.session.flow} <span className="font-normal text-muted-foreground">{UI.session.flowHint}</span></h2>
               <Timeline events={d.timeline_events ?? d.events} currentMs={playable ? cur : undefined} onSeek={(ms) => player.current?.seek(ms)} />
+              </div>
             </aside>
           </div>
         </>

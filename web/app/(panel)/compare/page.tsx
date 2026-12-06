@@ -1,4 +1,5 @@
 "use client";
+import { ImpactButton } from "@/components/impact/impact-button";
 import { WhyButton } from "@/components/agent/agent-sheet";
 import { UI2, WHY } from "@/lib/copy";
 import { useCallback } from "react";
@@ -128,7 +129,14 @@ export default function ComparePage() {
             ? COMPARE.firstNote
             : COMPARE.lastNote}</p>}
           <HeatTable data={d} metric={metric} rowLabel={DIMS[rows]} colLabel={DIMS[cols]} onCell={canOpen ? open : null}
-            whyFor={(r, c, value) => <WhyButton question={WHY.cell(r.label, c.label, value, METRICS[metric].toLocaleLowerCase("tr-TR"))} view={{ rows, cols, metric, row: r.key, col: c.key }} />} />
+            whyFor={(r, c, value) => {
+              const why = <WhyButton question={WHY.cell(r.label, c.label, value, METRICS[metric].toLocaleLowerCase("tr-TR"))} view={{ rows, cols, metric, row: r.key, col: c.key }} />;
+              // Reklam × huni: the drop before this step for this ad (metrics.md, "Impact card")
+              const ad: string | null = rows === "ad" ? JSON.parse(r.key) : null;
+              const step: string | null = cols === "funnel_step" ? JSON.parse(c.key) : null;
+              if (!ad || !step || step === stepKeys[0]) return why;
+              return <span className="inline-flex items-center">{why}<ImpactButton compact condition={{ dropped_before_step: step }} adId={ad} stepLabel={() => c.label} /></span>;
+            }} />
           <HeatLegend metric={metric} />
           <p className="text-xs text-muted-foreground">{canOpen ? COMPARE.canOpen : COMPARE.cannotOpen}</p>
         </>

@@ -1483,3 +1483,80 @@ def test_final_faz0_screens():
         assert "Close" not in sheet.inner_text()
         browser.close()
     assert not errors, errors
+
+
+def test_final_faz1_frustration_and_impact():
+    """Faz 1: Zorlanma column and filter, session signal breakdown, Meta tree column, comparison metric and the
+    impact card from session signals, funnel drops, Reklam × huni cells, heatmap elements and the Events list."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample screens")
+    OUT.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 500 else None)
+
+        def impact_sheet():
+            sheet = page.get_by_test_id("impact-sheet")
+            expect(sheet).to_be_visible()
+            expect(sheet.get_by_test_id("impact-body")).to_contain_text("Bu davranışı yaşayan", timeout=15000)
+            sig, not_sig = sheet.get_by_test_id("impact-significant"), sheet.get_by_test_id("impact-not-significant")
+            assert sig.count() + not_sig.count() == 1
+            if not_sig.count():                       # no amount unless the difference is significant
+                assert sheet.get_by_test_id("impact-loss").count() == 0
+            return sheet
+
+        # Sessions: column + filter through the UI
+        open_panel(page, "/sessions?site=demo")
+        expect(page.get_by_role("columnheader").filter(has_text=re.compile("Zorlanma", re.I)).first).to_be_visible()
+        page.get_by_test_id("frustration-filter").click()
+        page.get_by_role("option", name="Zorlanan (puan 30+)", exact=True).click()
+        page.wait_for_timeout(1500)
+        assert "frustrated=true" in page.url
+        scores = [int(t) for t in page.get_by_test_id("frustration-score").all_inner_texts()]
+        assert scores and all(s >= 30 for s in scores), scores
+        page.screenshot(path=str(OUT / "faz1-sessions.png"), full_page=True)
+
+        # Session detail: breakdown + impact card from a signal
+        page.locator("tbody tr").first.click()
+        panel = page.get_by_test_id("frustration-panel")
+        expect(panel).to_be_visible(timeout=15000)
+        expect(panel.get_by_test_id("frustration-signal").first).to_be_visible()
+        expect(panel).to_contain_text("+")
+        panel.get_by_test_id("impact-open").first.click()
+        impact_sheet()
+        page.screenshot(path=str(OUT / "faz1-session-impact.png"), full_page=True)
+        page.keyboard.press("Escape")
+
+        # Meta tree: frustrated share column
+        open_panel(page, "/campaigns?site=demo")
+        expect(page.get_by_role("columnheader").filter(has_text=re.compile("Zorlanan oturum", re.I)).first).to_be_visible()
+        expect(page.get_by_test_id("frustrated-share").first).to_be_visible()
+        page.screenshot(path=str(OUT / "faz1-campaigns.png"), full_page=True)
+
+        # Comparison: frustration metric, then Reklam × huni cell impact
+        open_panel(page, "/compare?site=demo&rows=ad&cols=device&metric=frustration")
+        expect(page.get_by_test_id("compare-legend")).to_contain_text("zorlanan")
+        expect(page.get_by_test_id("compare-grand-total")).to_contain_text("%")
+        page.screenshot(path=str(OUT / "faz1-compare-frustration.png"), full_page=True)
+        open_panel(page, "/compare?site=demo&rows=ad&cols=funnel_step&metric=reach")
+        cell_btn = page.get_by_test_id("impact-open").first
+        cell_btn.locator("xpath=ancestor::td").hover()
+        cell_btn.click()
+        impact_sheet()
+        page.screenshot(path=str(OUT / "faz1-compare-impact.png"), full_page=True)
+        page.keyboard.press("Escape")
+
+        # Funnel drop, heatmap element, Events list
+        for path, name in (("/funnel?site=demo", "funnel"), ("/heatmap?site=demo", "heatmap"), ("/events?site=demo", "events")):
+            open_panel(page, path)
+            btn = page.get_by_test_id("impact-open").first
+            expect(btn).to_be_visible(timeout=15000)
+            btn.click()
+            impact_sheet()
+            page.screenshot(path=str(OUT / f"faz1-{name}-impact.png"), full_page=True)
+            page.keyboard.press("Escape")
+        browser.close()
+        assert not errors, errors

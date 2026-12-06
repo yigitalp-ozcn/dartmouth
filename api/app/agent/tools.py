@@ -94,7 +94,13 @@ COND_PARTICIPLE = {
     "rage_click": "aynı yere art arda tıklayan", "js_error": "JavaScript hatası alan",
 }
 DEVICE_ADV = {"mobile": "mobilde", "desktop": "masaüstünde", "tablet": "tablette"}
-GRAMMAR_COND = ("after_event", "has_event", "has_rage_click", "has_error", "page_prefix")
+GRAMMAR_COND = ("after_event", "has_event", "has_rage_click", "has_error", "page_prefix", "has_signal")
+SIGNAL_PARTICIPLE = {   # metrics.md, "Frustration score"
+    "rage_click": "art arda tıklayan", "dead_click": "tepki vermeyen öğeye tıklayan", "js_error": "JavaScript hatası alan",
+    "api_error": "API hatası alan", "slow_load": "yavaş yüklenen sayfa gören", "button_retry": "butona tekrar tekrar tıklayan",
+    "field_retry": "form alanına tekrar tekrar tıklayan", "page_loop": "iki sayfa arasında gidip gelen",
+    "quick_skim": "sayfaları hızla geçen", "low_activity": "uzun süre etkileşimsiz kalan",
+}
 
 
 # ---------------------------------------------------------------- helpers
@@ -148,6 +154,10 @@ def validate_rule(rule: dict, types: set[str]) -> dict:
         if k in ("has_rage_click", "has_error"):
             if v:
                 cond[k] = True
+        elif k == "has_signal":
+            if v not in q.frustration.SIGNALS:
+                raise ValueError(f"unknown signal {v}")
+            cond[k] = v
         elif k == "page_prefix":
             if not isinstance(v, str) or not v.startswith("/"):
                 raise ValueError("page_prefix must start with /")
@@ -262,6 +272,8 @@ def _cond_phrase(rule: dict) -> str:
         return COND_PARTICIPLE["js_error"]
     if c.get("page_prefix"):
         return f"{c['page_prefix']} sayfasını açan"
+    if c.get("has_signal"):
+        return SIGNAL_PARTICIPLE.get(c["has_signal"], "")
     return ""
 
 
@@ -292,8 +304,12 @@ def template_text(rule: dict, f: dict) -> dict:
         action = "Reklamdaki vaat (fiyat, indirim, görsel) ile sayfa içeriğini eşitle."
     elif c.get("has_rage_click"):
         action = "Öfke tıklaması alan öğeyi bul ve çalışır hâle getir."
-    elif c.get("has_error"):
-        action = "Bu adımdaki JavaScript hatasını düzelt."
+    elif c.get("has_error") or c.get("has_signal") in ("js_error", "api_error"):
+        action = "Bu adımdaki hatayı düzelt."
+    elif c.get("has_signal") in ("rage_click", "dead_click", "button_retry"):
+        action = "Tıklanan ama tepki vermeyen öğeyi bul ve çalışır hâle getir."
+    elif c.get("has_signal") == "slow_load":
+        action = "Sayfanın yüklenme süresini kısalt (görseller, betikler)."
     elif c.get("after_event") == "size_chart_open":
         action = "Beden tablosunu mobilde alt sayfa olarak aç; 'Sepete ekle' butonu sabit kalsın."
     else:
@@ -522,6 +538,44 @@ def compare_cohorts(site: str, rule: dict, date_from=None, date_to=None) -> dict
             "direction_ok": v["direction_ok"]}
 
 
+def get_frustration(site: str, ad_id: str | None = None, device: str | None = None, date_from=None, date_to=None,
+                    **flt) -> dict:
+    """Frustration of the scope (metrics.md, "Frustration score"); with an ad also the rest of the site."""
+    from ..db import fetchone
+
+    def scope(f):
+        params: dict = {}
+        w = q.core.where(f, params)
+        r = fetchone(f"SELECT count(s.frustration_score) AS scored, count(*) FILTER (WHERE s.frustration_score >= "
+                     f"{q.frustration.FRUSTRATED_MIN}) AS frustrated, avg(s.frustration_score) AS avg FROM sessions s "
+                     f"WHERE {w}", params)
+        n = r["scored"]
+        return {"scored_sessions": n, "frustrated_sessions": r["frustrated"],
+                "frustrated_share": round(r["frustrated"] / n, 4) if n else None,
+                "avg_score": round(float(r["avg"]), 1) if r["avg"] is not None else None,
+                "low_data": n < LOW_DATA_MIN, "signals": q.frustration.signal_share(w, params)}
+
+    f = base_filters(site, date_from, date_to, ad_id=ad_id, device=device, **flt)
+    out = {"ad_id": ad_id, "device": device, "frustrated_min_score": q.frustration.FRUSTRATED_MIN, **scope(f)}
+    if ad_id:
+        out["others"] = scope(base_filters(site, date_from, date_to, device=device, exclude_ad_id=ad_id, **flt))
+    if out["low_data"]:
+        out["note"] = low_note(out["scored_sessions"])
+    return out
+
+
+def get_impact(site: str, condition: dict, ad_id: str | None = None, device: str | None = None, date_from=None,
+               date_to=None, **flt) -> dict:
+    """The impact card (app.query.impact): matched vs other sessions, the z-test and the loss share."""
+    f = base_filters(site, date_from, date_to, ad_id=ad_id, device=device, **flt)
+    if isinstance(condition, dict) and "page_prefix" in condition and isinstance(condition["page_prefix"], str):
+        condition = {"page_prefix": redact.unmask_prefix(condition["page_prefix"])}
+    r = q.impact(f, condition)
+    r["matched"]["rate_pct"] = None if r["matched"]["rate"] is None else round(r["matched"]["rate"] * 100, 1)
+    r["others"]["rate_pct"] = None if r["others"]["rate"] is None else round(r["others"]["rate"] * 100, 1)
+    return r
+
+
 def compare_matrix(site: str, rows: str = "ad", cols: str = "funnel_step", metric: str = "reach",
                    attribution: str = "last", date_from=None, date_to=None, **flt) -> dict:
     """The Karşılaştırma matrix (app.query.compare) in compact form for the model."""
@@ -530,7 +584,7 @@ def compare_matrix(site: str, rows: str = "ad", cols: str = "funnel_step", metri
         r = q.compare(f, rows, cols, metric, attribution)
     except ValueError as e:
         return {"error": str(e)}
-    rate = metric in ("conversion", "reach")
+    rate = metric in ("conversion", "reach", "frustration")
     rlab = {x["key"]: x["label"] for x in r["rows"]}
     clab = {x["key"]: x["label"] for x in r["cols"]}
     keep = {x["key"] for x in r["rows"][:8]}
@@ -826,9 +880,39 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
 
         Args:
             rule: {"cohort": {"ad_id": ..., "device": ...}, "condition": {after_event | has_event | has_rage_click |
-                has_error | page_prefix}, "outcome": {event | not_event | exit_within_s}}.
+                has_error | page_prefix | has_signal}, "outcome": {event | not_event | exit_within_s}}. has_signal bir
+                zorlanma sinyalidir: rage_click, dead_click, js_error, api_error, slow_load, button_retry, field_retry,
+                page_loop, quick_skim, low_activity.
         """
         return emit(lambda: compare_cohorts(site, rule, date_from, date_to))
+
+    @tool("get_frustration", parse_docstring=True)
+    def t_frustration(ad_id: str | None = None, device: str | None = None) -> str:
+        """Zorlanma: kapsamdaki puanlanmış oturumlar, zorlanan oturum sayısı ve payı (puan >= 30), ortalama puan ve
+        her sinyali yaşayan oturum sayısı (rage_click, dead_click, js_error, api_error, slow_load, button_retry,
+        field_retry, page_loop, quick_skim, low_activity). ad_id verilirse diğer reklamların oturumları (others) da gelir.
+
+        Args:
+            ad_id: İsteğe bağlı reklam; boş dize filtreyi kaldırır.
+            device: mobile, desktop veya tablet; boş dize filtreyi kaldırır.
+        """
+        return emit(lambda: get_frustration(site, opt(ad_id, "ad_id"), opt(device, "device"), date_from, date_to,
+                                            **rest("ad_id", "device")))
+
+    @tool("get_impact", parse_docstring=True)
+    def t_impact(condition: dict, ad_id: str | None = None, device: str | None = None) -> str:
+        """Etki kartı: koşulu yaşayan oturumların dönüşümü ile diğerlerininki, z-testi (p, significant) ve anlamlıysa
+        reklamın kaybındaki payı (loss). significant=false ise tutar söyleme, farkın anlamlı olmadığını söyle.
+
+        Args:
+            condition: Tam olarak biri: {"has_signal": "rage_click"}, {"has_event": "add_to_cart"},
+                {"page_prefix": "/checkout"}, {"clicked": {"selector": "button#pay", "path": "/checkout"}},
+                {"dropped_before_step": "cart"}.
+            ad_id: İsteğe bağlı reklam (kayıp payı yalnızca reklamla hesaplanır); boş dize filtreyi kaldırır.
+            device: mobile, desktop veya tablet; boş dize filtreyi kaldırır.
+        """
+        return emit(lambda: get_impact(site, condition, opt(ad_id, "ad_id"), opt(device, "device"), date_from,
+                                       date_to, **rest("ad_id", "device")))
 
     @tool("query", parse_docstring=True)
     def t_query(spec: dict) -> str:
@@ -865,4 +949,4 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
         return emit(run)
 
     return [t_overview, t_ad_metrics, t_funnel, t_compare_matrix, t_paths, t_sessions, t_timeline, t_event_types,
-            t_findings, t_compare, t_query, t_draft]
+            t_findings, t_compare, t_query, t_draft, t_frustration, t_impact]

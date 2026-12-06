@@ -1,4 +1,5 @@
 "use client";
+import { ImpactButton } from "@/components/impact/impact-button";
 import { WhyButton } from "@/components/agent/agent-sheet";
 import { WHY } from "@/lib/copy";
 import Link from "next/link";
@@ -119,7 +120,10 @@ export default function FunnelPage() {
           )}
           <section className="rounded-xl border bg-card p-5">
             <FunnelBars steps={steps} hrefFor={sessionsHref} highlightKey={worst?.to.key}
-              whyFor={(p, s, drop) => <WhyButton question={WHY.drop(p.name, s.name, pct(drop))} view={{ step: s.key, from_step: p.key }} />} />
+              whyFor={(p, s, drop) => <span className="inline-flex items-center gap-1">
+                <WhyButton question={WHY.drop(p.name, s.name, pct(drop))} view={{ step: s.key, from_step: p.key }} />
+                <ImpactButton condition={{ dropped_before_step: s.key }} adId={f.adId} stepLabel={() => s.name} />
+              </span>} />
           </section>
           <BreakdownTable title={FUNNEL.byDevice} dimensionLabel={dimensionLabel("device")} q={byDevice} testId="funnel-by-device" />
           {!f.adId && <BreakdownTable title={FUNNEL.byAd} dimensionLabel={dimensionLabel("ad")} q={byAd} testId="funnel-by-ad" />}

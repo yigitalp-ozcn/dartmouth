@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { ImpactButton } from "@/components/impact/impact-button";
 import { PageFrame } from "@/components/page-frame";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +11,7 @@ import { GoalDialog } from "@/components/settings/goal-dialog";
 import { eventLabel } from "@/components/reports/spec";
 import { useEvents, useGoalMutations, useGoals } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { EV, T, UI, UI2 } from "@/lib/copy";
+import { EV, IMPACT, T, UI, UI2 } from "@/lib/copy";
 import { dateTime, int } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { EventCatalogItem, Goal } from "@/lib/types";
@@ -35,6 +36,7 @@ export default function Page() {
     { key: "t", header: "Olay", sortValue: (r) => r.type, cell: (r) => <span className="font-medium">{eventLabel(r.type)}<span className="ml-2 font-mono text-xs font-normal text-muted-foreground">{r.type}</span></span> },
     { key: "c", header: UI.events.count, numeric: true, sortValue: (r) => r.count, cell: (r) => int(r.count) },
     { key: "l", header: UI.events.lastSeen, sortValue: (r) => r.last_seen, cell: (r) => <span className="text-muted-foreground">{r.last_seen ? dateTime(r.last_seen) : "—"}</span> },
+    { key: "impact", header: IMPACT.title, cell: (r) => <ImpactButton condition={{ has_event: r.type }} adId={f.adId} /> },
     { key: "g", header: "Hedef", cell: (r) => {
       const on = !!goalFor(r.type);
       return (

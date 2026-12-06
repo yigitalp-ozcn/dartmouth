@@ -225,6 +225,45 @@ The site chooses how the tracker identifies a visitor; attribution never depends
 ## Visitor data request
 `GET /api/privacy/visitor/{id}` exports one visitor's sessions and events (recordings excluded; per session whether one exists). `DELETE` removes the visitor's sessions, events, recording chunks and files and the `visitors` row, and writes one `privacy_log` row (`visitor_delete`) with counts only — never the visitor id. In `daily` mode an id covers one day only.
 
+## Frustration score (`app.query.frustration`, `sessions.frustration_score`)
+A rule-based 0–100 score per session with fixed weights, and an explicit breakdown (`sessions.frustration_signals`:
+`{"rage_click": {"count": 2, "points": 30}, "js_error": {"count": 1, "points": 20}}`, only signals that occurred).
+Score = min(100, Σ min(cap, count × points)). A session with no signal scores 0 with `{}`.
+
+| signal | label | detected from | points | cap |
+| --- | --- | --- | --- | --- |
+| `rage_click` | öfkeli tıklama | tracker: ≥3 clicks within 1 s and 30 px | 15 | 45 |
+| `dead_click` | ölü tıklama | tracker: a click on an interactive-looking element followed within 1 s by no DOM change, no navigation and no network request | 10 | 30 |
+| `js_error` | JavaScript hatası | tracker `js_error` | 20 | 40 |
+| `api_error` | API hatası | tracker: fetch/XHR status ≥ 400 or a network error (status 0); only status, method and URL path are kept | 15 | 30 |
+| `slow_load` | yavaş yükleme | tracker: navigation load ≥ 3000 ms (Navigation Timing) | 10 | 20 |
+| `button_retry` | butona tekrar tıklama | server: ≥3 clicks on the same button-like selector in one page view, when that selector had no rage click there | 10 | 20 |
+| `field_retry` | alana tekrar tıklama | server: ≥3 clicks on the same form field selector (`input`, `select`, `textarea`) in one page view | 10 | 20 |
+| `page_loop` | sayfa döngüsü | server: ≥2 returns between the same two pages (A→B→A→B; consecutive repeats of a page count once) | 10 | 20 |
+| `quick_skim` | hızlı tüketim | server: ≥3 page views and on ≥60 % of them a stay < 2 s with < 2 clicks (stay = next page view, the last one until the session end) | 15 | 15 |
+| `low_activity` | düşük etkinlik | server: a gap > 10 s without any click or scroll (between session start, clicks, scrolls and session end) | 5 | 5 |
+
+Button-like selector: its last part is `button…`, `a…`, `input[type=submit|button]`, has `[role=button]`, or a class containing
+`btn`/`button`. Page view = `props.page_view_id`, else the time between two `page_view` events.
+**Frustrated session** = score ≥ 30 (`FRUSTRATED_MIN`). "Zorlanan oturum %" = frustrated / scored sessions (unscored, still-open
+sessions are left out of both); low data below 30 scored sessions.
+**When:** a session is scored once it is closed (`ended_at` older than 30 minutes; the API's 5-minute loop picks unscored or
+changed sessions, `frustration_at < ended_at`) and all sessions that started in the last 35 days are rescored by the nightly job,
+so a weight change reaches recent data; `python -m app.maintenance.frustration --all` rescores everything.
+
+## Impact card (`app.query.impact`, `GET /api/impact`)
+"Bu davranışı yaşayan N oturum: dönüşüm %a (diğerleri %b, M oturum). Fark anlamlı (p = …). Bu reklamın kaybındaki payı
+yaklaşık ₺X." Population = countable sessions of the period with the usual filters (ad, device, …). Matched = sessions that
+meet the condition; others = the rest of the same population. Conversion = the selected (else primary) goal.
+Conditions (exactly one): `has_signal` (a frustration signal), `has_event` (event type), `page_prefix` (a page view under the
+path), `clicked` (`{"selector": …, "path": …?}`: a click or rage click on the element, optionally on that page),
+`dropped_before_step` (a funnel step key: reached the previous step, not this one).
+Test: the two-proportion z-test of the cohort test. **Significant** iff p < 0.05 and both groups have ≥ 30 sessions; otherwise
+the card says the difference is not significant and shows **no amount**. Loss share (only with an ad, only when significant and
+the matched group converts worse, and only when the ad has `loss_status: ok`): the finding formula — the ad's lost money (and
+lost_per_day) × share of the ad's non-goal sessions (all devices) that meet the condition (and the device filter), capped at the
+ad's lost money.
+
 ## Cohort test (agent, `app.query.cohort.compare_cohorts`)
 Two-proportion z-test (p from `math.erfc`, no scipy). Pass iff `p < 0.05` AND `n_ad ≥ 30` AND `n_cmp ≥ 30` (`LOW_DATA_MIN`) AND the effect direction matches the hypothesis. Comparison group = sessions of **other ads** with the same device filter, same period.
 
@@ -234,5 +273,5 @@ Two-proportion z-test (p from `math.erfc`, no scipy). Pass iff `p < 0.05` AND `n
   "condition": {"after_event": "size_chart_open"},
   "outcome":   {"not_event": "purchase"} }
 ```
-Supported: `condition.after_event` (optional), `condition.has_event`, `condition.has_rage_click`, `condition.has_error`, `condition.page_prefix`; `outcome.event` / `outcome.not_event` / `outcome.exit_within_s`. rate = sessions matching outcome among sessions matching cohort+condition.
+Supported: `condition.after_event` (optional), `condition.has_event`, `condition.has_rage_click`, `condition.has_error`, `condition.page_prefix`, `condition.has_signal` (a frustration signal key, the session's `frustration_signals` contains it); `outcome.event` / `outcome.not_event` / `outcome.exit_within_s`. rate = sessions matching outcome among sessions matching cohort+condition.
 Finding `lost_per_day` = the ad's `lost_per_day` (Lost money, above) × share of the ad's non-goal sessions that match the rule, capped at the ad's `lost_per_day`. Agent texts show money in the ad account's currency, whole units (`günde yaklaşık ₺284`).

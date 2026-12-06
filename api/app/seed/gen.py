@@ -152,6 +152,10 @@ def sim(rng, P, device, browser, os_):
                         x=x + rng.randint(-3, 3), y=y + rng.randint(-3, 3), page_w=w, page_h=h)
                 add("rage_click", path, 0.1, selector="button#add-to-cart", text="Sepete ekle", x=x, y=y,
                     page_w=w, page_h=h, props={"count": n})
+                # the overlay swallows the taps: nothing changes on the page (dead clicks; fixed dt keeps the rng sequence)
+                for _ in range(2):
+                    add("dead_click", path, 1.2, selector="button#add-to-cart", text="Sepete ekle", x=x, y=y,
+                        page_w=w, page_h=h)
                 st["rage"] = True
                 scroll(path, 100, rng.uniform(3, 8))
                 return evs, st
@@ -182,6 +186,7 @@ def sim(rng, P, device, browser, os_):
         add("js_error", "/checkout", rng.uniform(0.5, 3),
             props={"message": "TypeError: Cannot read properties of undefined (reading 'validate')",
                    "file": "/static/checkout.js", "line": 218})
+        add("api_error", "/checkout", 0.4, props={"status": 500, "method": "POST", "path": "/api/checkout/validate"})
         st["err"] = True
         pu = 0.03
     if rng.random() < pu:
@@ -408,6 +413,8 @@ def run(verbose: bool = True, now: datetime | None = None) -> dict:
     # Same order as the reviewed apply: attach new recordings first, then drop the replaced sessions' folders.
     result["recordings"] = attach(verbose=False)
     remove_old_synthetic_files(result.pop("old_synthetic_ids"), [r[0] for r in data["sessions"]])
+    from ..query.frustration import rescore_all
+    result["scored"] = rescore_all(SITE)   # closed demo sessions get their frustration score now, not after 5 minutes
     result["seconds"] = time.time() - t_start
     if verbose:
         print(f"seeded {result['sessions']} sessions, {result['events']} events, {result['visitors']} visitors")

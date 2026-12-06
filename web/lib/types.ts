@@ -151,6 +151,26 @@ export interface SessionRow {
   has_error: boolean;
   has_recording: boolean;
   recording: "ok" | "missing" | "expired";
+  /** Frustration score 0-100 (metrics.md, "Frustration score"); null until the closed session is scored */
+  frustration_score?: number | null;
+  frustration_signals?: Partial<Record<FrustrationSignal, { count: number; points: number }>> | null;
+}
+export type FrustrationSignal = "rage_click" | "dead_click" | "js_error" | "api_error" | "slow_load" | "button_retry"
+  | "field_retry" | "page_loop" | "quick_skim" | "low_activity";
+export type ImpactCondition =
+  | { has_signal: FrustrationSignal } | { has_event: string } | { page_prefix: string }
+  | { clicked: { selector: string; path?: string } } | { dropped_before_step: string };
+export interface ImpactSide { sessions: number; goal_sessions: number; rate: number | null; low_data: boolean }
+export interface Impact {
+  condition: ImpactCondition;
+  goal: { id: number; name: string } | null;
+  matched: ImpactSide;
+  others: ImpactSide;
+  p_value: number | null;
+  significant: boolean;
+  direction: "worse" | "better" | "same";
+  loss: { ad_id: string; ad_name: string | null; currency: string | null; share: number; lost_money: number; lost_per_day: number } | null;
+  reason: "low_data" | "not_significant" | "better" | "no_ad" | "no_loss" | null;
 }
 export interface SessionsResponse {
   total: number;
@@ -173,12 +193,13 @@ export interface SessionDetail extends SessionRow {
   events: SessionEvent[];
   timeline_events?: SessionEvent[];
   timeline_text: string;
+  frustration?: { score: number | null; signals: { kind: FrustrationSignal; count: number; points: number }[] };
 }
 export interface Recording {
   events: unknown[];
 }
 
-export type CompareMetric = "conversion" | "visitors" | "events" | "reach";
+export type CompareMetric = "conversion" | "visitors" | "events" | "reach" | "frustration";
 export type Attribution = "last" | "first";
 export interface CompareKey<K> {
   key: K;
@@ -347,6 +368,10 @@ export interface MetaMetrics {
   lost_money: number | null;
   lost_per_day: number | null;
   loss_status: LossStatus | null;
+  /** scored sessions with frustration score >= 30 / scored sessions (metrics.md, "Frustration score") */
+  frustrated_sessions?: number;
+  scored_sessions?: number;
+  frustrated_share?: number | null;
   /** ad set / campaign / totals rows only */
   loss_partial?: boolean | null;
   /** matched sessions below 30; independent of loss_status */

@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { int, pct } from "@/lib/format";
 import type { Compare, CompareMetric } from "@/lib/types";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { T, UI, UI2 } from "@/lib/copy";
+import { FRUSTRATION, T, UI, UI2 } from "@/lib/copy";
 import { LowDataMark } from "@/components/rate-cell";
 
 type Cell = { goal_sessions: number; sessions: number; rate: number; visitors?: number; events?: number; value?: number; low_data?: boolean;
@@ -103,7 +103,7 @@ export function HeatLegend({ metric }: { metric: CompareMetric }) {
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
         <span className="inline-flex items-center gap-2">
           <span className="h-2.5 w-24 rounded-sm" style={{ background: "linear-gradient(90deg, color-mix(in oklab, var(--accent) 6%, var(--card)), color-mix(in oklab, var(--accent) 40%, var(--card)))" }} />
-          {metric === "conversion" ? T.compareLegendScale : metric === "reach" ? T.compareLegendReach : UI.compareLegendValue}
+          {metric === "conversion" ? T.compareLegendScale : metric === "reach" ? T.compareLegendReach : metric === "frustration" ? FRUSTRATION.compareLegend : UI.compareLegendValue}
         </span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-muted opacity-60" /><LowDataMark />{T.compareLegendLow}</span>
         {(metric === "conversion" || metric === "reach") && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm ring-[1.5px] ring-danger" />{T.compareLegendBelow}</span>}

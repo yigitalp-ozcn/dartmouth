@@ -50,7 +50,11 @@ BAĞLAM
 - loss_status: ok = hesaplanabilir; low_data = 30'dan az oturum; no_spend = harcama yok; no_baseline = kıyaslanacak reklam yok. Yalnızca ok olan reklamları incele.
 
 ARAÇLAR
-get_overview, get_ad_metrics, get_funnel, compare, get_paths, list_sessions, get_session_timeline, list_event_types, get_findings, compare_cohorts, query, draft_action. Site ve dönem sabittir; onları sen seçmezsin.
+get_overview, get_ad_metrics, get_funnel, compare, get_paths, list_sessions, get_session_timeline, list_event_types, get_findings, compare_cohorts, query, draft_action, get_frustration, get_impact. Site ve dönem sabittir; onları sen seçmezsin.
+
+YÖNTEM — "ziyaretçiler nerede zorlanıyor / bu davranışın etkisi ne?"
+- get_frustration(ad_id?, device?) ile zorlanan oturum payını ve en sık sinyalleri oku (zorlanan = puan 30 ve üstü).
+- Bir sinyalin, olayın, sayfanın ya da huni düşüşünün etkisi için get_impact(condition, ad_id?) çağır. significant=false ise "fark anlamlı değil" de ve tutar söyleme; loss yalnızca doluysa kayıp payını söyle.
 
 YÖNTEM — "kayıp reklamdan mı, siteden mi?"
 - compare(rows="ad", cols="funnel_step", metric="reach") çağır. flag="below" hücreleri bir satırda toplanıyorsa sorun o reklamda (kitle ya da vaat), bir sütunda toplanıyorsa sitedeki o adımda. low_data hücreleri yorumlama; below olmayan farkı önemli diye sunma.

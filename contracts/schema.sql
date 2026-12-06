@@ -53,9 +53,15 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS sessions_site_time ON sessions(site_id, started_at);
 CREATE INDEX IF NOT EXISTS sessions_site_ended ON sessions(site_id, ended_at);  -- live visitors, retention, closing
 CREATE INDEX IF NOT EXISTS sessions_ad ON sessions(ad_id);
+-- Frustration score (metrics.md, "Frustration score"): computed when the session closes (30 min without events)
+-- and again by the nightly job. NULL = not scored yet (open session). signals: {"rage_click": {"count": 2, "points": 30}}
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS frustration_score smallint;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS frustration_signals jsonb;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS frustration_at timestamptz;
+CREATE INDEX IF NOT EXISTS sessions_unscored ON sessions(ended_at) WHERE frustration_at IS NULL;
 
 -- Event types emitted by tracker (fixed): page_view, click, scroll, form_start, form_submit,
--- form_abandon, rage_click, js_error; plus custom events via track(name, props):
+-- form_abandon, rage_click, js_error, dead_click, api_error, slow_load; plus custom events via track(name, props):
 -- e-commerce: view_item, size_chart_open, add_to_cart, begin_checkout, add_payment_info, purchase
 CREATE TABLE IF NOT EXISTS events (
   id          bigserial PRIMARY KEY,

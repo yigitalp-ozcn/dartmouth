@@ -68,6 +68,7 @@ Bunu sitenin `<head>` bölümüne ekle; ilk olay birkaç saniye içinde sihirbaz
 ## Sorun giderme
 - **Takip kodu yüklenmiyor ya da "mixed content" hatası:** `PUBLIC_API_URL` `https` ile başlamalı. Değiştirdikten sonra yeniden deploy et.
 - **Panelde veri yok:** `api` loglarında `/collect` isteklerine bak. Tarayıcı konsolunda `t.js` 404 veriyorsa build'in tracker aşaması başarısız olmuştur.
+- **Zorlanma puanı boş (—):** Oturumlar kapandıktan (30 dakika etkinliksiz) sonra API içindeki iş 5 dakikada bir puanlar; gece son 35 günü yeniden hesaplar. Hemen hesaplamak için `api` konteynerinde `python -m app.maintenance.frustration --all`. İş `FRUSTRATION_DISABLED=1` ile kapanır.
 - **Isı haritası görüntüsü yok:** `api` konteyneri demo mağazaya `http://api:8000/store` adresinden ulaşır. Gerçek sitelerde görüntü, sayfanın kendi adresinden alınır; site dışarıdan erişilebilir olmalıdır.
 
 ## Site silme

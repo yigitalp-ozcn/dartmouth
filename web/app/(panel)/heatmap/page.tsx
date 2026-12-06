@@ -2,6 +2,7 @@
 import { StatusBadge } from "@/components/status-badge";
 import { useMemo, useState } from "react";
 import { Flame, MousePointerClick, MoveVertical, Smartphone, Monitor, AlertTriangle } from "lucide-react";
+import { ImpactButton } from "@/components/impact/impact-button";
 import { PageFrame } from "@/components/page-frame";
 import { EmptyState, ErrorState, CardSkeleton } from "@/components/states";
 import { LowDataNote } from "@/components/low-data-note";
@@ -107,6 +108,7 @@ export default function HeatmapPage() {
                       <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-snapshot-ink text-[10px] font-bold text-snapshot-bg">{i + 1}</span>
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">{labelOf(e.selector, e.text)}</span>
                       <span className="text-sm font-semibold tabular-nums">{int(e.clicks + e.rage)}</span>
+                      {e.selector && <ImpactButton compact condition={{ clicked: { selector: e.selector, ...(path ? { path } : {}) } }} adId={f.adId} />}
                     </div>
                     <div className="mt-1.5 flex items-center gap-2 pl-7">
                       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-chart-1" style={{ width: `${Math.max(2, share * 100)}%` }} /></div>

@@ -10,7 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DeviceIcon, SessionBadges, STEP_LABEL } from "@/components/sessions/labels";
 import { useSessions } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { COMMON, PAGES, SESSIONS_UI, T, UI2, dimensionLabel, missingDimensionLabel } from "@/lib/copy";
+import { COMMON, FRUSTRATION, PAGES, SESSIONS_UI, T, UI2, dimensionLabel, missingDimensionLabel } from "@/lib/copy";
+import { FrustrationScore } from "@/components/sessions/frustration";
 import { browserLabel, dateTime, deviceLabel, duration, int, osLabel, pct, ratioText, sourceLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SessionRow } from "@/lib/types";
@@ -58,6 +59,11 @@ export default function SessionsPage() {
   const pathSpec = sp.get("path");
   const nodeLabel = sp.get("node_label");
   const page = Math.max(1, Number(sp.get("page") || 1));
+  const frustrated = sp.get("frustrated");
+  const signal = sp.get("signal");
+  const frVal = signal ? `sig:${signal}` : frustrated === "true" ? "yes" : frustrated === "false" ? "no" : "__all";
+  const frLabel = signal ? FRUSTRATION.chip(FRUSTRATION.signals[signal] ?? signal)
+    : frustrated === "true" ? FRUSTRATION.frustrated : frustrated === "false" ? FRUSTRATION.notFrustrated : FRUSTRATION.all;
 
   const q = useSessions({
     goal_reached: goal === "true" ? true : goal === "false" ? false : undefined,
@@ -66,6 +72,7 @@ export default function SessionsPage() {
     source, utm_campaign: campaign, browser, missing, recording: recMissing ? "missing" : undefined,
     attribution: firstTouch ? "first" : undefined,
     journey, level: journey ? level : null, path: pathSpec,
+    frustrated: frustrated === "true" ? true : frustrated === "false" ? false : undefined, signal,
     limit: PAGE, offset: (page - 1) * PAGE,
   });
   const d = q.data;
@@ -83,13 +90,15 @@ export default function SessionsPage() {
     { key: "attribution", header: SESSIONS_UI.cols.attribution, cell: (r) => <span>{r.utm_campaign ?? "—"}<span className="block font-mono text-xs text-muted-foreground">{r.ad_id ?? "—"}</span></span> },
     { key: "path", header: dimensionLabel("landing_path"), cell: (r) => <span className="font-mono text-xs">{r.landing_path}</span> },
     { key: "step", header: SESSIONS_UI.cols.furthest, cell: (r) => stepName(r.furthest_step) },
+    { key: "frustration", header: FRUSTRATION.column, numeric: true, sortValue: (r) => r.frustration_score ?? -1,
+      cell: (r) => <FrustrationScore score={r.frustration_score ?? null} signals={r.frustration_signals ?? null} /> },
     { key: "badges", header: SESSIONS_UI.cols.status, cell: (r) => <SessionBadges rage={r.has_rage_click} error={r.has_error} goal={r.goal_reached} /> },
     { key: "rec", header: "", className: "w-10", cell: (r) => r.recording === "ok"
       ? <PlayCircle className="size-5 text-accent" aria-label={SESSIONS_UI.hasRecording} />
       : <span title={r.recording === "expired" ? T.recordingExpiredHint : T.recordingMissingHint} className="inline-flex"><VideoOff className="size-4 text-muted-foreground/70" aria-label={T.recordingMissing} /></span> },
   ];
 
-  const hasFilters = !!(journey || pathSpec || recMissing || firstTouch || source || campaign || browser || missing || f.adId || f.device || goal || rage || err || reached || notReached);
+  const hasFilters = !!(frustrated || signal || journey || pathSpec || recMissing || firstTouch || source || campaign || browser || missing || f.adId || f.device || goal || rage || err || reached || notReached);
   const chip = (label: string, onX: () => void) => (
     <span key={label} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-accent-subtle pl-2.5 pr-1 text-sm text-foreground">
       {label}
@@ -119,6 +128,18 @@ export default function SessionsPage() {
             <SelectItem value="false">{COMMON.no}</SelectItem>
           </SelectContent>
         </Select>
+        <Select value={frVal} onValueChange={(v) => {
+          const x = v as string;
+          go({ frustrated: x === "yes" ? "true" : x === "no" ? "false" : null, signal: x.startsWith("sig:") ? x.slice(4) : null });
+        }}>
+          <SelectTrigger className="h-8 min-w-44 bg-card" aria-label={FRUSTRATION.filter} data-testid="frustration-filter"><SelectValue>{frLabel}</SelectValue></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all">{FRUSTRATION.all}</SelectItem>
+            <SelectItem value="yes">{FRUSTRATION.frustrated}</SelectItem>
+            <SelectItem value="no">{FRUSTRATION.notFrustrated}</SelectItem>
+            {Object.entries(FRUSTRATION.signals).map(([k, l]) => <SelectItem key={k} value={`sig:${k}`}>{FRUSTRATION.signalOption(l)}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Toggle on={rage} icon={<Flame />} onClick={() => go({ has_rage_click: rage ? null : "true" })}>{COMMON.rage}</Toggle>
         <Toggle on={err} icon={<AlertTriangle />} onClick={() => go({ has_error: err ? null : "true" })}>{COMMON.error}</Toggle>
         <Toggle on={recMissing} icon={<VideoOff />} onClick={() => go({ recording: recMissing ? null : "missing" })}>{T.recordingMissing}</Toggle>
@@ -138,7 +159,7 @@ export default function SessionsPage() {
         {browser && chip(SESSIONS_UI.browserChip(browserLabel(browser)), () => go({ browser: null }))}
         {missing && chip(missingDimensionLabel(missing), () => go({ missing: null }))}
         {hasFilters && (
-          <Button variant="ghost" size="sm" onClick={() => router.replace(f.href(pathname, { ad_id: null, device: null, journey: null, level: null, path: null, node_label: null }, { keepAd: false }))}>{COMMON.clearFilters}</Button>
+          <Button variant="ghost" size="sm" onClick={() => router.replace(f.href(pathname, { ad_id: null, device: null, journey: null, level: null, path: null, node_label: null, frustrated: null, signal: null }, { keepAd: false }))}>{COMMON.clearFilters}</Button>
         )}
         <span className="ml-auto text-sm text-muted-foreground tabular-nums">
           {d ? SESSIONS_UI.count(int(d.total)) : ""}

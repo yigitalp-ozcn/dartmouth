@@ -7,6 +7,7 @@ from pathlib import Path
 from ..config import DATA_DIR
 from ..db import fetchall, fetchone
 from ..pageviews import canonical_timeline
+from .frustration import FRUSTRATED_MIN, SIGNALS, breakdown
 from .core import (LOW_DATA_MIN, BadQuery, Filters, DEVICE_LABELS, countable, day_bucket, get_goals, get_steps, goal_sql,
                    iso, low, period_bounds, period_days, primary_goal, ratio, step_selects, where)
 
@@ -22,6 +23,7 @@ def _row(r: dict, steps: list[dict]) -> dict:
             "ad_id": r["ad_id"], "utm_source": r["utm_source"], "utm_campaign": r["utm_campaign"], "source": r["source"],
             "landing_path": r["landing_path"], "furthest_step": furthest, "goal_reached": bool(r["goal_hit"]),
             "has_rage_click": r["has_rage_click"], "has_error": r["has_error"], "has_recording": r["has_recording"],
+            "frustration_score": r.get("frustration_score"), "frustration_signals": r.get("frustration_signals"),
             "recording": ("ok" if r["has_recording"] and r.get("has_full_snapshot")
                           else "expired" if r.get("recording_deleted_at") else "missing")}
 
@@ -35,7 +37,8 @@ def _session_select(goal, steps, params: dict) -> str:
 def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None = None,
              not_reached: str | None = None, has_rage_click: bool | None = None,
              has_error: bool | None = None, recording: str | None = None, limit: int = 50, offset: int = 0,
-             session_ids: list[str] | None = None, visitor_ids: list[str] | None = None) -> dict:
+             session_ids: list[str] | None = None, visitor_ids: list[str] | None = None,
+             frustrated: bool | None = None, signal: str | None = None) -> dict:
     f = f.resolved()
     goal = primary_goal(f.site, f.goal_id)
     steps = get_steps(f.site)
@@ -55,6 +58,14 @@ def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None =
         cond.append("q.has_rage_click" if has_rage_click else "NOT q.has_rage_click")
     if has_error is not None:
         cond.append("q.has_error" if has_error else "NOT q.has_error")
+    if frustrated is not None:      # metrics.md, "Frustration score": frustrated = score >= 30; unscored never match
+        params["fmin"] = FRUSTRATED_MIN
+        cond.append("q.frustration_score >= %(fmin)s" if frustrated else "q.frustration_score < %(fmin)s")
+    if signal:
+        if signal not in SIGNALS:
+            raise ValueError(f"unknown signal {signal}")
+        params["sig"] = signal
+        cond.append("q.frustration_signals ? %(sig)s")
     if session_ids is not None:     # Yollar: the sessions of one path node (app.query.paths.path_sessions)
         params["only_ids"] = session_ids
         cond.append("q.id = ANY(%(only_ids)s)")
@@ -134,6 +145,7 @@ def session_detail(session_id: str, site: str | None = None) -> dict | None:
                        "type": e["type"], "path": e["path"], "selector": e["selector"], "text": e["text"],
                        "x": e["x"], "y": e["y"], "props": props})
     out["events"] = events
+    out["frustration"] = {"score": r.get("frustration_score"), "signals": breakdown(r.get("frustration_signals"))}
     out["timeline_events"] = canonical_timeline(events)
     out["timeline_text"] = "\n".join(timeline_line(e) for e in out["timeline_events"])
     return out
@@ -172,7 +184,7 @@ def recording(session_id: str, site: str | None = None) -> dict | None:
 # ---------------- compare ----------------
 COMPARE_DIMS = ("ad", "adset", "campaign", "utm_campaign", "device", "source", "browser", "landing_path", "funnel_step")
 DIM_ALIAS = {"ad_id": "ad"}
-METRICS = ("conversion", "visitors", "events", "reach")
+METRICS = ("conversion", "visitors", "events", "reach", "frustration")
 from .labels import NO_AD, attribution_label
 
 
@@ -197,7 +209,7 @@ def _compare_inner(f: Filters, attribution: str, goal, steps: list[dict], with_s
     ad = "NULLIF(fv.first_ad_id, '')" if attribution == "first" else "NULLIF(s.ad_id, '')"
     adset = "ma.adset_id" if attribution == "first" else "COALESCE(ma.adset_id, NULLIF(s.adset_id, ''))"
     camp = "ma.campaign_id" if attribution == "first" else "COALESCE(ma.campaign_id, NULLIF(s.campaign_id, ''))"
-    cols = ["s.visitor_id", "s.event_count", f"({goal_sql(goal, params)}) AS g", f"{ad} AS d_ad", f"{adset} AS d_adset",
+    cols = ["s.visitor_id", "s.event_count", "s.frustration_score AS fs", f"({goal_sql(goal, params)}) AS g", f"{ad} AS d_ad", f"{adset} AS d_adset",
             f"{camp} AS d_campaign", "NULLIF(s.utm_campaign, '') AS d_utm_campaign", "s.device AS d_device",
             "NULLIF(s.source, '') AS d_source", "NULLIF(s.browser, '') AS d_browser",
             "NULLIF(s.landing_path, '') AS d_landing_path"]
@@ -230,7 +242,7 @@ def compare(f: Filters, rows: str, cols: str, metric: str = "conversion", attrib
     if rows not in COMPARE_DIMS or cols not in COMPARE_DIMS:
         raise ValueError("unknown comparison dimension")
     if metric not in METRICS:
-        raise ValueError("metric must be conversion|visitors|events|reach")
+        raise ValueError("metric must be conversion|visitors|events|reach|frustration")
     if attribution not in ("last", "first"):
         raise ValueError("attribution must be last|first")
     if metric == "reach" and (cols != "funnel_step" or rows == "funnel_step"):
@@ -250,16 +262,22 @@ def compare(f: Filters, rows: str, cols: str, metric: str = "conversion", attrib
         grp = f"GROUP BY {', '.join(str(i + 1) for i in range(len(keys)))}" if keys else ""
         return fetchall(f"SELECT {sel + ', ' if sel else ''}count(*) AS sessions, "
                         f"count(*) FILTER (WHERE g) AS goal_sessions, count(DISTINCT visitor_id) AS visitors, "
-                        f"coalesce(sum(event_count),0)::int AS events{step_sums} FROM ({inner}) s {grp}", params)
+                        f"coalesce(sum(event_count),0)::int AS events, count(fs) AS scored, "
+                        f"count(*) FILTER (WHERE fs >= {FRUSTRATED_MIN}) AS frustrated{step_sums} "
+                        f"FROM ({inner}) s {grp}", params)
 
     def val(r, num=None, den=None):
         if metric == "conversion":
             num, den = r["goal_sessions"], r["sessions"]
+        elif metric == "frustration":   # frustrated / scored sessions (metrics.md, "Frustration score")
+            num, den = r["frustrated"], r["scored"]
         rate = round(ratio(num, den), 4) if den is not None else round(ratio(r["goal_sessions"], r["sessions"]), 4)
-        value = {"conversion": rate, "reach": rate, "visitors": r["visitors"], "events": r["events"]}[metric]
+        value = {"conversion": rate, "reach": rate, "frustration": rate, "visitors": r["visitors"],
+                 "events": r["events"]}[metric]
         base = den if den is not None else r["sessions"]
         return {"goal_sessions": r["goal_sessions"], "sessions": r["sessions"],
-                "rate": rate if metric in ("conversion", "reach") else round(ratio(r["goal_sessions"], r["sessions"]), 4),
+                "rate": rate if metric in ("conversion", "reach", "frustration")
+                else round(ratio(r["goal_sessions"], r["sessions"]), 4),
                 "visitors": r["visitors"], "events": r["events"], "value": value,
                 "numerator": num, "denominator": den, "low_data": low(base)}
 

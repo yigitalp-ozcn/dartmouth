@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient, type UseQueryOptions } from "@tanstack/react-query";
 import { request, useSites, apiUrl, ApiError } from "./client";
 import { useFilters } from "./filters";
-import type {
+import type { Impact, ImpactCondition,
   Summary, Attribution, ReportQuery, ReportResult, Live, Journeys, JourneyLevel, Paths, PathStartKind,
   CampaignDimension, CampaignRow, Compare, CompareMetric, EventCatalogItem, Funnel, Goal, GoalInput,
   HeatmapClicks, HeatmapPage, HeatmapScroll, Overview, QueryResult, QuerySpec, Recording, SavedReport,
@@ -129,7 +129,13 @@ export interface SessionsQuery {
   recording?: "missing" | "ok" | null; limit?: number; offset?: number; attribution?: "first";
   /** Yolculuk node id with its level, or a Yollar node (JSON; api.md) */
   journey?: string | null; level?: string | null; path?: string | null;
+  /** frustration score >= 30 (true) or below (false); sessions with this signal */
+  frustrated?: boolean; signal?: string | null;
 }
+/** Impact card (api.md, GET /api/impact); adId overrides the panel's ad filter when given. */
+export const useImpact = (condition: ImpactCondition | null, adId?: string | null) =>
+  useFiltered<Impact>("impact", "/api/impact", { condition: condition ? JSON.stringify(condition) : undefined, ...(adId ? { ad_id: adId } : {}) },
+    { enabled: !!condition, omit: adId ? ["ad_id"] : [] });
 export const useSessions = (q: SessionsQuery = {}) => useFiltered<SessionsResponse>("sessions", "/api/sessions", q as Extra);
 export function useSession(id: string | undefined) {
   const f = useFilters();

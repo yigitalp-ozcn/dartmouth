@@ -230,6 +230,10 @@ def apply_manifest(plan):
         step = "old recording files"
         remove_old_synthetic_files(old_ids, new_ids)
         done.append("old synthetic recording files removed")
+        step = "frustration scores"
+        from ..query.frustration import rescore_all
+        result["scored"] = rescore_all(SITE)
+        done.append("frustration scores computed")
     except Exception as exc:
         raise RuntimeError(
             f"Seed database changes are committed, but the step '{step}' failed: {exc}. Done: {'; '.join(done)}. "

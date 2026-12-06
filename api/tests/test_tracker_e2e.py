@@ -327,3 +327,70 @@ def test_recording_masks_pc_mask_and_blocks_pc_block():
         assert BLOCKED not in allrec                             # .pc-block subtree not recorded
         assert "someone@example.com" not in allrec               # mailto: text masked
         browser.close()
+
+
+# ---------------- frustration signals (metrics.md, "Frustration score") ----------------
+FR_PAGE = """<!doctype html><html><head><script defer src='/t.js' data-site='demo'></script></head><body>
+  <button id='dead'>Hiç</button>
+  <button id='live' onclick="var d=document.createElement('p');d.textContent='ok';document.body.appendChild(d)">Değişir</button>
+  <button id='net' onclick="fetch('/fr-api/ok')">İstek</button>
+  <div id='plain'>Düz metin</div>
+  <button id='fail' onclick="fetch('/fr-api/fail?token=SECRET-Q',{method:'POST',body:JSON.stringify({email:'a@b.c'})})">Hata</button>
+  <button id='xhr' onclick="var x=new XMLHttpRequest();x.open('GET','/fr-api/missing');x.send()">XHR</button>
+  <button id='down' onclick="fetch('/fr-api/down').catch(function(){})">Ağ</button>
+</body></html>"""
+
+
+def _fr_page(page, extra_head=""):
+    url = URL + "/fr-fixture"
+    page.route(url, lambda route: route.fulfill(content_type="text/html", body=FR_PAGE.replace("</head>", extra_head + "</head>")))
+    page.route("**/fr-api/ok", lambda route: route.fulfill(status=200, body="{}"))
+    page.route("**/fr-api/fail*", lambda route: route.fulfill(status=500, body='{"error":"x"}'))
+    page.route("**/fr-api/missing", lambda route: route.fulfill(status=404, body=""))
+    page.route("**/fr-api/down", lambda route: route.abort())
+    page.goto(url)
+    page.wait_for_function("window.postclick && window.postclick.visitorId()")
+
+
+def _events(reqs, type_=None):
+    return [e for body in collects(reqs) for e in body["events"] if type_ is None or e["type"] == type_]
+
+
+def test_dead_click_only_without_dom_change_navigation_or_request(captured):
+    page, reqs = captured
+    _fr_page(page)
+    for sel in ("#dead", "#live", "#net", "#plain"):
+        page.click(sel)
+        page.wait_for_timeout(1300)    # one click per 1 s window: another click's DOM change must not cancel it
+    flush_now(page)
+    assert wait_for(page, lambda: len(_events(reqs, "click")) >= 4)
+    page.wait_for_timeout(300)
+    dead = _events(reqs, "dead_click")
+    assert len(dead) == 1 and "dead" in dead[0]["selector"]
+    assert not _events(reqs, "slow_load")
+
+
+def test_api_errors_keep_status_method_and_path_only(captured):
+    page, reqs = captured
+    _fr_page(page)
+    for sel in ("#fail", "#xhr", "#down", "#net"):
+        page.click(sel)
+    page.wait_for_timeout(800)
+    flush_now(page)
+    assert wait_for(page, lambda: len(_events(reqs, "api_error")) >= 3)
+    errs = {e["props"]["path"]: e["props"] for e in _events(reqs, "api_error")}
+    assert errs["/fr-api/fail"] == {"status": 500, "method": "POST", "path": "/fr-api/fail", "page_view_id": errs["/fr-api/fail"]["page_view_id"]}
+    assert errs["/fr-api/missing"]["status"] == 404 and errs["/fr-api/missing"]["method"] == "GET"
+    assert errs["/fr-api/down"]["status"] == 0
+    assert "/fr-api/ok" not in errs                      # a 200 is no error
+    assert not any("collect" in p or "record" in p for p in errs)   # the tracker's own calls are never counted
+    raw = "".join(body for kind, body in reqs if kind == "collect")
+    assert "SECRET-Q" not in raw and "a@b.c" not in raw   # never the query string or the request body
+
+
+def test_slow_load_from_navigation_timing(captured):
+    page, reqs = captured
+    _fr_page(page, "<script>var t0=Date.now();while(Date.now()-t0<3200){}</script>")
+    flush_now(page)
+    assert wait_for(page, lambda: len(_events(reqs, "slow_load")) == 1)
+    assert _events(reqs, "slow_load")[0]["props"]["load_ms"] >= 3000

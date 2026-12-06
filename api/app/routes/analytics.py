@@ -61,7 +61,7 @@ def funnel(breakdown: str | None = None, f: q.Filters = Depends(filters)):
 def sessions(goal_reached: bool | None = None, reached: str | None = None, not_reached: str | None = None,
              has_rage_click: bool | None = None, has_error: bool | None = None, recording: str | None = None,
              limit: int = 50, offset: int = 0, journey: str | None = None, level: str = "source", path: str | None = None,
-             f: q.Filters = Depends(filters)):
+             frustrated: bool | None = None, signal: str | None = None, f: q.Filters = Depends(filters)):
     def go():
         sids = vids = None
         if path:
@@ -75,7 +75,19 @@ def sessions(goal_reached: bool | None = None, reached: str | None = None, not_r
         if journey:
             vids = q.journey_visitors(f, level, journey)
         return q.sessions(f, goal_reached, reached, not_reached, has_rage_click, has_error, recording, limit, offset,
-                          session_ids=sids, visitor_ids=vids)
+                          session_ids=sids, visitor_ids=vids, frustrated=frustrated, signal=signal)
+    return run(go)
+
+
+@router.get("/api/impact")
+def impact(condition: str, f: q.Filters = Depends(filters)):
+    """Impact card (metrics.md, "Impact card"); condition is JSON with exactly one key."""
+    def go():
+        try:
+            cond = json.loads(condition)
+        except ValueError:
+            raise ValueError("condition must be JSON")
+        return q.impact(f, cond)
     return run(go)
 
 
