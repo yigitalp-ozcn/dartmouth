@@ -182,8 +182,9 @@ export function useSaveReport() {
 }
 export function useDeleteReport() {
   const qc = useQueryClient();
+  const { site } = useFilters();
   return useMutation({
-    mutationFn: (id: number) => request<void>(`/api/saved_reports/${id}`, { method: "DELETE" }),
+    mutationFn: (id: number) => request<void>(`/api/saved_reports/${id}`, { method: "DELETE", params: { site } }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["saved"] }),
   });
 }

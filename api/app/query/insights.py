@@ -4,7 +4,8 @@ from ..db import fetchall, fetchone
 from .core import LOW_DATA_MIN, Filters, goal_sql, primary_goal, where
 
 MIN_EVENTS = 10        # audit: both sides below this -> insufficient
-LOSS_KEYS = ("baseline_cvr", "expected_goals", "lost_money", "lost_per_day", "loss_status")
+LOSS_KEYS = ("baseline_cvr", "baseline_goals", "baseline_sessions", "expected_goals", "lost_money", "lost_per_day",
+             "loss_status")  # baseline_goals / baseline_sessions = baseline_cvr (numerator and denominator)
 
 DEFAULT_META_ACTION = {
     "purchase": "offsite_conversion.fb_pixel_purchase",
@@ -58,6 +59,8 @@ def compute_losses(ads: list[dict], days: int, cost_ok: bool = True) -> dict[str
             per_day = lost / days
         out[a["id"]] = {
             "baseline_cvr": round(baseline, 4) if baseline is not None else None,
+            "baseline_goals": int(other_g) if other_s else None,
+            "baseline_sessions": int(other_s) if other_s else None,
             "expected_goals": round(expected, 2) if expected is not None else None,
             "lost_money": round(lost, 2) if lost is not None else None,
             "lost_per_day": round(per_day, 2) if per_day is not None else None,
@@ -87,6 +90,8 @@ def roll_up(children: list[dict], cost_ok: bool = True) -> dict:
         status = "low_data"
     return {
         "baseline_cvr": round(g / s, 4) if s else None,
+        "baseline_goals": int(g) if s else None,
+        "baseline_sessions": int(s) if s else None,
         "expected_goals": round(sum(c["_expected"] for c in ok), 2) if ok else None,
         "lost_money": round(sum(c["_lost"] for c in ok), 2) if ok else None,
         "lost_per_day": round(sum(c["_per_day"] for c in ok), 2) if ok else None,

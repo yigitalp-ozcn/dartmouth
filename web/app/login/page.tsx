@@ -30,7 +30,7 @@ function LoginForm() {
     setBusy(false);
   }
   return (
-    <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-2xl border bg-card p-7 shadow-sm">
+    <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-2xl border bg-card p-7">
       <div className="flex items-center gap-2 text-sm font-semibold">
         <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground"><Lock className="size-4" /></span>{BRAND}
       </div>

@@ -3,7 +3,7 @@ import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { deltaPct, deltaPoints } from "@/lib/format";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { T } from "@/lib/copy";
+import { T, UI } from "@/lib/copy";
 
 /** Change against the previous period (metrics.md, "Change"): counts use `pct` (relative), rates use `pp`
  *  (points). Green for up, red for down; `invert` flips meaning (e.g. cost). Null -> "önceki dönemde veri yok". */
@@ -28,7 +28,7 @@ export function DeltaBadge({ pct, pp, prev, invert, caption, className }: {
         !good && !bad && "bg-muted text-muted-foreground", className)}>
         <Icon className="size-3" />{text}
       </span>
-      {caption && !isPp && <span className="text-xs text-muted-foreground">öncekine göre</span>}
+      {caption && !isPp && <span className="text-xs text-muted-foreground">{UI.vsPrevious}</span>}
     </span>
   );
   if (!prev) return badge;

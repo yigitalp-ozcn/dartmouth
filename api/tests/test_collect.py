@@ -23,7 +23,7 @@ MOBILE_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit
 
 @pytest.fixture(scope="module")
 def client():
-    with TestClient(app) as c:
+    with TestClient(app, headers={"User-Agent": MOBILE_UA}) as c:  # device and bot come from the header
         with conn() as db:
             db.execute("INSERT INTO sites (id,name,domain,extra_domains) VALUES (%s,'Test','t.example','{shop}') "
                        "ON CONFLICT DO NOTHING", (SITE,))

@@ -11,12 +11,19 @@ from .. import query as q
 router = APIRouter()
 
 
+def check_range(date_from: date | None, date_to: date | None) -> None:
+    """Shared by every endpoint that takes from/to (api.md: longer than 400 days is 422)."""
+    if q.range_too_long(date_from, date_to):
+        raise HTTPException(422, f"date range longer than {q.MAX_RANGE_DAYS} days")
+
+
 def filters(site: str, date_from: date | None = Query(None, alias="from"), date_to: date | None = Query(None, alias="to"),
             ad_id: str | None = None, device: str | None = None, goal: int | None = None,
             source: str | None = None, utm_campaign: str | None = None, browser: str | None = None,
             missing: str | None = None, attribution: str = "last") -> q.Filters:
     if not q.site_exists(site):
         raise HTTPException(404, f"site '{site}' not found")
+    check_range(date_from, date_to)
     fields = tuple(missing.split(",")) if missing else ()
     if set(fields) - {"ad_id", "utm_campaign", "source", "browser"}:
         raise HTTPException(400, "unknown missing dimension")
@@ -162,8 +169,8 @@ def create_report(body: ReportIn):
 
 
 @router.delete("/api/saved_reports/{rid}")
-def delete_report(rid: int):
-    if not q.delete_report(rid):
+def delete_report(rid: int, site: str):
+    if not q.delete_report(rid, site):
         raise HTTPException(404, "not found")
     return {"ok": True}
 
@@ -203,7 +210,10 @@ def create_goal(body: GoalIn, site: str | None = None):
 
 @router.patch("/api/goals/{goal_id}")
 def patch_goal(goal_id: int, body: GoalIn, site: str | None = None):
-    r = run(q.update_goal, goal_id, site or body.site, name=body.name, kind=body.kind, match=body.match, is_primary=body.is_primary,
+    s = site or body.site
+    if not s:
+        raise HTTPException(422, "site is required")
+    r = run(q.update_goal, goal_id, s, name=body.name, kind=body.kind, match=body.match, is_primary=body.is_primary,
             meta_action_type=_mapping(body))
     if r is None:
         raise HTTPException(404, "goal not found")
@@ -211,7 +221,7 @@ def patch_goal(goal_id: int, body: GoalIn, site: str | None = None):
 
 
 @router.delete("/api/goals/{goal_id}")
-def delete_goal(goal_id: int, site: str | None = None):
+def delete_goal(goal_id: int, site: str):
     if not q.delete_goal(goal_id, site):
         raise HTTPException(404, "goal not found")
     return {"ok": True}

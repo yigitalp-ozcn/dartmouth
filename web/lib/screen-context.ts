@@ -1,4 +1,5 @@
 "use client";
+import { UI, UI2 } from "./copy";
 import type { AgentContext } from "@/lib/agent-chat";
 import { dateShort, deviceLabel, browserLabel } from "@/lib/format";
 
@@ -10,7 +11,7 @@ export function pageKey(pathname: string): string | undefined {
   return map[first];
 }
 
-export const PAGE_LABELS: Record<string, string> = { overview: "Genel bakış", campaigns: "Kampanyalar", funnel: "Huni", sessions: "Oturumlar", compare: "Karşılaştırma", reports: "Raporlar", heatmap: "Isı haritası", events: "Olaylar ve hedefler", settings: "Ayarlar", agent: "Ajan", journeys: "Yolculuk", paths: "Yollar" };
+export const PAGE_LABELS: Record<string, string> = UI2.screens;
 
 type View = NonNullable<AgentContext["view"]>;
 
@@ -46,11 +47,11 @@ export function contextLabel(ctx: AgentContext, from: string, to: string, names:
   parts.push(`${dateShort(ctx.from ?? from)}–${dateShort(ctx.to ?? to)}`);
   const fl = ctx.filters ?? {};
   if (fl.device) parts.push(deviceLabel(fl.device));
-  if (fl.ad_id) parts.push(names.ad ?? "Seçili reklam");
+  if (fl.ad_id) parts.push(names.ad ?? UI.screen.selectedAd);
   if (fl.source) parts.push(`Kaynak: ${fl.source}`);
   if (fl.utm_campaign) parts.push(`Kampanya: ${fl.utm_campaign}`);
   if (fl.browser) parts.push(browserLabel(fl.browser));
   if (fl.goal !== undefined && names.goal) parts.push(`Hedef: ${names.goal}`);
-  if (fl.missing?.length) parts.push("Eksik alanlı oturumlar");
+  if (fl.missing?.length) parts.push(UI.screen.missingFields);
   return parts.join(" · ");
 }

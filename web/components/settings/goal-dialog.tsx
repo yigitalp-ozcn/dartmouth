@@ -1,4 +1,5 @@
 "use client";
+import { COMMON, UI, UI2 } from "@/lib/copy";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,7 @@ import { NATIVE_SELECT } from "@/components/field-classes";
 import { cn } from "@/lib/utils";
 
 const sel = cn(NATIVE_SELECT, "w-full");
-const HINT: Record<string, string> = { event: "Olay adı, örneğin purchase", page: "Sayfa yolu, örneğin /tesekkurler", custom: "Özel olay adı" };
+const HINT: Record<string, string> = UI.goalDialog.hints;
 
 export function GoalDialog({ open, goal, onClose }: { open: boolean; goal?: Goal; onClose: () => void }) {
   const m = useGoalMutations();
@@ -35,20 +36,20 @@ export function GoalDialog({ open, goal, onClose }: { open: boolean; goal?: Goal
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{goal ? "Hedefi düzenle" : "Yeni hedef"}</DialogTitle>
-          <DialogDescription>Bu olay ya da sayfaya ulaşan oturumlar dönüşüm sayılır.</DialogDescription>
+          <DialogTitle>{goal ? UI.goalDialog.edit : UI.goalDialog.create}</DialogTitle>
+          <DialogDescription>{UI.goalDialog.body}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <label className="block space-y-1.5"><span className="text-xs font-medium text-muted-foreground">Ad</span><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Örneğin Bülten kaydı" autoFocus /></label>
-          <label className="block space-y-1.5"><span className="text-xs font-medium text-muted-foreground">Tür</span>
-            <select className={sel} value={kind} onChange={(e) => setKind(e.target.value)}><option value="event">Olay</option><option value="page">Sayfa</option><option value="custom">Özel</option></select></label>
-          <label className="block space-y-1.5"><span className="text-xs font-medium text-muted-foreground">Eşleşme</span><Input value={match} onChange={(e) => setMatch(e.target.value)} placeholder={HINT[kind]} className="font-mono" /></label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={primary} onChange={(e) => setPrimary(e.target.checked)} />Birincil hedef yap</label>
+          <label className="block space-y-1.5"><span className="text-xs font-medium text-muted-foreground">{UI.goalDialog.name}</span><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={UI.goalDialog.namePlaceholder} autoFocus /></label>
+          <label className="block space-y-1.5"><span className="text-xs font-medium text-muted-foreground">{UI.goalDialog.kind}</span>
+            <select className={sel} value={kind} onChange={(e) => setKind(e.target.value)}><option value="event">{UI.goalDialog.kinds.event}</option><option value="page">{UI.goalDialog.kinds.page}</option><option value="custom">{UI.goalDialog.kinds.custom}</option></select></label>
+          <label className="block space-y-1.5"><span className="text-xs font-medium text-muted-foreground">{UI.goalDialog.match}</span><Input value={match} onChange={(e) => setMatch(e.target.value)} placeholder={HINT[kind]} className="font-mono" /></label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={primary} onChange={(e) => setPrimary(e.target.checked)} />{UI2.makePrimaryGoal}</label>
           {mut.isError && <p className="text-sm text-danger">{(mut.error as Error).message || "Kaydedilemedi."}</p>}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Vazgeç</Button>
-          <Button onClick={submit} disabled={!name.trim() || !match.trim() || mut.isPending}>Kaydet</Button>
+          <Button variant="outline" onClick={onClose}>{COMMON.cancel}</Button>
+          <Button onClick={submit} disabled={!name.trim() || !match.trim() || mut.isPending}>{UI2.save}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

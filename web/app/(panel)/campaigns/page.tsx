@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, TableSkeleton } from "@/components/states";
 import { buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { metaConnectUrl, useCampaigns, useMetaCampaigns, useMetaStatus } from "@/lib/api";
-import { INSIGHTS, META, PAGES } from "@/lib/copy";
+import { INSIGHTS, META, PAGES, UI } from "@/lib/copy";
 import { useFilters } from "@/lib/filters";
 import type { CampaignDimension } from "@/lib/types";
 
@@ -57,7 +57,7 @@ export default function CampaignsPage() {
     <PageFrame routeKey="/campaigns" adFilter>
       {metaReady && !hasMeta && f.site && <ConnectCta site={f.site} />}
       <Tabs value={view} onValueChange={(value) => setPicked(value as View)}>
-        <TabsList aria-label="Kampanya kırılımı" className="max-w-full justify-start overflow-x-auto">
+        <TabsList aria-label={UI.campaignsTabs} className="max-w-full justify-start overflow-x-auto">
           {hasMeta && <TabsTrigger value="meta">{META.viewMeta}</TabsTrigger>}
           {Object.entries(dimensionLabels).map(([key, label]) => <TabsTrigger key={key} value={key}>{label}</TabsTrigger>)}
         </TabsList>

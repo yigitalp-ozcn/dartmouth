@@ -10,8 +10,8 @@ import { LostMoneyCard } from "@/components/overview/lost-money-card";
 import { LowDataNote } from "@/components/low-data-note";
 import { useOverview } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { T, PAGES } from "@/lib/copy";
-import { int, pct, deltaPoints } from "@/lib/format";
+import { PAGES, T, UI, UI2 } from "@/lib/copy";
+import { int, pct, deltaPoints, ratioText } from "@/lib/format";
 import { LowDataMark } from "@/components/rate-cell";
 import { SummaryCard } from "@/components/overview/summary-card";
 import { WhyButton } from "@/components/agent/agent-sheet";
@@ -40,14 +40,15 @@ export default function OverviewPage() {
           {c && (
             <section aria-label={T.trafficCards} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <KpiCard label={visitorsLabel(overview.privacy?.consent_mode, T.visitors)} value={int(c.visitors.value)} delta={c.visitors.delta_pct} prev={int(c.visitors.prev)}
-                action={<WhyButton question={WHY.count("Ziyaretçi sayısı", c.visitors.delta_pct)} view={{ card: "visitors" }} />} />
+                action={<WhyButton question={WHY.count(UI.overview.visitorsCount, c.visitors.delta_pct)} view={{ card: "visitors" }} />} />
               <KpiCard label={T.sessions} value={int(c.sessions.value)} delta={c.sessions.delta_pct} prev={int(c.sessions.prev)}
-                action={<WhyButton question={WHY.count("Oturum sayısı", c.sessions.delta_pct)} view={{ card: "sessions" }} />} />
+                action={<WhyButton question={WHY.count(UI.overview.sessionsCount, c.sessions.delta_pct)} view={{ card: "sessions" }} />} />
               <KpiCard label={overview.goal ? `${T.cvr} · ${overview.goal.name}` : T.cvr} value={overview.goal ? pct(c.cvr.value) : "—"}
                 base={overview.goal ? `${int(c.goal_sessions.value)} / ${int(c.sessions.value)}` : undefined}
                 deltaPp={overview.goal ? c.cvr.delta_pp ?? null : undefined} prev={pct(c.cvr.prev)}
                 action={overview.goal ? <WhyButton question={WHY.rate(c.cvr.delta_pp ? deltaPoints(Math.abs(c.cvr.delta_pp)).replace("+", "") : null, (c.cvr.delta_pp ?? 0) < 0)} view={{ card: "cvr" }} /> : undefined} />
-              <KpiCard label={T.recordingRate} value={pct(overview.recording_rate)} hint={T.recordingRateHint} />
+              <KpiCard label={T.recordingRate} value={pct(overview.recording_rate)} hint={T.recordingRateHint}
+                base={overview.recording_rate !== null ? ratioText(overview.recorded_sessions, c.sessions.value) : undefined} />
             </section>
           )}
           {overview.goals.length > 0 ? (
@@ -58,18 +59,18 @@ export default function OverviewPage() {
                 delta={goal.delta_pct} prev={int(goal.prev)} selected={goal.id === overview.goal?.id}
                 onClick={() => f.set({ goal: String(goal.id) })} />)}
             </section>
-          ) : <EmptyState title="Henüz hedef seçilmedi" body="Dönüşümleri ölçmek için bir hedef tanımla." cta="Hedef seç" href={f.href("/setup")} />}
+          ) : <EmptyState title={UI.overview.noGoalTitle} body={UI.overview.noGoalBody} cta={UI.overview.noGoalCta} href={f.href("/setup")} />}
           <LostMoneyCard />
-          <section className="rounded-xl border bg-card p-4 shadow-sm">
+          <section className="rounded-xl border bg-card p-4">
             <h2 className="mb-3 text-sm font-semibold">{T.chartTitle2}</h2>
             <OverviewChart data={chart} goalLabel={overview.goal?.name ?? null} asOf={overview.period.as_of} timezone={overview.timezone} consentDay={consentDay} />
           </section>
           <section className="space-y-3">
-            <h2 className="text-base font-semibold">Kaynaklar</h2>
+            <h2 className="text-base font-semibold">{UI2.sources}</h2>
             <CampaignTable dimension="source" rows={overview.sources} />
           </section>
           <section className="space-y-3">
-            <h2 className="text-base font-semibold">Kampanyalar</h2>
+            <h2 className="text-base font-semibold">{UI2.campaigns}</h2>
             <CampaignTable dimension="utm_campaign" rows={overview.campaigns} />
           </section>
         </>)}

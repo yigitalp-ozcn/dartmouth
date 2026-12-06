@@ -1,8 +1,9 @@
 "use client";
+import { FUNNEL } from "@/lib/copy";
 import Link from "next/link";
 import { ArrowRight, ChevronsDown } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { int, pct } from "@/lib/format";
+import { int, pct, ratioText } from "@/lib/format";
 import type { FunnelStep } from "@/lib/types";
 import { LowDataMark } from "@/components/rate-cell";
 
@@ -33,13 +34,13 @@ export function FunnelBars({ steps, hrefFor, highlightKey, whyFor }: { steps: Fu
           <div key={s.key}>
             {prev && <div className="my-1 ml-[7.5rem] flex items-center gap-1">{(
               hrefFor ? (
-                <Link href={hrefFor(prev, s)} title="Bu adımda düşen oturumlar" className={cn("group flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition hover:bg-muted", worst ? "font-semibold text-accent-text" : "text-muted-foreground")}>
-                  <ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span>
+                <Link href={hrefFor(prev, s)} title={FUNNEL.droppedSessions} className={cn("group flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition hover:bg-muted", worst ? "font-semibold text-accent-text" : "text-muted-foreground")}>
+                  <ChevronsDown className="size-3.5" /><span className="tabular-nums">{FUNNEL.dropped(pct(drop))}</span>
                   {s.low_data && <LowDataMark />}
-                  <span className="hidden items-center gap-1 text-accent-text group-hover:flex">· düşen oturumlar<ArrowRight className="size-3" /></span>
+                  <span className="hidden items-center gap-1 text-accent-text group-hover:flex">{FUNNEL.droppedLink}<ArrowRight className="size-3" /></span>
                 </Link>
               ) : (
-                <div className={cn("flex items-center gap-1.5 px-2 py-1 text-xs", worst ? "font-semibold text-accent-text" : "text-muted-foreground")}><ChevronsDown className="size-3.5" /><span className="tabular-nums">%{Math.round(drop * 100)} düştü</span>{s.low_data && <LowDataMark />}</div>
+                <div className={cn("flex items-center gap-1.5 px-2 py-1 text-xs", worst ? "font-semibold text-accent-text" : "text-muted-foreground")}><ChevronsDown className="size-3.5" /><span className="tabular-nums">{FUNNEL.dropped(pct(drop))}</span>{s.low_data && <LowDataMark />}</div>
               )
             )}{whyFor && s.prev_count > 0 && !s.low_data && whyFor(prev, s, drop)}</div>}
             <div className="flex items-center gap-4">
@@ -49,9 +50,9 @@ export function FunnelBars({ steps, hrefFor, highlightKey, whyFor }: { steps: Fu
               </div>
               <div className={cn("w-56 shrink-0 text-right tabular-nums", s.low_data && i > 0 && "opacity-60")}>
                 <span className="text-lg font-semibold">{int(s.count)}</span>
-                <span className="block text-xs text-muted-foreground">{i === 0 ? "ilk adım"
-                  : `önceki adımın ${s.prev_count ? pct(s.rate_prev) : "—"} · ilkin ${steps[0]?.count ? pct(s.rate_first) : "—"}`}</span>
-                {i > 0 && <span data-testid="funnel-base" className="block text-[11px] text-muted-foreground">{int(s.count)} / {int(s.prev_count)}</span>}
+                <span className="block text-xs text-muted-foreground">{i === 0 ? FUNNEL.firstStep
+                  : FUNNEL.ofPrev(s.prev_count ? pct(s.rate_prev) : "—", steps[0]?.count ? pct(s.rate_first) : "—")}</span>
+                {i > 0 && <span data-testid="funnel-base" className="block text-[11px] text-muted-foreground">{ratioText(s.count, s.prev_count)}</span>}
               </div>
             </div>
           </div>

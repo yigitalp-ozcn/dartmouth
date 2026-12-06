@@ -15,6 +15,8 @@ def filters(site: str, date_from: date | None = Query(None, alias="from"), date_
             ad_id: str | None = None, device: str | None = None, goal: int | None = None) -> q.Filters:
     if not q.site_exists(site):
         raise HTTPException(404, f"site '{site}' not found")
+    if q.range_too_long(date_from, date_to):
+        raise HTTPException(422, f"date range longer than {q.MAX_RANGE_DAYS} days")
     return q.Filters(site=site, date_from=date_from, date_to=date_to, ad_id=ad_id, device=device, goal_id=goal)
 
 

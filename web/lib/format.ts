@@ -1,6 +1,9 @@
-import { MISSING_DIMENSION, SOURCE_LABELS } from "./copy";
+import { COMMON, FORMAT, MISSING_DIMENSION, SOURCE_LABELS } from "./copy";
 export { SOURCE_LABELS } from "./copy";
 const nf = (n: number, min = 0, max = 0) => n.toLocaleString("tr-TR", { minimumFractionDigits: min, maximumFractionDigits: max });
+
+/** metrics.md: a population below this many sessions is "Az veri" (same constant as api LOW_DATA_MIN) */
+export const LOW_DATA_MIN = 30;
 
 export function int(n: number | null | undefined): string {
   return n === null || n === undefined ? "—" : nf(Math.round(n));
@@ -14,6 +17,10 @@ export function pct(r: number | null | undefined, digits?: number): string {
   const v = r * 100;
   const d = digits ?? (Math.abs(v) < 10 && v !== 0 ? 1 : 0);
   return "%" + nf(v, 0, d);
+}
+/** numerator / denominator next to a rate (design.md: no rate without its base): "14 / 662" */
+export function ratioText(num: number | null | undefined, den: number | null | undefined): string {
+  return num === null || num === undefined || den === null || den === undefined ? "—" : `${int(num)} / ${int(den)}`;
 }
 /** signed delta: +%12,8 / -%5 */
 export function deltaPct(r: number | null | undefined): string {
@@ -47,15 +54,15 @@ export function dateTime(iso: string): string {
   return new Date(iso).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
 }
 export function deviceLabel(d: string | null | undefined): string {
-  return d === "mobile" ? "Mobil" : d === "desktop" ? "Masaüstü" : d === "tablet" ? "Tablet" : d ?? "—";
+  return d === "mobile" ? COMMON.mobile : d === "desktop" ? COMMON.desktop : d === "tablet" ? COMMON.tablet : d ?? "—";
 }
 // Automation tools and crawlers as ua-parser names them (their sessions are not counted, but may be opened by ID).
 const TOOL_RE = /curl|wget|python|httpx|aiohttp|go-http-client|okhttp|axios|node-fetch|headless|playwright|puppeteer|phantomjs|selenium|java|apache-httpclient|bot\b|spider|crawl/i;
 /** Browser / OS name for display: "Other" or empty -> "Bilinmiyor", tools -> "Otomatik araç". */
 export function browserLabel(b: string | null | undefined): string {
   const v = (b ?? "").trim();
-  if (!v || v === "Other") return "Bilinmiyor";
-  return TOOL_RE.test(v) ? "Otomatik araç" : v;
+  if (!v || v === "Other") return FORMAT.unknown;
+  return TOOL_RE.test(v) ? FORMAT.tool : v;
 }
 export const osLabel = browserLabel;
 /** Label for a breakdown / comparison key of dimension `dim`. */
@@ -95,7 +102,7 @@ export const sourceLabel = (s: string | null | undefined) => (s ? SOURCE_LABELS[
 /** seconds since an ISO time, Turkish: "12 sn önce", "3 dk önce" */
 export function ago(iso: string, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  return s < 60 ? `${s} sn önce` : `${Math.floor(s / 60)} dk önce`;
+  return s < 60 ? FORMAT.secondsAgo(s) : FORMAT.minutesAgo(Math.floor(s / 60));
 }
 /** Turkish possessive suffix after a number: 1 → "1'i", 2 → "2'si", 3 → "3'ü", 6 → "6'sı", 10 → "10'u" */
 export function ofThem(n: number): string {

@@ -9,7 +9,7 @@ import { useAgentChat, type AgentContext } from "@/lib/agent-chat";
 import { contextLabel, screenContext } from "@/lib/screen-context";
 import { useAgentStatus, useGoals, useMetaCampaigns } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { AGENT, T } from "@/lib/copy";
+import { AGENT, T, UI } from "@/lib/copy";
 import { cn } from "@/lib/utils";
 
 const desktopQuery = "(min-width: 1024px)";
@@ -116,7 +116,7 @@ export function AgentSheetProvider({ children }: { children: React.ReactNode }) 
                 <button type="button" onClick={() => { reset(); setView({}); }} className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"><Plus className="size-3.5" />{AGENT.newChat}</button>
                 <Link href={f.href("/agent", thread ? { thread: String(thread) } : undefined)} onClick={() => setOpen(false)} className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground"><Maximize2 className="size-3.5" />{AGENT.fullScreen}</Link>
               </div>
-            <button type="button" aria-label="Ajanı kapat" onClick={close} className="absolute right-3 top-3 rounded-md p-1.5 hover:bg-muted"><X className="size-4" /></button></header>
+            <button type="button" aria-label={UI.closeAgent} onClick={close} className="absolute right-3 top-3 rounded-md p-1.5 hover:bg-muted"><X className="size-4" /></button></header>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
               {chat.msgs.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{AGENT.sheetEmpty}</p>}
               <Conversation msgs={chat.msgs} currency={currency} compact />
@@ -145,7 +145,7 @@ export function AgentSheetProvider({ children }: { children: React.ReactNode }) 
       <div className={enabled && open && desktop ? "lg:pr-[28rem]" : undefined}>{children}</div>
       {enabled && (desktop ? open && (
         <aside aria-labelledby="agent-panel-title" data-testid="agent-sheet" data-mode="docked"
-          className="fixed inset-y-0 right-0 z-40 flex w-[28rem] flex-col border-l bg-popover text-popover-foreground shadow-lg">{panel}</aside>
+          className="fixed inset-y-0 right-0 z-40 flex w-[28rem] flex-col border-l bg-popover text-popover-foreground">{panel}</aside>
       ) : (
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetContent side="right" showCloseButton={false} aria-labelledby="agent-panel-title" data-testid="agent-sheet" data-mode="modal" className="w-full gap-0 sm:max-w-md">{panel}</SheetContent>

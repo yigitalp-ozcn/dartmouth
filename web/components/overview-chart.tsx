@@ -3,7 +3,8 @@ import { Area, ComposedChart, CartesianGrid, Line, ReferenceLine, ResponsiveCont
 import { CONSENT_CHANGE_NOTE, markLabelPosition } from "@/lib/consent";
 import { dateShort, int, timeInZone } from "@/lib/format";
 import { CHART_ANNOTATION, CHART_COMPARE, CHART_GRID, CHART_MAIN, CHART_TICK } from "@/lib/chart-colors";
-import { T } from "@/lib/copy";
+import { T, UI } from "@/lib/copy";
+import { PARTIAL_DASH, splitPartial } from "@/lib/partial";
 import type { SeriesPoint } from "@/lib/types";
 
 /** sessions / goal = the day's values (tooltip); value / goal are null on the unfinished day, whose segment is drawn
@@ -15,17 +16,12 @@ export interface ChartPoint {
 
 export function toChart(series: SeriesPoint[], withGoal: boolean): ChartPoint[] {
   const last = series.length - 1;
-  const partial = last >= 0 && series[last].partial;
-  return series.map((p, i) => {
-    const solid = !(partial && i === last);
-    const tail = partial && i >= last - 1;
-    return {
-      date: p.date, sessions: p.sessions, goalSessions: withGoal ? p.goal_sessions : null, partial: p.partial,
-      value: solid ? p.sessions : null, goal: withGoal && solid ? p.goal_sessions : null,
-      valueTail: tail ? p.sessions : null, goalTail: withGoal && tail ? p.goal_sessions : null,
-      prev: p.prev_sessions,
-    };
-  });
+  const rows = series.map((p) => ({
+    date: p.date, sessions: p.sessions, goalSessions: withGoal ? p.goal_sessions : null, partial: p.partial,
+    value: p.sessions as number | null, goal: withGoal ? p.goal_sessions : null, valueTail: null, goalTail: null,
+    prev: p.prev_sessions,
+  }));
+  return splitPartial(rows, withGoal ? ["value", "goal"] : ["value"], last >= 0 && series[last].partial) as ChartPoint[];
 }
 
 export function OverviewChart({ data, goalLabel, asOf, timezone, consentDay = null }: { data: ChartPoint[]; goalLabel: string | null; asOf: string; timezone: string; consentDay?: string | null }) {
@@ -35,7 +31,7 @@ export function OverviewChart({ data, goalLabel, asOf, timezone, consentDay = nu
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-chart-2/25 ring-1 ring-chart-2" />{T.chartSessions}</span>
         {goalLabel && <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded" style={{ background: CHART_MAIN }} />{goalLabel}</span>}
         <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded border-t border-dashed border-muted-foreground" />{T.chartPrev}</span>
-        {data.some((p) => p.partial) && <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded border-t-2 border-dotted border-chart-2" />Bugün (tamamlanmadı)</span>}
+        {data.some((p) => p.partial) && <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded border-t-2 border-dotted border-chart-2" />{T.partialLegend}</span>}
       </div>
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">
@@ -67,11 +63,11 @@ export function OverviewChart({ data, goalLabel, asOf, timezone, consentDay = nu
             />
             <Line dataKey="prev" name={T.chartPrev} type="monotone" stroke="var(--muted-foreground)" strokeOpacity={0.7} strokeDasharray="4 4" strokeWidth={1.5} dot={false} isAnimationActive={false} />
             <Area dataKey="value" type="monotone" stroke={CHART_COMPARE} strokeWidth={2} fill="url(#pc-fill)" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
-            <Line dataKey="valueTail" type="monotone" stroke={CHART_COMPARE} strokeWidth={2} strokeDasharray="2 4" dot={{ r: 3, fill: "var(--card)", strokeWidth: 2 }} activeDot={{ r: 4 }} isAnimationActive={false} />
+            <Line dataKey="valueTail" type="monotone" stroke={CHART_COMPARE} strokeWidth={2} strokeDasharray={PARTIAL_DASH} dot={{ r: 3, fill: "var(--card)", strokeWidth: 2 }} activeDot={{ r: 4 }} isAnimationActive={false} />
             {goalLabel && <Line dataKey="goal" type="monotone" stroke={CHART_MAIN} strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />}
             {consentDay && <ReferenceLine x={consentDay} stroke={CHART_ANNOTATION} strokeWidth={1.5} strokeDasharray="3 3" ifOverflow="extendDomain"
-              label={{ value: "Onay modu", position: markLabelPosition(consentDay, data.map((p) => p.date)), fontSize: 11, fill: CHART_ANNOTATION }} />}
-            {goalLabel && <Line dataKey="goalTail" type="monotone" stroke={CHART_MAIN} strokeWidth={2.5} strokeDasharray="2 4" dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />}
+              label={{ value: UI.consent.markLabel, position: markLabelPosition(consentDay, data.map((p) => p.date)), fontSize: 11, fill: CHART_ANNOTATION }} />}
+            {goalLabel && <Line dataKey="goalTail" type="monotone" stroke={CHART_MAIN} strokeWidth={2.5} strokeDasharray={PARTIAL_DASH} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />}
           </ComposedChart>
         </ResponsiveContainer>
       </div>

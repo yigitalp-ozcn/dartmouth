@@ -1,4 +1,6 @@
 "use client";
+import { pct } from "@/lib/format";
+import { UI } from "@/lib/copy";
 import type { HeatmapScroll } from "@/lib/types";
 
 /** reach 1 -> hot red, 0 -> cool blue */
@@ -15,27 +17,27 @@ export function ScrollMap({ src, data }: { src: string; data: HeatmapScroll }) {
   return (
     <div className="relative w-full select-none overflow-hidden bg-snapshot-bg">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="Sayfa görüntüsü" className="block w-full" draggable={false} />
+      <img src={src} alt={UI.pageImage} className="block w-full" draggable={false} />
       <div className="pointer-events-none absolute inset-0 flex flex-col">
         {bands.map((b) => <div key={b.from_pct} className="flex-1" style={{ background: reachColor(b.reach, 0.22) }} />)}
       </div>
       <div className="absolute inset-y-0 right-0 flex w-9 flex-col">
         {bands.map((b) => (
           <div key={b.from_pct} className="flex flex-1 items-center justify-center text-[10px] font-semibold tabular-nums text-snapshot-bg [text-shadow:0_1px_2px_var(--snapshot-ink)]"
-            style={{ background: reachColor(b.reach, 0.95) }} title={`%${b.from_pct}-${b.to_pct}: ziyaretçilerin %${Math.round(b.reach * 100)}'i`}>
-            %{Math.round(b.reach * 100)}
+            style={{ background: reachColor(b.reach, 0.95) }} title={UI.scroll.bandTitle(b.from_pct, b.to_pct, pct(b.reach))}>
+            {pct(b.reach)}
           </div>
         ))}
       </div>
       {halfY !== null && (
         <div className="pointer-events-none absolute inset-x-0 z-10" style={{ top: `${halfY}%` }}>
           <div className="border-t-2 border-dashed border-snapshot-ink" />
-          <span className="absolute left-2 top-1 rounded-md bg-snapshot-ink px-2 py-1 text-xs font-semibold text-snapshot-bg shadow-lg">%50 burada bırakıyor</span>
+          <span className="absolute left-2 top-1 rounded-md bg-snapshot-ink px-2 py-1 text-xs font-semibold text-snapshot-bg ">{UI.scroll.half}</span>
         </div>
       )}
       {halfY === null && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10">
-          <span className="absolute bottom-2 left-2 rounded-md bg-snapshot-ink px-2 py-1 text-xs font-semibold text-snapshot-bg shadow-lg">Ziyaretçilerin %{Math.round(last * 100)}&apos;i sayfa sonuna ulaşıyor</span>
+          <span className="absolute bottom-2 left-2 rounded-md bg-snapshot-ink px-2 py-1 text-xs font-semibold text-snapshot-bg ">{UI.scroll.end(pct(last))}</span>
         </div>
       )}
     </div>

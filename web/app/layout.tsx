@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
-import { BRAND } from "@/lib/copy";
+import { BRAND, UI } from "@/lib/copy";
 
 // Self-hosted by next/font at build time, so no request reaches Google and
 // nothing can 404 at runtime. `latin-ext` carries the Turkish characters
@@ -22,8 +22,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: `${BRAND} — Davranış analitiği`,
-  description: "Ziyaretçileri, kampanyaları ve hedef dönüşümlerini incele.",
+  title: `${BRAND} — ${UI.meta.title}`,
+  description: UI.meta.description,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

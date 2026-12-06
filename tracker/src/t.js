@@ -328,6 +328,7 @@ import { record } from 'rrweb';
         if (MODE === 'ask_first' && !persistentId) { if (!LS.get('pc_v') && visitorId) LS.set('pc_v', visitorId); }
       } else { forgetPersistent(); }
       if (started) { resolveVisitor(); window.postclick.visitor_id = visitorId; saveSession(); }
+      if (yes) startRecording(); else if (MODE === 'ask_first') stopRecording();
     },
     visitor_id: null
   };
@@ -336,19 +337,53 @@ import { record } from 'rrweb';
   window.__pcq = [];
 
   // ---- rrweb ----
+  // Starts once the consent mode is known; in ask_first only after postclick.consent(true) (api.md "Ingestion").
+  // Text of [data-pc-mask] and common personal-data elements is masked in every mode; .pc-block is not recorded.
+  var MASK_TEXT = '[data-pc-mask], .pc-mask, [itemprop="email"], [itemprop="telephone"], [href^="mailto:"], ' +
+    '[href^="tel:"], [autocomplete*="email"], [autocomplete*="tel"], [autocomplete*="cc-"], [autocomplete*="name"], ' +
+    '[autocomplete*="address"]';
   var recBuf = [];
-  var recSending = false;
-  try {
-    record({
-      emit: function (ev) {
-        // rrweb Meta events (type 4) carry the full href: apply the same query cleaning as /collect
-        if (ev && ev.type === 4 && ev.data && ev.data.href) ev.data.href = cleanUrl(ev.data.href);
-        recBuf.push(ev);
-      },
-      maskAllInputs: true,
-      sampling: { mousemove: 50, scroll: 150 }
-    });
-  } catch (e) {}
+  var stopRec = null;
+  // rrweb masks text, not attributes: mailto:/tel: hrefs keep only their scheme in the recording
+  var CONTACT_HREF = /^\s*(mailto|tel):/i;
+  function scrubAttrs(at) {
+    if (at && typeof at.href === 'string' && CONTACT_HREF.test(at.href)) at.href = at.href.replace(/^\s*(mailto|tel):.*$/i, '$1:');
+  }
+  function scrubNode(n) {
+    if (!n) return;
+    scrubAttrs(n.attributes);
+    if (n.childNodes) for (var i = 0; i < n.childNodes.length; i++) scrubNode(n.childNodes[i]);
+  }
+  function scrubEvent(ev) {
+    if (!ev || !ev.data) return;
+    if (ev.type === 2) scrubNode(ev.data.node);
+    else if (ev.type === 3 && ev.data.source === 0) {
+      (ev.data.adds || []).forEach(function (a) { scrubNode(a.node); });
+      (ev.data.attributes || []).forEach(function (a) { scrubAttrs(a.attributes); });
+    }
+  }
+  function startRecording() {
+    if (stopRec || !started) return;
+    if (MODE === 'ask_first' && LS.get('pc_consent') !== '1') return;
+    try {
+      stopRec = record({
+        emit: function (ev) {
+          // rrweb Meta events (type 4) carry the full href: apply the same query cleaning as /collect
+          if (ev && ev.type === 4 && ev.data && ev.data.href) ev.data.href = cleanUrl(ev.data.href);
+          try { scrubEvent(ev); } catch (e) {}
+          recBuf.push(ev);
+        },
+        maskAllInputs: true,
+        maskTextSelector: MASK_TEXT,
+        blockClass: 'pc-block',
+        sampling: { mousemove: 50, scroll: 150 }
+      }) || null;
+    } catch (e) { stopRec = null; }
+  }
+  function stopRecording() {
+    if (stopRec) { try { stopRec(); } catch (e) {} }
+    stopRec = null; recBuf = [];
+  }
   function flushRecord(beacon) {
     if (!started) { if (!beacon) return; start('daily'); }
     if (!recBuf.length) return;
@@ -382,6 +417,7 @@ import { record } from 'rrweb';
     started = true;
     var evs = pending; pending = [];
     evs.forEach(push);
+    startRecording();
   }
   try {
     fetch(BASE + '/t-config?site=' + encodeURIComponent(SITE), { credentials: 'omit', mode: 'cors' })

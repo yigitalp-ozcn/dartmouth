@@ -209,7 +209,10 @@ def test_sample_interactions():
         open_panel(page, "/settings?site=demo")
         for name in ["Hedefler", "Gizlilik", "Takip kodu"]:
             page.get_by_role("tab", name=name, exact=True).click()
-        page.get_by_role("button", name="Kodu kopyala", exact=True).click()
+        copy_btn = page.get_by_role("tabpanel").get_by_role("button", name="Kodu kopyala", exact=True)
+        expect(copy_btn).to_be_visible()          # the tab panel swap settles before the click
+        page.wait_for_timeout(300)
+        copy_btn.click()
         assert "/t.js" in page.evaluate("navigator.clipboard.readText()")
         page.set_viewport_size({"width":390,"height":844})
         page.get_by_role("button", name="Menü", exact=True).click()
@@ -277,7 +280,9 @@ def test_sample_extended_controls():
         page.get_by_role("button", name=re.compile("Kurulum")).click()
         expect(page.get_by_text("URL parametrelerini kopyala", exact=True)).to_be_visible()
         page.get_by_role("link", name=re.compile("Kurulum sayfasını aç|Kurulum tamamlandı")).click()
-        expect(main.get_by_role("heading", name="Takip kodunu kur")).to_be_visible()
+        # onboarding wizard (b10f1a3): 4 steps, the install step is "Takip kodu"
+        expect(main.get_by_role("listitem").filter(has_text="Takip kodu")).to_be_visible()
+        expect(main.get_by_role("heading", level=1)).to_be_visible()
 
         open_panel(page, "/compare?site=demo")
         for dim in ["Kaynak", "Tarayıcı", "UTM kampanyası"]:
@@ -590,13 +595,9 @@ def test_meta_screens():
         open_panel(page, f"/setup?site={META_E2E_SITE}&step=meta")
         link = page.get_by_role("link", name="Meta hesabını bağla")
         assert "return=setup" in link.get_attribute("href")
-        page.get_by_role("button", name="Geri", exact=True).click()
-        page.get_by_role("button", name="İleri", exact=True).click()
-        page.get_by_role("button", name="Bu adımı atla").click()
-        page.get_by_role("button", name="Kopyala", exact=True).click()
-        assert "ad_id=reklam_kimligi" in page.evaluate("navigator.clipboard.readText()")
-        page.get_by_role("button", name="Geri", exact=True).click()
-        page.get_by_role("button", name="Bu adımı atla").wait_for()
+        # the Meta step is one card (onboarding, b10f1a3): skipping goes to the panel
+        skip = page.get_by_role("link", name=re.compile("Bu adımı atla"))
+        assert skip.get_attribute("href").startswith(f"/?site={META_E2E_SITE}")
 
         # OAuth error coming back to the wizard is explained in Turkish
         open_panel(page, f"/setup?site={META_E2E_SITE}&step=meta&meta_error=no_ads_read")
@@ -606,15 +607,14 @@ def test_meta_screens():
         # Wizard with a connected account: link check in the last step
         _meta_copy_of_demo("oauth")
         open_panel(page, f"/setup?site={META_E2E_SITE}&step=meta")
-        page.get_by_text("Lina Studio Reklam Hesabı").wait_for()
-        page.get_by_role("button", name="İleri", exact=True).click()
-        page.get_by_text("3 tamam · 1 kısmi · 0 eksik").wait_for()
-        page.get_by_text("Triko — görsel").wait_for()
-        page.get_by_role("button", name="Kopyala", exact=True).first.click()
-        assert "{{ad.id}}" in page.evaluate("navigator.clipboard.readText()")
+        page.get_by_text("Lina Studio Reklam Hesabı").first.wait_for()
         page.screenshot(path=str(OUT / "meta-wizard.png"), full_page=True)
-        page.get_by_role("link", name="Panele git").click()
+        page.get_by_role("link", name=re.compile("Panele git")).click()
         page.wait_for_timeout(800)
+        # the link check lives in Settings > Meta
+        open_panel(page, f"/settings?site={META_E2E_SITE}&tab=meta")
+        page.get_by_text("3 tamam · 1 kısmi · 0 eksik").wait_for()
+        page.get_by_text("Triko — görsel").first.wait_for()
 
         # Sync with an unusable token surfaces last_error, then disconnect keeps the data
         open_panel(page, f"/settings?site={META_E2E_SITE}&tab=meta")
@@ -871,7 +871,7 @@ def test_phase3_ad_funnel_compare():
         expect(table.get_by_text("Kış kabanı — video").first).to_be_visible()
         expect(table.get_by_text("Reklamsız / bilinmiyor").first).to_be_visible()
         heads = [t.strip() for t in table.locator("thead th").all_inner_texts()]
-        assert heads[1:6] == ["İniş", "Ürün", "Sepet", "Ödeme", "Satın alma"], heads
+        assert heads[1:6] == ["Giriş", "Ürün", "Sepet", "Ödeme", "Satın alma"], heads
         api = page.request.get(URL + "/api/compare", params={"site": "demo", "rows": "ad", "cols": "funnel_step", "metric": "reach"}).json()
         flagged = [c for c in api["cells"] if c["flag"] == "below"]
         assert flagged and all(not c["low_data"] for c in flagged)
@@ -933,7 +933,7 @@ def test_phase3_report_builder():
         expect(title).to_have_text(re.compile(r"^Son 14 günde reklama ve cihaza göre oturumlar ve dönüşüm oranı$"))
         info = page.get_by_test_id("report-info")
         expect(info).to_have_text(re.compile(r"\(İstanbul\) · [\d.]+ oturum · bot \d+, test \d+, sayfasız \d+ hariç · [\d.]+ ms"))
-        heads = [h.strip() for h in page.locator("table thead th").all_inner_texts()]
+        heads = [h.strip() for h in page.locator("table thead th").all_text_contents()]
         assert heads == ["Reklam", "Cihaz", "Oturum", "Dönüşüm oranı"], heads
         row = page.locator("table tbody tr").filter(has_text="Kış kabanı — video").filter(has_text="Mobil").first
         expect(row).to_contain_text(re.compile(r"%[\d,]+\s*\d+ / [\d.]+"))
@@ -1403,5 +1403,83 @@ def test_live_review_375_no_overflow_and_1024_docked_content_clickable():
         assert hit
         link.click()
         page.wait_for_url(re.compile(r"/campaigns"))
+        browser.close()
+    assert not errors, errors
+
+
+def test_final_faz0_screens():
+    """Faz 0: rates with their base, Reports agent bar and dashed today, funnel breakdown states,
+    keyboard journey nodes, translated close button, privacy masking notes, no shadows in the dark theme."""
+    if os.getenv("E2E_MODE", "sample") != "sample":
+        pytest.skip("Sample screens")
+    OUT.mkdir(parents=True, exist_ok=True)
+    ratio = re.compile(r"\d[\d.]* / \d[\d.]*")
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_context(viewport={"width": 1440, "height": 1000}).new_page()
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+        page.route("**/api/agent/status*", lambda route: route.fulfill(json={
+            "llm": True, "mode": "llm", "model": "test", "ready": True, "reason_code": None}))
+
+        open_panel(page, "/?site=demo")
+        base = page.get_by_test_id("kpi-base").first
+        expect(base).to_have_text(ratio)                                  # Kayıt oranı: recorded / sessions
+        # dark theme (default): no element carries a box-shadow
+        assert page.evaluate("document.documentElement.classList.contains('dark')")
+        # Tailwind rings are box-shadows with no offset and no blur (0 0 0 Npx): outlines, not elevation
+        shadowed = page.evaluate(r"""[...document.querySelectorAll('main *')].filter(e => {
+          const s = getComputedStyle(e).boxShadow;
+          return s !== 'none' && s.split(/,(?![^(]*\))/).some(l => !/rgba\(0, 0, 0, 0\)/.test(l) && !/0px 0px 0px [\d.]+px\s*$/.test(l.trim()));
+        }).length""")
+        assert shadowed == 0, shadowed
+        page.screenshot(path=str(OUT / "faz0-overview.png"), full_page=True)
+
+        open_panel(page, "/sessions?site=demo")
+        expect(page.get_by_test_id("sessions-recording-rate")).to_contain_text(ratio)
+
+        open_panel(page, "/reports?site=demo")
+        expect(page.get_by_test_id("agent-bar")).to_be_visible()          # Reports now has the agent bar
+        page.get_by_role("link").filter(has_text=re.compile("Raporu aç")).first.click()
+        page.wait_for_timeout(1500)
+        expect(page.get_by_test_id("report-info")).to_be_visible()
+        if page.get_by_test_id("report-partial").count():
+            expect(page.get_by_test_id("report-partial")).to_be_visible()
+        page.screenshot(path=str(OUT / "faz0-report.png"), full_page=True)
+
+        open_panel(page, "/funnel?site=demo")
+        for tid in ("funnel-by-device", "funnel-by-ad"):
+            tbl = page.get_by_test_id(tid)
+            tbl.wait_for()
+            text = tbl.inner_text()
+            assert ratio.search(text) or "Az veri" in text or "veri yok" in text.lower(), (tid, text[:200])
+        page.screenshot(path=str(OUT / "faz0-funnel.png"), full_page=True)
+
+        open_panel(page, "/heatmap?site=demo")
+        page.wait_for_timeout(1000)
+        if page.get_by_test_id("heat-share").count():
+            expect(page.get_by_test_id("heat-share").first).to_contain_text(ratio)
+        page.screenshot(path=str(OUT / "faz0-heatmap.png"), full_page=True)
+
+        open_panel(page, "/journeys?site=demo")
+        node = page.get_by_test_id("journey-node").first
+        node.wait_for()
+        node.focus()
+        page.keyboard.press("Enter")
+        page.wait_for_url(re.compile(r"/sessions\?.*journey="))
+
+        open_panel(page, "/settings?site=demo&tab=privacy")
+        expect(page.get_by_test_id("mask-howto")).to_contain_text("data-pc-mask")
+        expect(page.get_by_test_id("rules-card")).to_contain_text("pc-block")
+        page.screenshot(path=str(OUT / "faz0-privacy.png"), full_page=True)
+
+        open_panel(page, "/?site=demo")
+        page.get_by_test_id("live-indicator").click()
+        sheet = page.get_by_test_id("live-sheet")
+        expect(sheet).to_be_visible()
+        expect(sheet.get_by_role("button", name="Kapat")).to_be_visible()  # "Close" translated
+        assert "Close" not in sheet.inner_text()
         browser.close()
     assert not errors, errors

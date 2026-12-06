@@ -68,7 +68,7 @@ export const RecordingPlayer = forwardRef<PlayerHandle, {
   return (
     <div className="relative flex min-h-64 items-start justify-center overflow-hidden rounded-xl border bg-muted/30 p-3">
       {!ready && <div className="absolute inset-0 flex items-center justify-center text-muted-foreground"><Loader2 className="size-5 animate-spin" /></div>}
-      <div ref={host} className="rr-host w-full [&_.rr-player]:mx-auto [&_.rr-player]:shadow-md" />
+      <div ref={host} className="rr-host w-full [&_.rr-player]:mx-auto [&_.rr-player]:" />
     </div>
   );
 });

@@ -1,4 +1,5 @@
 "use client";
+import { UI } from "@/lib/copy";
 import { useState } from "react";
 import { Check, ChevronDown, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -13,7 +14,7 @@ export function Steps({ steps, running }: { steps: Step[]; running: boolean }) {
     <div className="mb-3 rounded-lg border bg-muted/30">
       <button type="button" onClick={() => setOpen(!isOpen)} className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs font-medium text-muted-foreground">
         {running ? <Loader2 className="size-3.5 animate-spin text-accent" /> : <Check className="size-3.5 text-success" />}
-        <span className="flex-1">{running ? "Ajan çalışıyor…" : "Ajan ne yaptı?"} <span className="tabular-nums">({steps.length})</span></span>
+        <span className="flex-1">{running ? UI.agentRunning : UI.agentDid} <span className="tabular-nums">({steps.length})</span></span>
         <ChevronDown className={cn("size-3.5 transition", isOpen && "rotate-180")} />
       </button>
       {isOpen && (

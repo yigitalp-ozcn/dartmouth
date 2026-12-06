@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useMetaCampaigns, useMetaStatus } from "@/lib/api";
 import { INSIGHTS, META } from "@/lib/copy";
 import { useFilters } from "@/lib/filters";
-import { money } from "@/lib/format";
+import { int, money, pct } from "@/lib/format";
 
 /** Genel bakış: lost money of the period, from the totals row of the Meta tree (same numbers as Kampanyalar). */
 export function LostMoneyCard() {
@@ -15,7 +15,9 @@ export function LostMoneyCard() {
   const meta = useMetaCampaigns();
   const filtered = useSessionOnlyFilter();
   const data = meta.data;
-  if (!status.data?.connected || !data || !data.totals) return null;
+  // synced data is enough: a disconnected site keeps showing its last sync (labelled), metrics.md "Lost money"
+  if (!data || !data.totals) return null;
+  const disconnected = status.data ? !status.data.connected : false;
   const t = data.totals;
   const cur = data.currency;
   const value = !data.cost_available ? "—" : t.lost_money === null ? "—" : money(t.lost_money, cur);
@@ -26,7 +28,7 @@ export function LostMoneyCard() {
     : INSIGHTS.cardPerDay(money(t.lost_per_day, cur));
 
   return (
-    <section aria-label={INSIGHTS.cardTitle} className="rounded-xl border bg-card p-4 shadow-sm">
+    <section aria-label={INSIGHTS.cardTitle} className="rounded-xl border bg-card p-4">
       <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <TrendingDown className="size-3.5 text-danger" />{INSIGHTS.cardTitle}
         <Tooltip>
@@ -35,7 +37,7 @@ export function LostMoneyCard() {
           </TooltipTrigger>
           <TooltipContent className="block max-w-sm space-y-1.5 text-left">
             <p>{INSIGHTS.oneLiner}</p>
-            {t.baseline_cvr !== null && <p className="font-medium">{INSIGHTS.baselineNow(`%${(t.baseline_cvr * 100).toLocaleString("tr-TR", { maximumFractionDigits: 1 })}`)}</p>}
+            {t.baseline_cvr !== null && <p className="font-medium">{INSIGHTS.baselineNow(pct(t.baseline_cvr))} {INSIGHTS.baselineOf(int(t.baseline_goals), int(t.baseline_sessions))}</p>}
           </TooltipContent>
         </Tooltip>
       </div>
@@ -43,6 +45,7 @@ export function LostMoneyCard() {
         <div>
           <div className="text-3xl font-semibold leading-none tracking-tight tabular-nums" data-testid="lost-money-total">{value}</div>
           <div className="mt-2 text-xs text-muted-foreground">{sub}</div>
+          {disconnected && <div data-testid="lost-money-disconnected" className="mt-1 text-xs text-warning">{INSIGHTS.cardDisconnected}</div>}
         </div>
         <div className="space-y-1 text-sm sm:text-right">
           {data.cost_available && data.top_loss_ad && (

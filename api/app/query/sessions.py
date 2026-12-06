@@ -77,6 +77,7 @@ def sessions(f: Filters, goal_reached: bool | None = None, reached: str | None =
         "LEFT JOIN page ON true ORDER BY page.started_at DESC, page.id", params)
     total = rows[0]["total_n"]
     return {"total": total, "recording_rate": round(ratio(rows[0]["playable_n"], total), 4) if total else None,
+            "recorded_sessions": int(rows[0]["playable_n"] or 0) if rows else 0,
             "rows": [_row(r, steps) for r in rows if r["id"] is not None]}
 
 

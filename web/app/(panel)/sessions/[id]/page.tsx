@@ -10,7 +10,7 @@ import { RecordingPlayer, isPlayable, type PlayerHandle } from "@/components/ses
 import { Timeline } from "@/components/sessions/timeline";
 import { useRecording, useSession } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { PAGES, T } from "@/lib/copy";
+import { PAGES, T, UI, UI2 } from "@/lib/copy";
 import { browserLabel, dateTime, deviceLabel, duration, osLabel, sourceLabel } from "@/lib/format";
 
 export default function SessionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -31,21 +31,21 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
   return (
     <PageFrame routeKey="/sessions/[id]" title={d ? `${d.utm_campaign ?? d.ad_id ?? "Oturum"} · ${dateTime(d.started_at)}` : undefined}
       description={d ? `${deviceLabel(d.device)} · ${browserLabel(d.browser)} · ${d.landing_path}` : undefined}
-      actions={<Link href={f.href("/sessions", undefined, { keepAd: false })} className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-card px-2.5 text-sm hover:border-border-strong"><ArrowLeft className="size-3.5" />Oturumlar</Link>}>
+      actions={<Link href={f.href("/sessions", undefined, { keepAd: false })} className="inline-flex h-8 items-center gap-1.5 rounded-lg border bg-card px-2.5 text-sm hover:border-border-strong"><ArrowLeft className="size-3.5" />{UI2.sessions}</Link>}>
       {s.isLoading && <><CardSkeleton className="h-16" /><CardSkeleton className="h-96" /></>}
       {notFound && (s.error as { status?: number })?.status === 404
-        ? <EmptyState title={PAGES["/sessions/[id]"].empty.title} body={PAGES["/sessions/[id]"].empty.body} cta="Oturumlara dön" href={f.href("/sessions", undefined, { keepAd: false })} />
+        ? <EmptyState title={PAGES["/sessions/[id]"].empty.title} body={PAGES["/sessions/[id]"].empty.body} cta={UI.session.back} href={f.href("/sessions", undefined, { keepAd: false })} />
         : notFound && <ErrorState error={s.error} onRetry={() => s.refetch()} />}
       {d && (
         <>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm shadow-sm">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm">
             <span className="inline-flex items-center gap-1.5"><Megaphone className="size-4 text-muted-foreground" />{[sourceLabel(d.source), d.utm_campaign, d.ad_id].filter(Boolean).join(" · ")}</span>
             <span className="inline-flex items-center gap-1.5"><DeviceIcon device={d.device} className="text-muted-foreground" />{deviceLabel(d.device)} · {browserLabel(d.browser)} / {osLabel(d.os)}</span>
             <span className="inline-flex items-center gap-1.5 tabular-nums"><Clock className="size-4 text-muted-foreground" />{duration(d.duration_s)}</span>
             <span className="inline-flex items-center gap-1.5"><Target className="size-4 text-muted-foreground" />
-              {d.goal_reached ? <Pill tone="green">Hedefe ulaştı</Pill> : <Pill tone="muted">Hedefe ulaşmadı</Pill>}</span>
+              {d.goal_reached ? <Pill tone="green">{UI.session.reached}</Pill> : <Pill tone="muted">{UI.session.notReached}</Pill>}</span>
             <SessionBadges rage={d.has_rage_click} error={d.has_error} goal={false} />
-            {d.ad_id && <Link href={f.href("/sessions", { ad_id: d.ad_id }, { keepAd: false })} className="ml-auto font-medium text-accent-text hover:underline">Bu reklam kimliğinin oturumları →</Link>}
+            {d.ad_id && <Link href={f.href("/sessions", { ad_id: d.ad_id }, { keepAd: false })} className="ml-auto font-medium text-accent-text hover:underline">{UI.session.adSessions}</Link>}
           </div>
 
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -58,8 +58,8 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
                   : <EmptyState icon={<VideoOff className="size-5" />} title={T.recordingMissing} body={T.recordingBroken} className="py-20" />
               )}
             </section>
-            <aside className="rounded-xl border bg-card p-3 shadow-sm">
-              <h2 className="mb-2 px-2 text-sm font-semibold">Olay akışı <span className="font-normal text-muted-foreground">· tıkla, kayıt o ana atlasın</span></h2>
+            <aside className="rounded-xl border bg-card p-3">
+              <h2 className="mb-2 px-2 text-sm font-semibold">{UI.session.flow} <span className="font-normal text-muted-foreground">{UI.session.flowHint}</span></h2>
               <Timeline events={d.timeline_events ?? d.events} currentMs={playable ? cur : undefined} onSeek={(ms) => player.current?.seek(ms)} />
             </aside>
           </div>

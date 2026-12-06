@@ -28,7 +28,7 @@ def seeded():
         c.execute("DELETE FROM sites WHERE id=%s", (SITE,))
         c.execute("INSERT INTO sites (id,name,domain,timezone) VALUES (%s,'C','c.example','UTC')", (SITE,))
         c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort) VALUES (%s,'Buy','event','purchase',true,1)", (SITE,))
-        for i, (k, nm, kind, m) in enumerate([("landing", "İniş", "session", None), ("product", "Ürün", "page", "/p"),
+        for i, (k, nm, kind, m) in enumerate([("landing", "Giriş", "session", None), ("product", "Ürün", "page", "/p"),
                                               ("buy", "Satın alma", "event", "purchase")]):
             c.execute("INSERT INTO funnel_steps VALUES (%s,%s,%s,%s,%s,%s)", (SITE, i, k, nm, kind, m))
         c.execute("INSERT INTO meta_campaigns (site_id,id,account_id,name) VALUES (%s,'K1','acc','Kış')", (SITE,))
@@ -72,7 +72,7 @@ def cells(res):
 def test_reach_matches_funnel_and_carries_base():
     res = q.compare(F(), "ad", "funnel_step", "reach")
     assert [c["key"] for c in res["cols"]] == ["landing", "product", "buy"]
-    assert [c["label"] for c in res["cols"]] == ["İniş", "Ürün", "Satın alma"]
+    assert [c["label"] for c in res["cols"]] == ["Giriş", "Ürün", "Satın alma"]
     cs = cells(res)
     for ad in ADS:
         steps = {s["key"]: s["count"] for s in q.funnel(F(ad_id=ad))["steps"]}

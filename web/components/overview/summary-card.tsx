@@ -1,4 +1,5 @@
 "use client";
+import { UI } from "@/lib/copy";
 import Link from "next/link";
 import { ArrowRight, ClipboardCheck, Gauge, PlayCircle, Sparkles, Wrench } from "lucide-react";
 import { useSummary } from "@/lib/api";
@@ -35,8 +36,8 @@ export function SummaryCard() {
   if (!d) return null;
   const actions = d.actions.filter((a) => !a.requires_agent || sheet.enabled);
   return (
-    <section aria-label="Özet" data-testid="summary-card" className="rounded-xl border bg-card p-4 shadow-sm">
-      <h2 className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold"><Gauge className="size-4 text-accent" />Özet</h2>
+    <section aria-label={UI.summary} data-testid="summary-card" className="rounded-xl border bg-card p-4">
+      <h2 className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold"><Gauge className="size-4 text-accent" />{UI.summary}</h2>
       {d.sentences.length === 0
         ? <p data-testid="summary-empty" className="text-sm text-muted-foreground">{d.empty}</p>
         : <ul className="space-y-2">{d.sentences.map((s) => <Sentence key={s.kind} s={s} href={s.link ? link(s.link) : null} />)}</ul>}
@@ -53,7 +54,7 @@ export function SummaryCard() {
                 <ArrowRight className="size-4 shrink-0 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-accent-text" />
               </>
             );
-            const cls = "group flex min-w-0 items-center gap-3 rounded-lg border bg-background p-3 text-left transition hover:border-border-strong hover:shadow-sm";
+            const cls = "group flex min-w-0 items-center gap-3 rounded-lg border bg-background p-3 text-left transition hover:border-border-strong hover:";
             return a.kind === "investigate" && a.ad_id
               ? <button key={a.kind} type="button" data-testid={`summary-action-${a.kind}`} className={cls} onClick={() => sheet.investigate(a.ad_id!, a.detail.match(/'(.+)'/)?.[1] ?? a.ad_id!)}>{body}</button>
               : a.link ? <Link key={a.kind} href={link(a.link)} data-testid={`summary-action-${a.kind}`} className={cls}>{body}</Link> : null;

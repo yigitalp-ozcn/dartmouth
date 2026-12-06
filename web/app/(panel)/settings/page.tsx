@@ -8,7 +8,7 @@ import { TrackingTab } from "@/components/settings/tracking-tab";
 import { PrivacyTab } from "@/components/settings/privacy-tab";
 import { MetaTab } from "@/components/settings/meta-tab";
 import { useFilters } from "@/lib/filters";
-import { META } from "@/lib/copy";
+import { META, UI2 } from "@/lib/copy";
 
 function Body() {
   const f = useFilters();
@@ -18,10 +18,10 @@ function Body() {
   return (
     <Tabs value={tab} onValueChange={(v) => f.set({ tab: v } as never)}>
       <TabsList>
-        <TabsTrigger value="tracking">Takip kodu</TabsTrigger>
-        <TabsTrigger value="goals">Hedefler</TabsTrigger>
+        <TabsTrigger value="tracking">{UI2.settingsTabs.tracking}</TabsTrigger>
+        <TabsTrigger value="goals">{UI2.settingsTabs.goals}</TabsTrigger>
         <TabsTrigger value="meta">{META.tab}</TabsTrigger>
-        <TabsTrigger value="privacy">Gizlilik</TabsTrigger>
+        <TabsTrigger value="privacy">{UI2.settingsTabs.privacy}</TabsTrigger>
       </TabsList>
       <TabsContent value="tracking" className="pt-4"><TrackingTab /></TabsContent>
       <TabsContent value="goals" className="pt-4"><GoalsTab /></TabsContent>

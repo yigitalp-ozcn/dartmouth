@@ -1,4 +1,5 @@
 "use client";
+import { UI } from "@/lib/copy";
 import { Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
@@ -19,7 +20,7 @@ function Done() {
     const q = new URLSearchParams({ site, tab: "meta", ...(error ? { meta_error: error } : { meta: "connected" }) });
     window.location.replace(`/settings?${q}`);
   }, [sp]);
-  return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Meta bağlantısı tamamlanıyor…</p>;
+  return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />{UI.metaDone}</p>;
 }
 
 export default function Page() {

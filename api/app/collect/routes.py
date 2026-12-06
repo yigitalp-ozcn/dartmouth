@@ -5,7 +5,10 @@ import logging
 import math
 import os
 import re
-from datetime import datetime, timezone
+import threading
+import time
+from collections import deque
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse, urljoin, parse_qsl, urlencode, urlunparse
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -37,6 +40,46 @@ BOT_UA_RE = re.compile(
     r"(?:^|[^a-z])(?:bot|spider|crawler|crawl)(?:[^a-z]|$)", re.I)
 DEMO_SITE = "demo"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+MAX_EVENT_AGE = timedelta(hours=24)  # older event times are pulled to the server time (props.ts_clamped)
+RATE_LIMIT = 600  # requests per RATE_WINDOW seconds per (site, client IP); api.md "Ingestion"
+RATE_WINDOW = 60.0
+
+
+class RateLimiter:
+    """In-process sliding window (the API runs one worker). Keys idle for a full window are dropped."""
+
+    def __init__(self, limit: int = RATE_LIMIT, window: float = RATE_WINDOW):
+        self.limit, self.window = limit, window
+        self._hits: dict[tuple[str, str], deque] = {}
+        self._lock = threading.Lock()
+        self._last_sweep = 0.0
+
+    def allow(self, site: str, ip: str, now: float | None = None) -> bool:
+        now = time.monotonic() if now is None else now
+        cut = now - self.window
+        with self._lock:
+            if now - self._last_sweep > self.window:
+                for k in [k for k, q in self._hits.items() if not q or q[-1] <= cut]:
+                    del self._hits[k]
+                self._last_sweep = now
+            q = self._hits.setdefault((site, ip), deque())
+            while q and q[0] <= cut:
+                q.popleft()
+            if len(q) >= self.limit:
+                return False
+            q.append(now)
+            return True
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+
+rate_limiter = RateLimiter()
+
+
+def client_ip(request: Request) -> str:
+    return (request.client.host if request.client else "") or "unknown"
 
 
 # ---------- models ----------
@@ -141,7 +184,11 @@ def _valid_events(raw_events: list, now: datetime) -> list[tuple[Ev, datetime]]:
             continue
         if not e.type.strip():
             continue
-        out.append((e, _parse_ts(e.ts, now)))
+        t = _parse_ts(e.ts, now)
+        if t < now - MAX_EVENT_AGE:
+            t = now
+            e.props = {**(e.props or {}), "ts_clamped": True}
+        out.append((e, t))
     return out
 
 
@@ -294,18 +341,43 @@ def host_allowed(site, host: str | None) -> bool:
     return any(host == d or host.endswith("." + d) for d in allowed_hosts(site))
 
 
-def request_host(request: Request, url: str | None = None) -> str | None:
-    for v in (url, request.headers.get("origin"), request.headers.get("referer")):
-        h = norm_host(v) if v and v != "null" else None
-        if h:
-            return h
-    return None
+def _host_of(v: str | None) -> str | None:
+    return norm_host(v) if v and v != "null" else None
 
 
-def _reject(c, site_id: str, host: str | None, where: str) -> None:
-    c.execute("UPDATE sites SET rejected_count = rejected_count + 1, rejected_last_at = now() WHERE id=%(i)s",
-              {"i": site_id})
-    log.info("%s rejected for site %s: host %r not allowed", where, site_id, host)
+def request_host(request: Request, url: str | None = None) -> tuple[str | None, bool]:
+    """(host, conflict). Order: Origin, Referer, then the body URL (api.md "Site boundary"). conflict is True when a
+    header host exists and the body URL names a different host."""
+    header = _host_of(request.headers.get("origin")) or _host_of(request.headers.get("referer"))
+    body = _host_of(url)
+    if header:
+        return header, bool(body and body != header)
+    return body, False
+
+
+REJECT_COLUMNS = {"host": None, "host_mismatch": "rejected_host_mismatch", "foreign_id": "rejected_foreign_id"}
+
+
+def _reject(c, site_id: str, host: str | None, where: str, reason: str = "host") -> None:
+    extra = REJECT_COLUMNS[reason]
+    c.execute("UPDATE sites SET rejected_count = rejected_count + 1, rejected_last_at = now()"
+              + (f", {extra} = {extra} + 1" if extra else "") + " WHERE id=%(i)s", {"i": site_id})
+    log.info("%s rejected for site %s: %s (host %r)", where, site_id, reason, host)
+
+
+def _rate_limited(site_id: str, request: Request) -> bool:
+    """Count and drop a request over the per-site, per-IP limit (no row is written except the counter)."""
+    if rate_limiter.allow(site_id, client_ip(request)):
+        return False
+    with conn() as c:
+        c.execute("UPDATE sites SET rate_limited_count = rate_limited_count + 1 WHERE id=%(i)s", {"i": site_id})
+    return True
+
+
+def _foreign(c, table: str, row_id: str, site_id: str) -> bool:
+    """True when the id already belongs to another site (locks the row for the rest of the transaction)."""
+    row = c.execute(f"SELECT site_id FROM {table} WHERE id=%(i)s FOR UPDATE", {"i": row_id}).fetchone()
+    return bool(row and row["site_id"] != site_id)
 
 
 def _is_test(request: Request, flag: bool | None) -> bool:
@@ -313,7 +385,7 @@ def _is_test(request: Request, flag: bool | None) -> bool:
 
 
 def _ensure_session(c, site, sid, vid, started, ua_str, referrer=None, attr: Attr | None = None,
-                    url=None, landing_path=None, screen_w=None, is_test=False):
+                    url=None, landing_path=None, screen_w=None, is_test=False, context_ua=None):
     attr = attr or Attr()
     d = _device(ua_str)
     try:
@@ -324,10 +396,10 @@ def _ensure_session(c, site, sid, vid, started, ua_str, referrer=None, attr: Att
     c.execute(
         """INSERT INTO sessions (id, site_id, visitor_id, started_at, ended_at, landing_url, landing_path, referrer,
              ad_id, adset_id, campaign_id, utm_source, utm_medium, utm_campaign, fbclid, source,
-             device, browser, os, screen_w, in_app_browser, is_bot, is_test)
+             device, browser, os, screen_w, in_app_browser, is_bot, is_test, context_ua)
            VALUES (%(id)s,%(site)s,%(vid)s,%(t)s,%(t)s,%(url)s,%(lp)s,%(ref)s,
              %(ad)s,%(adset)s,%(camp)s,%(us)s,%(um)s,%(uc)s,%(fb)s,%(src)s,
-             %(dev)s,%(br)s,%(os)s,%(sw)s,%(iab)s,%(bot)s,%(test)s)
+             %(dev)s,%(br)s,%(os)s,%(sw)s,%(iab)s,%(bot)s,%(test)s,%(cua)s)
            ON CONFLICT (id) DO UPDATE SET
              started_at = LEAST(sessions.started_at, EXCLUDED.started_at),
              -- a placeholder takes the tracker's UA verdict; otherwise once a bot or a test, always one
@@ -354,12 +426,13 @@ def _ensure_session(c, site, sid, vid, started, ua_str, referrer=None, attr: Att
              utm_medium = COALESCE(sessions.utm_medium, EXCLUDED.utm_medium),
              utm_campaign = COALESCE(sessions.utm_campaign, EXCLUDED.utm_campaign),
              fbclid = COALESCE(sessions.fbclid, EXCLUDED.fbclid),
-             screen_w = COALESCE(sessions.screen_w, EXCLUDED.screen_w)""",
+             screen_w = COALESCE(sessions.screen_w, EXCLUDED.screen_w),
+             context_ua = COALESCE(sessions.context_ua, EXCLUDED.context_ua)""",
         {"id": sid, "site": site["id"], "vid": vid, "t": started, "url": url, "lp": landing_path,
          "ref": referrer or None, "ad": attr.ad_id, "adset": attr.adset_id, "camp": attr.campaign_id,
          "us": attr.utm_source, "um": attr.utm_medium, "uc": attr.utm_campaign, "fb": attr.fbclid,
          "src": src, "dev": d["device"], "br": d["browser"], "os": d["os"], "sw": screen_w,
-         "iab": d["in_app"], "bot": d["is_bot"], "test": bool(is_test)})
+         "iab": d["in_app"], "bot": d["is_bot"], "test": bool(is_test), "cua": (context_ua or "")[:400] or None})
 
 
 # ---------- endpoints ----------
@@ -403,17 +476,25 @@ async def collect(request: Request):
 
 def _collect(b: CollectBody, request: Request):
     now = datetime.now(timezone.utc)
-    ua_str = b.context.ua or request.headers.get("user-agent", "")
+    if not SAFE_ID.match(b.site) or _rate_limited(b.site, request):
+        return
+    ua_str = request.headers.get("user-agent", "")  # bots are judged by the header only; context.ua is informational
     evs = _valid_events(b.events, now)
     attr = b.attribution
     ad = attr.ad_id
     first_ad = (attr.first_ad_id or attr.ad_id or "")[:200] or None
     sw = _clamp(b.context.screen_w, 0, 100000)
-    host = request_host(request, b.context.url)
+    host, conflict = request_host(request, b.context.url)
     with conn() as c, c.transaction():
         site = _get_site(c, b.site)
         if not host_allowed(site, host):
             _reject(c, b.site, host, "collect")
+            return
+        if conflict:
+            _reject(c, b.site, host, "collect", "host_mismatch")
+            return
+        if _foreign(c, "sessions", b.session_id, b.site) or _foreign(c, "visitors", b.visitor_id, b.site):
+            _reject(c, b.site, host, "collect", "foreign_id")
             return
         c.execute("UPDATE sites SET first_event_at=%(n)s WHERE id=%(i)s AND first_event_at IS NULL",
                   {"n": now, "i": b.site})
@@ -423,7 +504,7 @@ def _collect(b: CollectBody, request: Request):
         url = b.context.url
         landing_path = pv or (urlparse(url).path if url else None)
         _ensure_session(c, site, b.session_id, b.visitor_id, first_ts, ua_str, b.context.referrer,
-                        attr, url, landing_path, sw, _is_test(request, b.context.test))
+                        attr, url, landing_path, sw, _is_test(request, b.context.test), b.context.ua)
         srow = c.execute("SELECT source, device FROM sessions WHERE id=%(i)s FOR UPDATE", {"i": b.session_id}).fetchone()
         evs = _accepted_events(c, b, evs)
         c.execute(
@@ -478,7 +559,9 @@ def _record(b: RecordBody, request: Request):
             ts0 = datetime.fromtimestamp(float(b.events[0].get("timestamp")) / 1000, tz=timezone.utc)
         except (TypeError, ValueError, OSError, OverflowError):
             pass
-    host = request_host(request)
+    if not SAFE_ID.match(b.site) or _rate_limited(b.site, request):
+        return
+    host, _ = request_host(request)
     full = any(isinstance(e, dict) and e.get("type") == 2 for e in b.events)
     with conn() as c:
         site = _get_site(c, b.site)  # validate the site and its host before touching the filesystem
@@ -488,6 +571,8 @@ def _record(b: RecordBody, request: Request):
             return
         owner = c.execute("SELECT site_id FROM sessions WHERE id=%(i)s", {"i": b.session_id}).fetchone()
         if owner and owner["site_id"] != b.site:
+            with c.transaction():
+                _reject(c, b.site, host, "record", "foreign_id")
             raise HTTPException(409, "session belongs to another site")
         d = DATA_DIR / "recordings" / b.session_id
         d.mkdir(parents=True, exist_ok=True)

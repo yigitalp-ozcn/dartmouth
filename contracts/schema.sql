@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   has_full_snapshot boolean NOT NULL DEFAULT false -- a recording chunk holds an rrweb type 2 event (playable)
 );
 CREATE INDEX IF NOT EXISTS sessions_site_time ON sessions(site_id, started_at);
+CREATE INDEX IF NOT EXISTS sessions_site_ended ON sessions(site_id, ended_at);  -- live visitors, retention, closing
 CREATE INDEX IF NOT EXISTS sessions_ad ON sessions(ad_id);
 
 -- Event types emitted by tracker (fixed): page_view, click, scroll, form_start, form_submit,
@@ -122,11 +123,13 @@ CREATE TABLE IF NOT EXISTS funnel_steps (
   site_id  text NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
   idx      integer NOT NULL,
   key      text NOT NULL,                        -- landing | product | cart | checkout | purchase
-  name     text NOT NULL,                        -- "İniş", "Ürün", "Sepet", "Ödeme", "Satın alma"
+  name     text NOT NULL,                        -- "Giriş", "Ürün", "Sepet", "Ödeme", "Satın alma"
   kind     text NOT NULL,                        -- session (always true) | event | page
   match    text,
   PRIMARY KEY (site_id, idx)
 );
+-- one label for the landing page (design.md "Labels"): the old default name becomes "Giriş"; custom names stay
+UPDATE funnel_steps SET name = 'Giriş' WHERE key = 'landing' AND name = 'İniş';
 
 CREATE TABLE IF NOT EXISTS page_snapshots (
   site_id    text NOT NULL,
@@ -294,6 +297,12 @@ ALTER TABLE sites ADD COLUMN IF NOT EXISTS extra_domains text[] NOT NULL DEFAULT
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS timezone text NOT NULL DEFAULT 'Europe/Istanbul';
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS rejected_count integer NOT NULL DEFAULT 0;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS rejected_last_at timestamptz;
+-- Rejection reasons (api.md "Ingestion"): header/body host conflict, an id owned by another site, rate limit.
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS rejected_host_mismatch integer NOT NULL DEFAULT 0;
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS rejected_foreign_id integer NOT NULL DEFAULT 0;
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS rate_limited_count integer NOT NULL DEFAULT 0;
+-- The tracker's navigator.userAgent from the body, informational only (device and bot come from the header).
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS context_ua text;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS meta_skipped boolean NOT NULL DEFAULT false;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS url_params_copied_at timestamptz;
 -- onboarding (api.md, "Onboarding"): the URL the owner entered, what the crawl found, how the tag was installed

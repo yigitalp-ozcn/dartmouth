@@ -399,7 +399,8 @@ def test_session_thread_and_finding_endpoints_are_site_scoped():
     from fastapi.testclient import TestClient
     from app.main import app
     c = TestClient(app)
-    ids = [r["id"] for r in fetchall("SELECT id FROM sessions WHERE site_id=%s AND has_recording ORDER BY id LIMIT 100", (SITE,))]
+    # Prefer a recorded session whose files exist locally; a fresh seed may have none, then any session of the site.
+    ids = [r["id"] for r in fetchall("SELECT id FROM sessions WHERE site_id=%s ORDER BY has_recording DESC, id LIMIT 100", (SITE,))]
     sid = next((i for i in ids if q.recording(i, SITE) is not None), ids[0])  # prefer one whose files exist locally
     assert c.get(f"/api/sessions/{sid}", params={"site": SITE}).status_code == 200
     assert c.get(f"/api/sessions/{sid}", params={"site": EMPTY}).status_code == 404

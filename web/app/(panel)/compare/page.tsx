@@ -1,6 +1,6 @@
 "use client";
 import { WhyButton } from "@/components/agent/agent-sheet";
-import { WHY } from "@/lib/copy";
+import { UI2, WHY } from "@/lib/copy";
 import { useCallback } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PageFrame } from "@/components/page-frame";
@@ -9,18 +9,16 @@ import { EmptyState, ErrorState, TableSkeleton } from "@/components/states";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCompare, useGoals } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { PAGES } from "@/lib/copy";
+import { COMPARE, PAGES, dimensionLabel } from "@/lib/copy";
 import { dimLabel } from "@/lib/format";
 import { LowDataNote } from "@/components/low-data-note";
 import type { Attribution, Compare, CompareMetric } from "@/lib/types";
 import { Rows3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const DIMS: Record<string, string> = {
-  ad: "Reklam", adset: "Reklam seti", campaign: "Meta kampanyası", utm_campaign: "UTM kampanyası", device: "Cihaz",
-  source: "Kaynak", browser: "Tarayıcı", landing_path: "Giriş sayfası", funnel_step: "Huni adımı",
-};
-const METRICS: Record<CompareMetric, string> = { conversion: "Dönüşüm oranı", reach: "Adıma ulaşma", visitors: "Ziyaretçi", events: "Olay" };
+const DIMS: Record<string, string> = Object.fromEntries(
+  ["ad", "adset", "campaign", "utm_campaign", "device", "source", "browser", "landing_path", "funnel_step"].map((d) => [d, dimensionLabel(d)]));
+const METRICS: Record<CompareMetric, string> = COMPARE.metrics;
 const AD_DIMS = new Set(["ad", "adset", "campaign"]);
 /** dimensions the session list can filter on (cell click) */
 const SESSION_FIELD: Record<string, string> = { ad: "ad_id", utm_campaign: "utm_campaign", device: "device", source: "source", browser: "browser" };
@@ -113,12 +111,12 @@ export default function ComparePage() {
             adPreset ? "border-accent bg-accent-subtle text-foreground" : "bg-card hover:border-border-strong")}>
           <Rows3 className="size-4" />Reklam × huni
         </button>
-        <Pick label="Satırlar" value={rows} onChange={(v) => set({ rows: v })} options={DIMS} />
-        <Pick label="Sütunlar" value={cols} onChange={(v) => set({ cols: v })} options={DIMS} />
-        <Pick label="Ölçü" value={metric} onChange={(v) => set({ metric: v })} options={metricOpts} />
-        {usesAd && <Pick label="Atıf" value={attribution} onChange={(v) => set({ attribution: v === "first" ? "first" : null })}
-          options={{ last: "Son tıklama", first: "İlk tıklama" }} />}
-        {Object.keys(goalOpts).length > 0 && <Pick label="Hedef" value={goalVal} onChange={(v) => f.set({ goal: v })} options={goalOpts} />}
+        <Pick label={COMPARE.rows} value={rows} onChange={(v) => set({ rows: v })} options={DIMS} />
+        <Pick label={COMPARE.cols} value={cols} onChange={(v) => set({ cols: v })} options={DIMS} />
+        <Pick label={COMPARE.metric} value={metric} onChange={(v) => set({ metric: v })} options={metricOpts} />
+        {usesAd && <Pick label={COMPARE.attribution} value={attribution} onChange={(v) => set({ attribution: v === "first" ? "first" : null })}
+          options={{ last: COMPARE.last, first: COMPARE.first }} />}
+        {Object.keys(goalOpts).length > 0 && <Pick label={UI2.goal} value={goalVal} onChange={(v) => f.set({ goal: v })} options={goalOpts} />}
       </div>
       {q.isLoading && <TableSkeleton rows={5} />}
       {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
@@ -127,12 +125,12 @@ export default function ComparePage() {
         <>
           {d.total.low_data && <LowDataNote sessions={d.total.sessions} />}
           {usesAd && <p className="text-xs text-muted-foreground">{attribution === "first"
-            ? "İlk tıklama: oturum, ziyaretçinin siteye ilk geldiği reklama sayılır."
-            : "Son tıklama: oturum, kendi geldiği reklama sayılır."}</p>}
+            ? COMPARE.firstNote
+            : COMPARE.lastNote}</p>}
           <HeatTable data={d} metric={metric} rowLabel={DIMS[rows]} colLabel={DIMS[cols]} onCell={canOpen ? open : null}
             whyFor={(r, c, value) => <WhyButton question={WHY.cell(r.label, c.label, value, METRICS[metric].toLocaleLowerCase("tr-TR"))} view={{ rows, cols, metric, row: r.key, col: c.key }} />} />
           <HeatLegend metric={metric} />
-          <p className="text-xs text-muted-foreground">{canOpen ? "Hücreye tıklayınca o gruptaki oturumlar açılır." : "Reklam seti, Meta kampanyası ve giriş sayfası için oturum listesi bu tablodan açılmaz."}</p>
+          <p className="text-xs text-muted-foreground">{canOpen ? COMPARE.canOpen : COMPARE.cannotOpen}</p>
         </>
       )}
     </PageFrame>

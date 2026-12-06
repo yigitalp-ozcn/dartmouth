@@ -12,6 +12,9 @@ export interface Site {
   is_sample: boolean;
   first_event_at: string | null;
   rejected_count: number;
+  rejected_host_mismatch?: number;
+  rejected_foreign_id?: number;
+  rate_limited_count?: number;
   rejected_last_at: string | null;
   consent_mode: ConsentMode;
   consent_mode_changed_at: string | null;
@@ -111,6 +114,7 @@ export interface Overview {
   timezone: string;
   low_data: boolean;
   recording_rate: number | null;
+  recorded_sessions?: number;
 }
 
 export interface FunnelStep {
@@ -151,6 +155,7 @@ export interface SessionRow {
 export interface SessionsResponse {
   total: number;
   recording_rate: number | null;
+  recorded_sessions?: number;
   rows: SessionRow[];
 }
 export interface SessionEvent {
@@ -236,7 +241,7 @@ export interface HeatmapClicks {
   elements?: { key?: string; selector: string; text: string; href?: string | null; clicks: number; rage: number; x: number; y: number }[];
 }
 export interface HeatmapScroll {
-  bands: { from_pct: number; to_pct: number; reach: number }[];
+  bands: { from_pct: number; to_pct: number; reach: number; reached: number }[];
   views?: number;
   low_data?: boolean;
   width?: number | null;
@@ -336,6 +341,8 @@ export interface MetaMetrics {
   cost_per_session: number | null;
   cost_per_goal: number | null;
   baseline_cvr: number | null;
+  baseline_goals?: number | null;
+  baseline_sessions?: number | null;
   expected_goals: number | null;
   lost_money: number | null;
   lost_per_day: number | null;

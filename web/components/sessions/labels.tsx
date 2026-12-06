@@ -3,9 +3,10 @@ import { AlertTriangle, BadgeCheck, Bug, CreditCard, Eye, FileText, Flame, Mouse
 import { StatusBadge } from "@/components/status-badge";
 import { cn } from "@/lib/utils";
 import { clock } from "@/lib/format";
+import { COMMON, SESSIONS_UI } from "@/lib/copy";
 import type { SessionEvent } from "@/lib/types";
 
-export const STEP_LABEL: Record<string, string> = { landing: "İniş", product: "Ürün", cart: "Sepet", checkout: "Ödeme", purchase: "Satın alma" };
+export const STEP_LABEL: Record<string, string> = SESSIONS_UI.steps;
 
 export function DeviceIcon({ device, className }: { device: string; className?: string }) {
   const I = device === "mobile" ? Smartphone : device === "tablet" ? Tablet : Monitor;
@@ -21,28 +22,24 @@ export function Pill({ tone, icon, children }: { tone: "red" | "amber" | "green"
 export function SessionBadges({ rage, error, goal }: { rage: boolean; error: boolean; goal: boolean }) {
   return (
     <span className="inline-flex flex-wrap gap-1">
-      {rage && <Pill tone="red" icon={<Flame />}>Öfkeli tıklama</Pill>}
-      {error && <Pill tone="amber" icon={<AlertTriangle />}>Hata</Pill>}
-      {goal && <Pill tone="green" icon={<BadgeCheck />}>Hedefe ulaştı</Pill>}
+      {rage && <Pill tone="red" icon={<Flame />}>{COMMON.rage}</Pill>}
+      {error && <Pill tone="amber" icon={<AlertTriangle />}>{COMMON.error}</Pill>}
+      {goal && <Pill tone="green" icon={<BadgeCheck />}>{COMMON.goalReached}</Pill>}
     </span>
   );
 }
 
-const TL: Record<string, string> = {
-  view_item: "Ürün görüntülendi", size_chart_open: "Beden tablosu açıldı", add_to_cart: "Sepete eklendi",
-  begin_checkout: "Ödemeye geçildi", add_payment_info: "Ödeme bilgisi girildi", purchase: "Satın alma tamamlandı",
-  form_start: "Forma başlandı", form_submit: "Form gönderildi", form_abandon: "Form yarım bırakıldı",
-};
+const TL = SESSIONS_UI.timeline;
 
 export function eventLabel(e: SessionEvent): string {
   const p = e.props ?? {};
   switch (e.type) {
-    case "page_view": return `${e.path ?? "/"} açıldı`;
-    case "click": return `“${e.text || e.selector || "sayfa"}” tıklandı`;
-    case "rage_click": return "Aynı yere art arda tıklandı (öfkeli tıklama)";
-    case "scroll": return `Sayfanın %${p.scroll_pct ?? ""} kadarı kaydırıldı`;
-    case "js_error": return `JS hatası: ${String(p.message ?? "").slice(0, 70)}`;
-    case "form_submit": return `Form gönderildi${p.form_id ? ` (${String(p.form_id)})` : ""}`;
+    case "page_view": return SESSIONS_UI.opened(e.path ?? "/");
+    case "click": return SESSIONS_UI.clicked(e.text || e.selector || SESSIONS_UI.page);
+    case "rage_click": return SESSIONS_UI.rageLine;
+    case "scroll": return SESSIONS_UI.scrolled(String(p.scroll_pct ?? ""));
+    case "js_error": return SESSIONS_UI.jsError(String(p.message ?? "").slice(0, 70));
+    case "form_submit": return SESSIONS_UI.formSent(p.form_id ? String(p.form_id) : null);
     default: return TL[e.type] ?? e.type;
   }
 }

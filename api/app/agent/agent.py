@@ -46,8 +46,8 @@ def _content(msg) -> str:
     return (c or "").strip()
 
 
-def _bad_numbers(text: str, allowed: set[float]) -> list[str]:
-    return [tok for tok in T._NUM.findall(text or "") if not T.numbers_ok(tok, allowed)]
+def _bad_numbers(text: str, allowed: set[float], claims: set[float] = frozenset()) -> list[str]:
+    return T.unverified_numbers(text, allowed, claims)
 
 
 def build_agent(tools, system: str):
@@ -109,10 +109,12 @@ def run(site: str, message: str, context: dict, history: list[dict]):
         yield {"event": "done", "data": {"mode": "llm", "error": f"{type(e).__name__}"[:80]}}
         return
 
-    # number guard: every number in the answer must come from a tool result or the question
-    allowed = sink.numbers | T.digits(message) | T.allowed_numbers(range(0, 11)) | {float(base.days)}
+    # number guard: every number in the answer must come from a tool result; a number found only in the question is
+    # the user's claim and may be repeated only with its source ("sorduğun %90"), never confirmed (agent.md)
+    allowed = sink.numbers | T.allowed_numbers(range(0, 11)) | {float(base.days)}
+    claims = T.digits(message) - allowed
     source = "model"
-    if final and _bad_numbers(final, allowed):
+    if final and _bad_numbers(final, allowed, claims):
         yield _step("Cevaptaki sayılar doğrulanıyor", "number_check")
         try:
             fixed = _content(M.build_model().invoke([
@@ -120,10 +122,10 @@ def run(site: str, message: str, context: dict, history: list[dict]):
                 {"role": "user", "content": message},
                 {"role": "user", "content": "Araç sonuçları:\n" + "\n".join(sink.outputs)[-12000:]},
                 {"role": "assistant", "content": final},
-                {"role": "user", "content": prompts.correction(_bad_numbers(final, allowed))}]))
+                {"role": "user", "content": prompts.correction(_bad_numbers(final, allowed, claims))}]))
         except Exception:  # noqa: BLE001
             fixed = ""
-        final, source = (fixed, "corrected") if fixed and not _bad_numbers(fixed, allowed) else (None, "template")
+        final, source = (fixed, "corrected") if fixed and not _bad_numbers(fixed, allowed, claims) else (None, "template")
     if not final:
         if sink.findings:
             f = sink.findings[-1]

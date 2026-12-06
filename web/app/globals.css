@@ -294,3 +294,8 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* design.md "Görsel dil": no shadows in the dark theme. Elevation there comes from surface colour and borders. */
+.dark [class*="shadow"] {
+  box-shadow: none !important;
+}

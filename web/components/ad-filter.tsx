@@ -8,7 +8,7 @@ import { Megaphone } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { useCampaigns } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { T, missingDimensionLabel } from "@/lib/copy";
+import { T, UI, missingDimensionLabel } from "@/lib/copy";
 
 const ALL = "__all";
 /** Ad filter chip/select bound to ?ad_id. Place at the top of analysis pages. */
@@ -32,7 +32,7 @@ export function AdFilter() {
 }
 
 export const dimensionLabels: Record<CampaignDimension, string> = {
-  source: "Kaynak", utm_campaign: "Kampanya", ad_id: "Reklam kimliği",
+  source: UI.adFilter.source, utm_campaign: UI.adFilter.utm_campaign, ad_id: UI.adFilter.ad_id,
 };
 export function CampaignTable({ dimension, rows }: { dimension: CampaignDimension; rows: CampaignRow[] }) {
   const f = useFilters();
@@ -42,10 +42,10 @@ export function CampaignTable({ dimension, rows }: { dimension: CampaignDimensio
         r.key === null ? { [dimension]: null, missing: dimension } : { [dimension]: r.key })}>
         {dimension === "source" ? sourceLabel(r.key) : r.key ?? missingDimensionLabel(dimension)}
       </Link> },
-    { key: "visitors", header: "Ziyaretçi", numeric: true, sortValue: (r) => r.visitors, cell: (r) => int(r.visitors) },
+    { key: "visitors", header: UI.adFilter.visitors, numeric: true, sortValue: (r) => r.visitors, cell: (r) => int(r.visitors) },
     { key: "sessions", header: "Oturum", numeric: true, sortValue: (r) => r.sessions, cell: (r) => int(r.sessions) },
-    { key: "goals", header: "Hedefe ulaşan oturum", numeric: true, sortValue: (r) => r.goal_sessions, cell: (r) => int(r.goal_sessions) },
-    { key: "cvr", header: "Dönüşüm oranı", numeric: true, sortValue: (r) => r.cvr, cell: (r) =>
+    { key: "goals", header: UI.adFilter.goals, numeric: true, sortValue: (r) => r.goal_sessions, cell: (r) => int(r.goal_sessions) },
+    { key: "cvr", header: UI.adFilter.cvr, numeric: true, sortValue: (r) => r.cvr, cell: (r) =>
       <RateCell num={r.goal_sessions} den={r.sessions} rate={r.cvr} lowData={r.low_data} fade={false} /> },
   ];
   return <DataTable columns={columns} rows={rows} rowKey={(r) => JSON.stringify(r.key)} defaultSort={{ key: "sessions", dir: "desc" }}

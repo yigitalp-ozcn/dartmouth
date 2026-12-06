@@ -365,7 +365,7 @@ def write_generated(data: dict, c) -> dict:
         else:
             c.execute("INSERT INTO goals (site_id,name,kind,match,is_primary,sort,meta_action_type) VALUES (%s,%s,'event',%s,%s,%s,%s)",
                       (SITE, name, match, primary, sort, action))
-    for idx, key, name, kind, match in [(0, "landing", "İniş", "session", None), (1, "product", "Ürün", "event", "view_item"),
+    for idx, key, name, kind, match in [(0, "landing", "Giriş", "session", None), (1, "product", "Ürün", "event", "view_item"),
                                        (2, "cart", "Sepet", "event", "add_to_cart"),
                                        (3, "checkout", "Ödeme", "event", "begin_checkout"),
                                        (4, "purchase", "Satın alma", "event", "purchase")]:

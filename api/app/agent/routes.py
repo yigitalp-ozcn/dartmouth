@@ -93,6 +93,12 @@ class AgentContext(BaseModel):
         return v
 
     @model_validator(mode="after")
+    def _range(self):
+        if q.range_too_long(self.date_from, self.date_to):
+            raise ValueError(f"date range longer than {q.MAX_RANGE_DAYS} days")
+        return self
+
+    @model_validator(mode="after")
     def _legacy(self):
         if self.ad_id and not self.filters.ad_id:
             self.filters.ad_id = self.ad_id
@@ -114,6 +120,11 @@ class ChatIn(BaseModel):
     context: AgentContext = Field(default_factory=AgentContext)
 
 
+def _check_range(date_from, date_to):
+    if q.range_too_long(date_from, date_to):
+        raise HTTPException(422, f"date range longer than {q.MAX_RANGE_DAYS} days")
+
+
 @router.post("/api/agent/chat")
 def chat(body: ChatIn):
     _site(body.site)
@@ -125,6 +136,7 @@ def investigate(site: str, ad_id: str | None = None, date_from: date | None = Qu
                 date_to: date | None = Query(None, alias="to")):
     """The panel's "Bu reklamı incele": a chat turn with a fixed instruction for the free agent."""
     _site(site)
+    _check_range(date_from, date_to)
     name = T.ad_names(site).get(ad_id, ad_id) if ad_id else None
     msg = (f"“{name}” reklamını incele: neden satmadığını bul ve kanıtla." if name
            else "En çok para kaybettiren reklamı incele: neden satmadığını bul ve kanıtla.")
@@ -143,6 +155,7 @@ def status(site: str | None = None, date_from: date | None = Query(None, alias="
            "redaction": True}  # visitor data is masked before the model (agent.md, "Privacy")
     if site:
         _site(site)
+        _check_range(date_from, date_to)
         out.update(_readiness(site, date_from, date_to))
     return out
 
@@ -176,6 +189,7 @@ def suggestions(site: str, date_from: date | None = Query(None, alias="from"),
     """Names from the site's own data for the panel's suggested questions (api.md): never a sample ad name
     on a site that does not have that ad."""
     _site(site)
+    _check_range(date_from, date_to)
     screen = page or "overview"
     if screen not in PAGES:
         raise HTTPException(422, "unknown page")

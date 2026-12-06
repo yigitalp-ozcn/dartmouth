@@ -71,38 +71,83 @@ def _remove_files(session_ids: list[str]) -> None:
         shutil.rmtree(root / sid, ignore_errors=True)
 
 
-def apply_retention(site: str, now: datetime | None = None) -> dict:
-    """Delete what the site's periods no longer keep (one transaction; files after commit) and log the counts."""
-    days, rec = _periods(site, None, None)
-    cut, rcut = _cuts(days, rec, now)
-    p = {"s": site, "cut": cut, "rcut": rcut}
+RETENTION_BATCH = 5000  # sessions per transaction: /collect never waits behind one long delete
+RETENTION_LOCK_NS = 7311  # advisory lock namespace (second key = hashtext(site)); seed restoration takes it too
+
+
+def site_lock(c, site: str) -> None:
+    """Per-site advisory lock for the current transaction: retention batches and seed restoration of one site
+    never interleave, while ingestion (row locks only) is never blocked by it."""
+    c.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", (RETENTION_LOCK_NS, site))
+
+
+def _delete_old_batch(site: str, p: dict, batch: int) -> tuple[list[str], int, int, int]:
+    """One transaction: up to `batch` expired sessions with their events and chunks (cascade) and orphan visitors."""
     with conn() as c, c.transaction():
-        c.execute("SET LOCAL lock_timeout='10s'")
-        # Serialize selection/deletion with seed restoration; a stale old-ID list must not delete refreshed data.
-        c.execute("LOCK TABLE sites,sessions,events,recording_chunks IN SHARE ROW EXCLUSIVE MODE")
-        old = [r["id"] for r in c.execute("SELECT id FROM sessions WHERE site_id=%(s)s AND started_at < %(cut)s AND " + _RETAINABLE, p).fetchall()]
-        old_rec = [r["id"] for r in c.execute(
-            "SELECT s.id FROM sessions s WHERE s.site_id=%(s)s AND s.started_at < %(rcut)s AND s.started_at >= %(cut)s "
-            "AND NOT (s.is_synthetic AND EXISTS (SELECT 1 FROM sites site WHERE site.id=s.site_id AND site.is_sample)) "
-            "AND EXISTS (SELECT 1 FROM recording_chunks rc WHERE rc.session_id=s.id)", p).fetchall()]
+        site_lock(c, site)
+        ids = [r["id"] for r in c.execute(
+            "SELECT id FROM sessions WHERE site_id=%(s)s AND started_at < %(cut)s AND " + _RETAINABLE
+            + " ORDER BY started_at LIMIT %(n)s", {**p, "n": batch}).fetchall()]
+        if not ids:
+            return [], 0, 0, 0
         with_rec = c.execute("SELECT count(DISTINCT session_id) AS n FROM recording_chunks WHERE session_id = ANY(%(ids)s)",
-                             {"ids": old}).fetchone()["n"]
-        events = c.execute("SELECT count(*) AS n FROM events WHERE session_id = ANY(%(ids)s)", {"ids": old}).fetchone()["n"]
+                             {"ids": ids}).fetchone()["n"]
+        events = c.execute("SELECT count(*) AS n FROM events WHERE session_id = ANY(%(ids)s)", {"ids": ids}).fetchone()["n"]
         vids = [r["visitor_id"] for r in c.execute(
-            "SELECT DISTINCT visitor_id FROM sessions WHERE id = ANY(%(ids)s)", {"ids": old}).fetchall()]
-        c.execute("DELETE FROM sessions WHERE id = ANY(%(ids)s)", {"ids": old})   # events, chunks cascade
+            "SELECT DISTINCT visitor_id FROM sessions WHERE id = ANY(%(ids)s)", {"ids": ids}).fetchall()]
+        c.execute("DELETE FROM sessions WHERE id = ANY(%(ids)s)", {"ids": ids})   # events, chunks cascade
         visitors = c.execute(
             "DELETE FROM visitors v WHERE v.site_id=%(s)s AND v.id = ANY(%(v)s) AND NOT EXISTS "
             "(SELECT 1 FROM sessions k WHERE k.site_id=%(s)s AND k.visitor_id=v.id)", {"s": site, "v": vids}).rowcount
-        c.execute("DELETE FROM recording_chunks WHERE session_id = ANY(%(ids)s)", {"ids": old_rec})
-        c.execute("UPDATE sessions SET has_recording=false, has_full_snapshot=false, recording_deleted_at=now() "
-                  "WHERE id = ANY(%(ids)s)", {"ids": old_rec})
-        out = {"sessions": len(old), "events": int(events), "recordings": int(with_rec) + len(old_rec), "visitors": visitors}
-        if out["sessions"] or out["recordings"]:
+    return ids, int(with_rec), int(events), visitors
+
+
+def _expire_recordings_batch(site: str, p: dict, batch: int) -> list[str]:
+    """One transaction: up to `batch` sessions whose recordings are past the recording period (rows stay)."""
+    with conn() as c, c.transaction():
+        site_lock(c, site)
+        ids = [r["id"] for r in c.execute(
+            "SELECT s.id FROM sessions s WHERE s.site_id=%(s)s AND s.started_at < %(rcut)s AND s.started_at >= %(cut)s "
+            "AND NOT (s.is_synthetic AND EXISTS (SELECT 1 FROM sites site WHERE site.id=s.site_id AND site.is_sample)) "
+            "AND EXISTS (SELECT 1 FROM recording_chunks rc WHERE rc.session_id=s.id) LIMIT %(n)s", {**p, "n": batch}).fetchall()]
+        if ids:
+            c.execute("DELETE FROM recording_chunks WHERE session_id = ANY(%(ids)s)", {"ids": ids})
+            c.execute("UPDATE sessions SET has_recording=false, has_full_snapshot=false, recording_deleted_at=now() "
+                      "WHERE id = ANY(%(ids)s)", {"ids": ids})
+    return ids
+
+
+def apply_retention(site: str, now: datetime | None = None, batch: int = RETENTION_BATCH) -> dict:
+    """Delete what the site's periods no longer keep, in batches of `batch` sessions (one short transaction each,
+    under the site's advisory lock; no table lock), remove files after each commit, then log the counts once."""
+    days, rec = _periods(site, None, None)
+    cut, rcut = _cuts(days, rec, now)
+    p = {"s": site, "cut": cut, "rcut": rcut}
+    out = {"sessions": 0, "events": 0, "recordings": 0, "visitors": 0}
+    while True:
+        ids, with_rec, events, visitors = _delete_old_batch(site, p, batch)
+        if not ids:
+            break
+        _remove_files(ids)
+        out["sessions"] += len(ids)
+        out["events"] += events
+        out["recordings"] += with_rec
+        out["visitors"] += visitors
+        if len(ids) < batch:
+            break
+    while True:
+        ids = _expire_recordings_batch(site, p, batch)
+        if not ids:
+            break
+        _remove_files(ids)
+        out["recordings"] += len(ids)
+        if len(ids) < batch:
+            break
+    if out["sessions"] or out["recordings"]:
+        with conn() as c:
             c.execute("INSERT INTO privacy_log (site_id, action, sessions_deleted, events_deleted, recordings_deleted) "
                       "VALUES (%(s)s, 'retention', %(n)s, %(e)s, %(r)s)",
                       {"s": site, "n": out["sessions"], "e": out["events"], "r": out["recordings"]})
-    _remove_files(old + old_rec)
     return out
 
 

@@ -80,6 +80,7 @@ YÖNTEM — para / genel sorular
 
 KESİN KURALLAR
 - Sayı UYDURMA. Cevaptaki her sayı bir araç sonucunda aynen geçmeli; araç çağırmadan sayı söyleme, kendin hesap yapma (toplama, oran, yüzde dönüştürme yok). Yüzdeleri araçların verdiği biçimde yaz.
+- Kullanıcının sorusundaki sayılar KULLANICI İDDİASIDIR, doğrulanmış veri değildir. Bir sayıyı ancak bir araç sonucunda da geçiyorsa doğrulanmış olarak kullan. Yalnız soruda geçen bir sayıyı tekrar edersen kaynağını hemen yanına yaz ("sorduğun %90", "dediğin 120") ve onu doğrulama; araçların verdiği gerçek sayıyı söyle. Örnek: "Neden %90 düştü?" sorusunda araç düşüşü %18 veriyorsa "Sorduğun %90 değil; düşüş %18." de, "%90 düştü" deme.
 - Hiçbir reklam ok değilse aynen şunu söyle: "{NO_DATA}"
 - Oturumlardan söz ederken oturum kimliğini yaz.
 - Parayı {currency or 'hesabın para birimi'} ile yaz (örn. günde yaklaşık ₺284).
@@ -89,5 +90,6 @@ KESİN KURALLAR
 
 def correction(bad: list[str]) -> str:
     return ("Cevabında araç sonuçlarında geçmeyen sayılar var: " + ", ".join(bad[:8]) +
-            ". Cevabı yalnızca araç sonuçlarında aynen geçen sayılarla yeniden yaz; hesap yapma. "
+            ". Cevabı yalnızca araç sonuçlarında aynen geçen sayılarla yeniden yaz; hesap yapma. Kullanıcının sorusundaki bir "
+            "sayıyı tekrar edeceksen yanına kaynağını yaz (\"sorduğun …\") ve onu doğrulama. "
             "Yalnızca düzeltilmiş cevabı yaz.")

@@ -1,3 +1,4 @@
+import { UI } from "./copy";
 import type { ConsentMode } from "./types";
 
 /** YYYY-MM-DD of an instant in the site's timezone (days follow the site timezone). */
@@ -26,10 +27,10 @@ export function consentMark(changedAt: string | null | undefined, tz: string, da
 export const markLabelPosition = (mark: string, dates: string[]) =>
   (dates.indexOf(mark) > dates.length / 2 ? "insideTopRight" : "insideTopLeft") as "insideTopRight" | "insideTopLeft";
 
-export const CONSENT_CHANGE_NOTE = "Onay modu bu tarihte değişti; ziyaretçi sayıları öncesiyle karşılaştırılamaz.";
-export const visitorsLabel = (mode: ConsentMode | undefined, plain: string) => (mode === "daily" ? "Günlük tekil ziyaretçi" : plain);
+export const CONSENT_CHANGE_NOTE = UI.consent.changeNote;
+export const visitorsLabel = (mode: ConsentMode | undefined, plain: string) => (mode === "daily" ? UI.consent.dailyVisitors : plain);
 export function crossDayWarning(mode: ConsentMode | undefined): string | null {
-  if (mode === "daily") return "Bu modda ziyaretçiler günler arasında birleştirilemez.";
-  if (mode === "ask_first") return "Onay vermeyen ziyaretçiler günler arasında birleştirilemez.";
+  if (mode === "daily") return UI.consent.dailyCrossDay;
+  if (mode === "ask_first") return UI.consent.askFirstCrossDay;
   return null;
 }

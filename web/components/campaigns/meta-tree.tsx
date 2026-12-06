@@ -1,6 +1,6 @@
 "use client";
 import { WhyButton } from "@/components/agent/agent-sheet";
-import { WHY } from "@/lib/copy";
+import { UI, WHY } from "@/lib/copy";
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -172,7 +172,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
         </label>
       )}
 
-      <div className="overflow-auto rounded-xl border bg-card shadow-sm">
+      <div className="overflow-auto rounded-xl border bg-card">
         <table className="w-full text-sm">
           <thead className="sticky top-0 z-10 bg-card text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
             <tr>
@@ -235,7 +235,7 @@ export function MetaTree({ data, compare, onCompare }: { data: MetaCampaigns; co
           </tbody>
           {data.totals && campaigns.length > 0 && (
             <tfoot className="border-t-2 font-semibold">
-              <tr><td className="px-3 py-2">{META.total}<NameMark m={data.totals} /></td><Cells m={data.totals} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: "Tüm reklamlar", view: { level: "total" } }} /></tr>
+              <tr><td className="px-3 py-2">{META.total}<NameMark m={data.totals} /></td><Cells m={data.totals} currency={cur} costOk={data.cost_available} compare={compare} why={{ name: UI.allAds, view: { level: "total" } }} /></tr>
             </tfoot>
           )}
         </table>
@@ -266,7 +266,7 @@ function SmallTable({ title, hint, head, rows }: {
         <h3 className="text-sm font-semibold">{title}</h3>
         <p className="text-xs text-muted-foreground">{hint}</p>
       </div>
-      <div className="overflow-auto rounded-xl border bg-card shadow-sm">
+      <div className="overflow-auto rounded-xl border bg-card">
         <table className="w-full text-sm">
           <thead className="text-xs text-muted-foreground"><tr>
             <th className="px-3 py-2 text-left font-medium">{head}</th>

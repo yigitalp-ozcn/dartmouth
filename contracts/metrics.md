@@ -119,6 +119,7 @@ Answers: “if this ad had converted as well as the other ads, how much of its s
 | --- | --- |
 | scope | Meta ads of the selected account with spend > 0 **and** at least one matched session in the selected period. Weak matches and unmatched `ad_id`s never enter. |
 | baseline_cvr | Over the **other** in-scope ads: Σ goal_sessions / Σ sessions (ratio of sums, not an average of rates). The ad itself is excluded. Four decimals. |
+| baseline_goals, baseline_sessions | The numerator and denominator of baseline_cvr (integers), shown next to the rate. Roll-up rows: their in-scope ads' sums. |
 | expected_goals | ad sessions × baseline_cvr, two decimals. |
 | lost_money | spend × (1 − goal_sessions / expected_goals), two decimals. Negative → 0. goal_sessions = 0 → the whole spend. |
 | lost_per_day | lost_money / number of days in the selected period, two decimals. |
@@ -219,7 +220,7 @@ The site chooses how the tracker identifies a visitor; attribution never depends
 - `recording_retention_days` ∈ {30, 60, 90} (default 90): recordings of older sessions are deleted (chunks and files); the session keeps its events, `has_recording` and `has_full_snapshot` become false and `recording_deleted_at` is set. Such a session's recording state is `expired`, not `missing`. “Kayıt oranı” counts recordings that still exist.
 - Synthetic sessions of is_sample=true sites and their recordings are exempt from retention; real sessions follow normal periods. Preview and apply share this rule; retained synthetic visitors are preserved.
 - Meta tables and findings are never deleted; a finding's evidence session that no longer exists is shown as deleted.
-- The cleanup runs once a day for every site and immediately when a site shortens a period (the preview counts exactly what that run deletes). Every run that deletes something writes one `privacy_log` row (`retention`) with counts only. Deletion cannot be undone.
+- The cleanup runs once a day for every site and immediately when a site shortens a period (the preview counts exactly what that run deletes). Every run that deletes something writes one `privacy_log` row (`retention`) with counts only. Deletion cannot be undone. Deletion runs in batches of 5,000 sessions, one short transaction each under a per-site advisory lock (no table lock), so `/collect` never waits behind it; files go after each batch commits.
 
 ## Visitor data request
 `GET /api/privacy/visitor/{id}` exports one visitor's sessions and events (recordings excluded; per session whether one exists). `DELETE` removes the visitor's sessions, events, recording chunks and files and the `visitors` row, and writes one `privacy_log` row (`visitor_delete`) with counts only — never the visitor id. In `daily` mode an id covers one day only.

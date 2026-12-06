@@ -1,4 +1,5 @@
 "use client";
+import { AlertBox } from "@/components/alert-box";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -10,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { markSetup, request, saveInstallMethod, useAnalyzeSite, useConfirmSite, useCreateSite, useMetaStatus, useSites } from "@/lib/api";
-import { BRAND, META, ONBOARDING as O } from "@/lib/copy";
+import { BRAND, META, ONBOARDING as O, UI, UI2 } from "@/lib/copy";
 import { MetaConnectionCard } from "@/components/meta/connection-card";
 import { cn } from "@/lib/utils";
 import { eventLabel } from "@/components/reports/spec";
@@ -32,10 +33,10 @@ function Code({ text }: { text: string }) {
       <div className="flex items-start gap-2 rounded-lg border bg-muted/50 p-2">
         <pre className="min-w-0 flex-1 select-all overflow-x-auto whitespace-pre-wrap break-all px-1 py-1 font-mono text-xs leading-relaxed">{text}</pre>
         <Button size="sm" variant="outline" onClick={copy}>
-          {status === "copied" ? <Check /> : <Copy />}{status === "copied" ? "Kopyalandı" : "Kopyala"}
+          {status === "copied" ? <Check /> : <Copy />}{status === "copied" ? UI.copied : UI.copy}
         </Button>
       </div>
-      {status === "error" && <p role="status" className="text-xs text-muted-foreground">Panoya erişilemedi. Metni seçip kopyalayabilirsin.</p>}
+      {status === "error" && <p role="status" className="text-xs text-muted-foreground">{UI.wizard.clipboardError}</p>}
     </div>
   );
 }
@@ -86,7 +87,7 @@ export function SetupWizard() {
       </header>
       <main className="mx-auto max-w-3xl space-y-8 px-6 py-10">
         {!metaOnly && <Progress step={step} />}
-        <div className="mx-auto max-w-xl rounded-2xl border bg-card p-7 shadow-sm">
+        <div className="mx-auto max-w-xl rounded-2xl border bg-card p-7">
           {metaOnly && <MetaStep siteId={siteId} />}
           {!metaOnly && step === 0 && <UrlStep sites={(sites.data ?? []).filter((s) => !s.is_sample)} onCreated={(s) => { setSiteId(s.id); setStep(1); }} onPick={pick} />}
           {!metaOnly && step === 1 && siteId && <AnalyzeStep site={site} siteId={siteId} onBack={() => setStep(0)} onNext={() => setStep(2)} />}
@@ -184,7 +185,7 @@ function AnalyzeStep({ site, siteId, onBack, onNext }: { site?: Site; siteId: st
           : <Phases running={analyze.isPending} />}
         <div className="flex justify-between">
           <Button type="button" variant="ghost" onClick={onBack}><ArrowLeft />{O.back}</Button>
-          {analyze.isError && <Button variant="outline" onClick={() => analyze.mutate(siteId)}>Tekrar dene</Button>}
+          {analyze.isError && <Button variant="outline" onClick={() => analyze.mutate(siteId)}>{UI2.retry}</Button>}
         </div>
       </div>
     );
@@ -201,8 +202,8 @@ function AnalyzeStep({ site, siteId, onBack, onNext }: { site?: Site; siteId: st
         </div>
         {!p.error && <Badge variant="secondary"><Sparkles className="size-3" />{p.source === "model" ? O.sourceModel : O.sourceRules}</Badge>}
       </div>
-      {p.error && <p role="status" className="rounded-lg bg-warning-subtle px-3 py-2 text-sm">{O.analyzeErrors[p.error] ? `${O.analyzeErrors[p.error]} ` : ""}{O.analyzeFailed}</p>}
-      {p.tracker_installed && <p role="status" className="rounded-lg bg-success-subtle px-3 py-2 text-sm">{O.trackerFound}</p>}
+      {p.error && <AlertBox role="status" tone="warning">{O.analyzeErrors[p.error] ? `${O.analyzeErrors[p.error]} ` : ""}{O.analyzeFailed}</AlertBox>}
+      {p.tracker_installed && <AlertBox role="status" tone="success">{O.trackerFound}</AlertBox>}
       <label className="block text-sm font-medium">{O.nameLabel}
         <Input className="mt-1.5 h-9" value={nm} onChange={(e) => setName(e.target.value)} maxLength={120} />
       </label>
@@ -257,7 +258,7 @@ function InstallStep({ siteId, profile, onBack, onNext }: { siteId: string; prof
         <p className="mt-1 text-sm text-muted-foreground">{O.installBody}</p>
       </div>
       {setup.isLoading && <div className="h-24 animate-pulse rounded-lg bg-muted" />}
-      {setup.isError && <p role="alert" className="text-sm text-danger">Kurulum bilgisi alınamadı. Sunucu çalışıyor mu?</p>}
+      {setup.isError && <p role="alert" className="text-sm text-danger">{UI.wizard.setupError}</p>}
       {setup.data && (
         <Tabs value={method} onValueChange={(v) => setMethod(v as InstallMethod)}>
           <TabsList className="flex h-auto flex-wrap">
@@ -273,7 +274,7 @@ function InstallStep({ siteId, profile, onBack, onNext }: { siteId: string; prof
               {found.has(m as "gtm" | "shopify" | "wordpress") && <Badge variant="secondary"><CheckCircle2 className="size-3" />{O.foundOnSite}</Badge>}
               {(m === "shopify" || m === "wordpress") && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed px-3 py-2.5">
-                  <span className="text-sm">{O.methods[m]} uygulaması</span>
+                  <span className="text-sm">{UI.wizard.app(O.methods[m])}</span>
                   <span className="flex items-center gap-2"><Badge variant="outline">{O.soon}</Badge><Button size="sm" disabled>{O.installApp}</Button></span>
                 </div>
               )}
@@ -282,7 +283,7 @@ function InstallStep({ siteId, profile, onBack, onNext }: { siteId: string; prof
               </ol>
               <Code text={setup.data.snippet} />
               <a className="inline-flex items-center gap-1 text-xs font-medium text-accent-text hover:underline"
-                href={`mailto:?subject=${encodeURIComponent(`${BRAND} takip kodu kurulumu`)}&body=${encodeURIComponent(`Merhaba,\n\nLütfen aşağıdaki satırı sitemizin tüm sayfalarında </head> etiketinden önce ekler misin?\n\n${setup.data.snippet}\n\nTeşekkürler!`)}`}>
+                href={`mailto:?subject=${encodeURIComponent(UI.wizard.mailSubject(BRAND))}&body=${encodeURIComponent(UI.wizard.mailBody(setup.data.snippet))}`}>
                 {O.sendDev}<ExternalLink className="size-3" />
               </a>
             </TabsContent>

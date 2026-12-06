@@ -54,6 +54,7 @@ class OpenCollectCORS:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    config.check_panel_password()  # production without a panel password must not start
     init_schema()
     if config.ENABLE_DEMO_SITE:
         ensure_demo_site()
@@ -82,4 +83,4 @@ app.include_router(auth_router)
 
 @app.get("/health")
 def health():
-    return {"ok": True}
+    return {"status": "ok", "commit": config.COMMIT}

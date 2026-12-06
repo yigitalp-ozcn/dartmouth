@@ -1,5 +1,6 @@
 "use client"
 
+import { T } from "@/lib/copy";
 import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
@@ -72,7 +73,7 @@ function SheetContent({
           >
             <XIcon
             />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{T.close}</span>
           </SheetPrimitive.Close>
         )}
       </SheetPrimitive.Popup>

@@ -10,8 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DeviceIcon, SessionBadges, STEP_LABEL } from "@/components/sessions/labels";
 import { useSessions } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { PAGES, T, missingDimensionLabel } from "@/lib/copy";
-import { browserLabel, dateTime, deviceLabel, duration, int, osLabel, pct, sourceLabel } from "@/lib/format";
+import { COMMON, PAGES, SESSIONS_UI, T, UI2, dimensionLabel, missingDimensionLabel } from "@/lib/copy";
+import { browserLabel, dateTime, deviceLabel, duration, int, osLabel, pct, ratioText, sourceLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SessionRow } from "@/lib/types";
 
@@ -72,20 +72,20 @@ export default function SessionsPage() {
   const pages = d ? Math.max(1, Math.ceil(d.total / PAGE)) : 1;
 
   const cols: Column<SessionRow>[] = [
-    { key: "t", header: "Zaman", sortValue: (r) => r.started_at, cell: (r) => <span className="whitespace-nowrap tabular-nums">{dateTime(r.started_at)}</span> },
-    { key: "dur", header: "Süre", numeric: true, sortValue: (r) => r.duration_s, cell: (r) => duration(r.duration_s) },
-    { key: "dev", header: "Cihaz", cell: (r) => (
+    { key: "t", header: SESSIONS_UI.cols.time, sortValue: (r) => r.started_at, cell: (r) => <span className="whitespace-nowrap tabular-nums">{dateTime(r.started_at)}</span> },
+    { key: "dur", header: SESSIONS_UI.cols.duration, numeric: true, sortValue: (r) => r.duration_s, cell: (r) => duration(r.duration_s) },
+    { key: "dev", header: SESSIONS_UI.cols.device, cell: (r) => (
       <span className="inline-flex items-center gap-2" title={`${deviceLabel(r.device)} · ${browserLabel(r.browser)} · ${osLabel(r.os)}`}>
         <DeviceIcon device={r.device} className="text-muted-foreground" />
         <span>{browserLabel(r.browser)}<span className="block text-xs text-muted-foreground">{osLabel(r.os)}</span></span>
       </span>) },
-    { key: "source", header: "Kaynak", cell: (r) => sourceLabel(r.source) },
-    { key: "attribution", header: "Kampanya / ad_id", cell: (r) => <span>{r.utm_campaign ?? "—"}<span className="block font-mono text-xs text-muted-foreground">{r.ad_id ?? "—"}</span></span> },
-    { key: "path", header: "İniş sayfası", cell: (r) => <span className="font-mono text-xs">{r.landing_path}</span> },
-    { key: "step", header: "En uzak adım", cell: (r) => stepName(r.furthest_step) },
-    { key: "badges", header: "Durum", cell: (r) => <SessionBadges rage={r.has_rage_click} error={r.has_error} goal={r.goal_reached} /> },
+    { key: "source", header: SESSIONS_UI.cols.source, cell: (r) => sourceLabel(r.source) },
+    { key: "attribution", header: SESSIONS_UI.cols.attribution, cell: (r) => <span>{r.utm_campaign ?? "—"}<span className="block font-mono text-xs text-muted-foreground">{r.ad_id ?? "—"}</span></span> },
+    { key: "path", header: dimensionLabel("landing_path"), cell: (r) => <span className="font-mono text-xs">{r.landing_path}</span> },
+    { key: "step", header: SESSIONS_UI.cols.furthest, cell: (r) => stepName(r.furthest_step) },
+    { key: "badges", header: SESSIONS_UI.cols.status, cell: (r) => <SessionBadges rage={r.has_rage_click} error={r.has_error} goal={r.goal_reached} /> },
     { key: "rec", header: "", className: "w-10", cell: (r) => r.recording === "ok"
-      ? <PlayCircle className="size-5 text-accent" aria-label="Kayıt var" />
+      ? <PlayCircle className="size-5 text-accent" aria-label={SESSIONS_UI.hasRecording} />
       : <span title={r.recording === "expired" ? T.recordingExpiredHint : T.recordingMissingHint} className="inline-flex"><VideoOff className="size-4 text-muted-foreground/70" aria-label={T.recordingMissing} /></span> },
   ];
 
@@ -93,7 +93,7 @@ export default function SessionsPage() {
   const chip = (label: string, onX: () => void) => (
     <span key={label} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-accent-subtle pl-2.5 pr-1 text-sm text-foreground">
       {label}
-      <button type="button" aria-label="Filtreyi kaldır" onClick={onX} className="rounded-md p-1 hover:bg-accent-subtle"><X className="size-3.5" /></button>
+      <button type="button" aria-label={COMMON.removeFilter} onClick={onX} className="rounded-md p-1 hover:bg-accent-subtle"><X className="size-3.5" /></button>
     </span>
   );
 
@@ -101,48 +101,48 @@ export default function SessionsPage() {
     <PageFrame routeKey="/sessions" adFilter>
       <div className="flex flex-wrap items-center gap-2">
         <Select value={f.device ?? "__all"} onValueChange={(v) => f.set({ device: v === "__all" ? null : (v as string) })}>
-          <SelectTrigger className="h-8 min-w-36 bg-card" aria-label="Cihaz"><SelectValue>{f.device ? deviceLabel(f.device) : T.allDevices}</SelectValue></SelectTrigger>
+          <SelectTrigger className="h-8 min-w-36 bg-card" aria-label={UI2.device}><SelectValue>{f.device ? deviceLabel(f.device) : T.allDevices}</SelectValue></SelectTrigger>
           <SelectContent>
             <SelectItem value="__all">{T.allDevices}</SelectItem>
-            <SelectItem value="mobile">Mobil</SelectItem>
-            <SelectItem value="desktop">Masaüstü</SelectItem>
-            <SelectItem value="tablet">Tablet</SelectItem>
+            <SelectItem value="mobile">{COMMON.mobile}</SelectItem>
+            <SelectItem value="desktop">{COMMON.desktop}</SelectItem>
+            <SelectItem value="tablet">{COMMON.tablet}</SelectItem>
           </SelectContent>
         </Select>
         <Select value={goal ?? "__all"} onValueChange={(v) => go({ goal_reached: v === "__all" ? null : (v as string) })}>
-          <SelectTrigger className="h-8 min-w-48 bg-card" aria-label="Hedefe ulaştı mı">
-            <SelectValue>{goal === "true" ? "Hedefe ulaştı: evet" : goal === "false" ? "Hedefe ulaştı: hayır" : "Hedefe ulaştı mı: hepsi"}</SelectValue>
+          <SelectTrigger className="h-8 min-w-48 bg-card" aria-label={SESSIONS_UI.goalFilter}>
+            <SelectValue>{goal === "true" ? SESSIONS_UI.goalYes : goal === "false" ? SESSIONS_UI.goalNo : SESSIONS_UI.goalAll}</SelectValue>
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="__all">Hedefe ulaştı mı: hepsi</SelectItem>
-            <SelectItem value="true">Evet</SelectItem>
-            <SelectItem value="false">Hayır</SelectItem>
+            <SelectItem value="__all">{SESSIONS_UI.goalAll}</SelectItem>
+            <SelectItem value="true">{COMMON.yes}</SelectItem>
+            <SelectItem value="false">{COMMON.no}</SelectItem>
           </SelectContent>
         </Select>
-        <Toggle on={rage} icon={<Flame />} onClick={() => go({ has_rage_click: rage ? null : "true" })}>Öfkeli tıklama</Toggle>
-        <Toggle on={err} icon={<AlertTriangle />} onClick={() => go({ has_error: err ? null : "true" })}>Hata</Toggle>
+        <Toggle on={rage} icon={<Flame />} onClick={() => go({ has_rage_click: rage ? null : "true" })}>{COMMON.rage}</Toggle>
+        <Toggle on={err} icon={<AlertTriangle />} onClick={() => go({ has_error: err ? null : "true" })}>{COMMON.error}</Toggle>
         <Toggle on={recMissing} icon={<VideoOff />} onClick={() => go({ recording: recMissing ? null : "missing" })}>{T.recordingMissing}</Toggle>
-        {firstTouch && chip("Atıf · ilk tıklama (ziyaretçinin ilk reklamı)", () => go({ attribution: null }))}
+        {firstTouch && chip(SESSIONS_UI.firstTouch, () => go({ attribution: null }))}
         {journey && chip(`Yolculuk · ${nodeLabel ?? journey}`, () => go({ journey: null, level: null, node_label: null }))}
-        {pathSpec && chip(`Yol · ${nodeLabel ?? "seçili yol"}`, () => go({ path: null, node_label: null }))}
+        {pathSpec && chip(SESSIONS_UI.pathChip(nodeLabel), () => go({ path: null, node_label: null }))}
         {reached && notReached?.includes(",")
-          ? chip(`En ileri adımı ${stepName(reached)} olanlar`, () => go({ reached: null, not_reached: null }))
+          ? chip(SESSIONS_UI.furthestChip(stepName(reached)), () => go({ reached: null, not_reached: null }))
           : reached && notReached
-          ? chip(`${stepName(reached)}'${dat(reached)} ulaşıp ${stepName(notReached)}'${dat(notReached)} geçmeyenler`, () => go({ reached: null, not_reached: null }))
+          ? chip(SESSIONS_UI.reachedNot(stepName(reached), dat(reached), stepName(notReached), dat(notReached)), () => go({ reached: null, not_reached: null }))
           : <>
-              {reached && chip(`${stepName(reached)}'${dat(reached)} ulaşanlar`, () => go({ reached: null }))}
-              {notReached && chip(`${stepName(notReached)}'${dat(notReached)} geçmeyenler`, () => go({ not_reached: null }))}
+              {reached && chip(SESSIONS_UI.reached(stepName(reached), dat(reached)), () => go({ reached: null }))}
+              {notReached && chip(SESSIONS_UI.notReached(stepName(notReached), dat(notReached)), () => go({ not_reached: null }))}
             </>}
         {source && chip(`Kaynak · ${sourceLabel(source)}`, () => go({ source: null }))}
         {campaign && chip(`Kampanya · ${campaign}`, () => go({ utm_campaign: null }))}
-        {browser && chip(`Tarayıcı · ${browserLabel(browser)}`, () => go({ browser: null }))}
+        {browser && chip(SESSIONS_UI.browserChip(browserLabel(browser)), () => go({ browser: null }))}
         {missing && chip(missingDimensionLabel(missing), () => go({ missing: null }))}
         {hasFilters && (
-          <Button variant="ghost" size="sm" onClick={() => router.replace(f.href(pathname, { ad_id: null, device: null, journey: null, level: null, path: null, node_label: null }, { keepAd: false }))}>Filtreleri temizle</Button>
+          <Button variant="ghost" size="sm" onClick={() => router.replace(f.href(pathname, { ad_id: null, device: null, journey: null, level: null, path: null, node_label: null }, { keepAd: false }))}>{COMMON.clearFilters}</Button>
         )}
         <span className="ml-auto text-sm text-muted-foreground tabular-nums">
-          {d ? `${int(d.total)} oturum` : ""}
-          {d && !recMissing && d.recording_rate !== null && <span title={T.recordingRateHint}> · {T.recordingRate} {pct(d.recording_rate)}</span>}
+          {d ? SESSIONS_UI.count(int(d.total)) : ""}
+          {d && !recMissing && d.recording_rate !== null && <span title={T.recordingRateHint} data-testid="sessions-recording-rate"> · {T.recordingRate} {pct(d.recording_rate)} ({ratioText(d.recorded_sessions, d.total)})</span>}
         </span>
       </div>
 
@@ -155,9 +155,9 @@ export default function SessionsPage() {
           <div className="flex items-center justify-between text-sm text-muted-foreground">
             <span className="tabular-nums">{int((page - 1) * PAGE + 1)}–{int(Math.min(page * PAGE, d.total))} / {int(d.total)}</span>
             <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => go({ page: String(page - 1) }, true)}><ChevronLeft className="size-4" />Önceki</Button>
+              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => go({ page: String(page - 1) }, true)}><ChevronLeft className="size-4" />{COMMON.prev}</Button>
               <span className="tabular-nums">{page} / {pages}</span>
-              <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => go({ page: String(page + 1) }, true)}>Sonraki<ChevronRight className="size-4" /></Button>
+              <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => go({ page: String(page + 1) }, true)}>{COMMON.next}<ChevronRight className="size-4" /></Button>
             </div>
           </div>
         </>

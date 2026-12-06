@@ -83,7 +83,7 @@ export function AgentView() {
 
   const box = (big: boolean) => (
     <form onSubmit={(e) => { e.preventDefault(); send(input); }}
-      className={cn("rounded-2xl border bg-card shadow-sm transition focus-within:border-border-strong focus-within:ring-0", big ? "p-3" : "p-2")}>
+      className={cn("rounded-2xl border bg-card transition focus-within:border-border-strong focus-within:ring-0", big ? "p-3" : "p-2")}>
       <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={big ? 3 : 1} autoFocus={big && !off} disabled={off}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(input); } }}
         placeholder={T.agentPlaceholder} aria-label={T.agentPlaceholder}
@@ -149,7 +149,7 @@ export function AgentView() {
             <ul className="space-y-1.5">
               {pending.data?.slice(0, 5).map((p) => (
                 <li key={p.id}>
-                  <Link href={f.href("/campaigns", undefined, { keepAd: false })} className="block rounded-lg border bg-card p-2.5 text-sm shadow-sm transition hover:border-border-strong">
+                  <Link href={f.href("/campaigns", undefined, { keepAd: false })} className="block rounded-lg border bg-card p-2.5 text-sm transition hover:border-border-strong">
                     <span className="line-clamp-2 font-medium leading-snug">{p.title}</span>
                     <span className="mt-1 block text-xs text-accent-text tabular-nums">{p.lost_per_day < 1 ? AGENT.lessThan(money(1, currency)) : AGENT.perDay(money(p.lost_per_day, currency))}</span>
                   </Link>
@@ -185,7 +185,7 @@ export function AgentView() {
               )}
               <div className="w-full text-left">{box(true)}</div>
               <div className="flex flex-wrap justify-center gap-2">
-                {!off && sug.map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-full border bg-card px-3.5 py-1.5 text-sm text-muted-foreground shadow-sm transition hover:border-border-strong hover:text-foreground">{s}</button>)}
+                {!off && sug.map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-full border bg-card px-3.5 py-1.5 text-sm text-muted-foreground transition hover:border-border-strong hover:text-foreground">{s}</button>)}
               </div>
               {chips}
             </div>

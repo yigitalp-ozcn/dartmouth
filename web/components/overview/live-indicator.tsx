@@ -1,4 +1,5 @@
 "use client";
+import { UI } from "@/lib/copy";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -16,12 +17,11 @@ export function LiveIndicator() {
   const [open, setOpen] = useState(false);
   const d = live.data;
   if (!d) return null;
-  const text = d.count === 0 ? "Şu an sitede kimse yok"
-    : `Şu an sitede: ${int(d.count)} kişi${d.from_meta ? ` (${ofThem(d.from_meta)} Meta reklamından)` : ""}`;
+  const text = d.count === 0 ? UI.live.nobody : UI.live.now(int(d.count), d.from_meta ? ofThem(d.from_meta) : null);
   return (
     <>
       <button type="button" data-testid="live-indicator" onClick={() => setOpen(true)}
-        className="inline-flex min-h-8 max-w-full items-center gap-2 rounded-lg border bg-card px-2.5 py-1 text-left text-sm shadow-xs transition hover:border-border-strong">
+        className="inline-flex min-h-8 max-w-full items-center gap-2 rounded-lg border bg-card px-2.5 py-1 text-left text-sm transition hover:border-border-strong">
         <span className={cn("relative flex size-2 shrink-0", d.count === 0 && "opacity-60")}>
           {d.count > 0 && <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-60" />}
           <span className={cn("relative inline-flex size-2 rounded-full", d.count > 0 ? "bg-accent" : "bg-muted-foreground")} />
@@ -31,11 +31,11 @@ export function LiveIndicator() {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" data-testid="live-sheet" className="w-full gap-0 sm:max-w-md">
           <SheetHeader className="border-b pr-12">
-            <SheetTitle>Şu an sitede</SheetTitle>
-            <SheetDescription>Son 5 dakikada olay gönderen ziyaretler. Tarih aralığından bağımsızdır; 10 saniyede bir yenilenir.</SheetDescription>
+            <SheetTitle>{UI.live.title}</SheetTitle>
+            <SheetDescription>{UI.live.body}</SheetDescription>
           </SheetHeader>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {d.rows.length === 0 && <p className="px-4 py-10 text-center text-sm text-muted-foreground">Şu an sitede kimse yok.</p>}
+            {d.rows.length === 0 && <p className="px-4 py-10 text-center text-sm text-muted-foreground">{UI.live.nobodyDot}</p>}
             <ul className="divide-y">
               {d.rows.map((r) => (
                 <li key={r.session_id}>

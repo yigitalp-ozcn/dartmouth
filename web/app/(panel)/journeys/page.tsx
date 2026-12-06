@@ -10,15 +10,15 @@ import { CardSkeleton, EmptyState, ErrorState } from "@/components/states";
 import { useJourneys } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { int, pct } from "@/lib/format";
-import { PAGES } from "@/lib/copy";
+import { JOURNEYS, PAGES } from "@/lib/copy";
 import { CHART_CONVERTED, CHART_OTHER, CHART_SERIES } from "@/lib/chart-colors";
 import { cn } from "@/lib/utils";
 import type { JourneyLevel, JourneyNode, Journeys } from "@/lib/types";
 
-const LEVELS: { v: JourneyLevel; label: string }[] = [{ v: "source", label: "Kaynak" }, { v: "campaign", label: "Kampanya" }, { v: "ad", label: "Reklam" }];
-const COLUMNS = ["İlk temas", "Son temas", "Sonuç"];
+const LEVELS: { v: JourneyLevel; label: string }[] = (["source", "campaign", "ad"] as JourneyLevel[]).map((v) => ({ v, label: JOURNEYS.levels[v as keyof typeof JOURNEYS.levels] }));
+const COLUMNS = JOURNEYS.columns;
 const COLORS = CHART_SERIES;
-const nodeLine = (n: JourneyNode) => `${int(n.visitors)} kişi · ${n.rate === null ? "—" : pct(n.rate)} · ${int(n.conversions)} dönüşüm`;
+const nodeLine = (n: JourneyNode) => JOURNEYS.node(int(n.visitors), n.rate === null ? "—" : pct(n.rate), int(n.conversions));
 
 function color(n: JourneyNode, order: Map<string, number>) {
   if (n.id === "outcome:converted") return CHART_CONVERTED;
@@ -47,11 +47,13 @@ function Chart({ data, onOpen }: { data: Journeys; onOpen: (n: JourneyNode) => v
     const cy = p.y + p.height / 2;
     return (
       <Layer>
-        <g data-testid="journey-node" data-node={n.id} role="button" aria-label={`${n.label}: ${nodeLine(n)}`} className="cursor-pointer"
-          opacity={n.low_data ? 0.55 : 1} onClick={() => onOpen(n)}>
+        <g data-testid="journey-node" data-node={n.id} role="button" tabIndex={0} aria-label={`${n.label}: ${nodeLine(n)}`}
+          className="cursor-pointer outline-none focus-visible:[&>path]:stroke-foreground focus-visible:[&>path]:stroke-2"
+          opacity={n.low_data ? 0.55 : 1} onClick={() => onOpen(n)}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(n); } }}>
           <Rectangle x={p.x} y={p.y} width={p.width} height={Math.max(p.height, 2)} fill={color(n, order)} radius={2} />
           <text x={tx} y={cy - 4} textAnchor={left ? "end" : "start"} className="fill-foreground text-[12px] font-medium"
-            stroke="var(--card)" strokeWidth={4} paintOrder="stroke">{n.label}{n.low_data ? " · Az veri" : ""}</text>
+            stroke="var(--card)" strokeWidth={4} paintOrder="stroke">{n.label}{n.low_data ? JOURNEYS.lowData : ""}</text>
           <text x={tx} y={cy + 11} textAnchor={left ? "end" : "start"} className="fill-muted-foreground text-[11px] tabular-nums"
             stroke="var(--card)" strokeWidth={4} paintOrder="stroke">{nodeLine(n)}</text>
         </g>
@@ -64,7 +66,7 @@ function Chart({ data, onOpen }: { data: Journeys; onOpen: (n: JourneyNode) => v
       <ResponsiveContainer width="100%" height="100%">
         <Sankey data={{ nodes, links }} nodeWidth={12} nodePadding={26} iterations={64} margin={{ top: 8, bottom: 8, left: 220, right: 230 }}
           link={{ stroke: "var(--chart-1)", strokeOpacity: 0.25 }} node={Node as never}>
-          <RTooltip formatter={(v) => `${int(Number(v))} kişi`} contentStyle={{ borderRadius: 8, fontSize: 12, border: "1px solid var(--border)", background: "var(--popover)", color: "var(--popover-foreground)" }} />
+          <RTooltip formatter={(v) => JOURNEYS.people(int(Number(v)))} contentStyle={{ borderRadius: 8, fontSize: 12, border: "1px solid var(--border)", background: "var(--popover)", color: "var(--popover-foreground)" }} />
         </Sankey>
       </ResponsiveContainer>
     </div>
@@ -85,33 +87,33 @@ export default function JourneysPage() {
     <PageFrame routeKey="/journeys">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
-          <div role="group" aria-label="Düzey" className="inline-flex rounded-lg bg-muted p-0.5">
+          <div role="group" aria-label={JOURNEYS.level} className="inline-flex rounded-lg bg-muted p-0.5">
             {LEVELS.map((l) => (
               <button key={l.v} type="button" aria-pressed={level === l.v} onClick={() => router.replace(f.href("/journeys", { level: l.v === "source" ? null : l.v }), { scroll: false })}
-                className={cn("rounded-md px-3 py-1 text-sm transition", level === l.v ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}>{l.label}</button>
+                className={cn("rounded-md px-3 py-1 text-sm transition", level === l.v ? "bg-background font-medium" : "text-muted-foreground hover:text-foreground")}>{l.label}</button>
             ))}
           </div>
-          {d?.goal && <span className="text-sm text-muted-foreground">Hedef: <span className="font-medium text-foreground">{d.goal.name}</span></span>}
-          {d && <span className="ml-auto text-sm tabular-nums text-muted-foreground">{int(d.total_visitors)} ziyaretçi · {int(d.converted)} dönüştü</span>}
+          {d?.goal && <span className="text-sm text-muted-foreground">{JOURNEYS.goal} <span className="font-medium text-foreground">{d.goal.name}</span></span>}
+          {d && <span className="ml-auto text-sm tabular-nums text-muted-foreground">{JOURNEYS.totals(int(d.total_visitors), int(d.converted))}</span>}
         </div>
         {f.siteObj?.consent_mode !== "daily" && <AlertBox tone="info" icon={<Info />} data-testid="journey-note" className="text-muted-foreground">
-          Aynı kişinin farklı günlerdeki ziyaretleri birleştirilir. Ziyaretçi kimliği tarayıcıda saklanır; farklı cihazlar ayrı kişi sayılır.
+          {JOURNEYS.note}
         </AlertBox>}
         {warn && (
           <AlertBox tone="warning" icon={<TriangleAlert />} data-testid="cross-day-warning">
-            {warn} (Ayarlar &gt; Gizlilik &gt; Onay modu)
+            {warn} {JOURNEYS.settingsPath}
           </AlertBox>
         )}
         {q.isLoading && <CardSkeleton className="h-96" />}
         {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
         {d && d.total_visitors === 0 && <EmptyState title={PAGES["/journeys"].empty.title} body={PAGES["/journeys"].empty.body} className="py-12" />}
         {d && d.total_visitors > 0 && (
-          <section className="rounded-xl border bg-card p-4 shadow-sm">
+          <section className="rounded-xl border bg-card p-4">
             <div className="mb-1 grid grid-cols-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {COLUMNS.map((c, i) => <span key={c} className={cn(i === 0 ? "pl-[150px]" : i === 1 ? "text-center" : "pr-[60px] text-right")}>{c}</span>)}
             </div>
             <Chart data={d} onOpen={open} />
-            <p className="mt-2 text-xs text-muted-foreground">Çizgi kalınlığı ziyaretçi sayısıdır. Bir düğüme tıklayınca o ziyaretçilerin oturumları açılır. Payı %3&apos;ün altındaki kanallar “Diğer” altında birleşir.</p>
+            <p className="mt-2 text-xs text-muted-foreground">{JOURNEYS.legend}</p>
           </section>
         )}
       </div>

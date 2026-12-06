@@ -167,6 +167,7 @@ def overview(f: Filters) -> dict:
                        "partial_today": partial, "as_of": iso(f.as_of)},
             "timezone": f.tz, "low_data": low(cur["sessions"]),
             "recording_rate": round(ratio(cur["playable"], cur["sessions"]), 4) if cur["sessions"] else None,
+            "recorded_sessions": int(cur["playable"] or 0),
             "goal": {"id": goal["id"], "name": goal["name"]} if goal else None,
             "goals": [{"id": g["id"], "name": g["name"], "value": cur[f"g{g['id']}"],
                        "prev": prv[f"g{g['id']}"], "delta_pct": delta(cur[f"g{g['id']}"], prv[f"g{g['id']}"]),

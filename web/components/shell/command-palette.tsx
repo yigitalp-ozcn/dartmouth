@@ -6,7 +6,7 @@ import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, Comma
 import { Button } from "@/components/ui/button";
 import { useCampaigns } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
-import { NAV, T } from "@/lib/copy";
+import { NAV, T, UI } from "@/lib/copy";
 
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
@@ -29,7 +29,7 @@ export function CommandPalette() {
         <span className="flex items-center gap-2"><Search aria-hidden strokeWidth={1.5} className="size-3.5" />{T.search}</span>
         <kbd className="rounded-md border bg-muted px-1.5 font-mono text-[10px] font-medium">⌘K</kbd>
       </Button>
-      <CommandDialog open={open} onOpenChange={setOpen} title="Hızlı arama" description={T.searchPlaceholder}>
+      <CommandDialog open={open} onOpenChange={setOpen} title={UI.quickSearch} description={T.searchPlaceholder}>
         <Command>
         <CommandInput value={q} onValueChange={setQ} placeholder={T.searchPlaceholder} />
         <CommandList>

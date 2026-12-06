@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { int, pct } from "@/lib/format";
 import type { Compare, CompareMetric } from "@/lib/types";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { T } from "@/lib/copy";
+import { T, UI, UI2 } from "@/lib/copy";
 import { LowDataMark } from "@/components/rate-cell";
 
 type Cell = { goal_sessions: number; sessions: number; rate: number; visitors?: number; events?: number; value?: number; low_data?: boolean;
@@ -33,13 +33,13 @@ export function HeatTable({ data, metric, rowLabel, colLabel, onCell, whyFor }: 
   const bg = (v: number) => `color-mix(in oklab, var(--accent) ${Math.round(6 + 34 * Math.min(1, v / max))}%, var(--card))`;
 
   return (
-    <div className="overflow-auto rounded-xl border bg-card shadow-sm">
+    <div className="overflow-auto rounded-xl border bg-card">
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
             <th className="sticky left-0 z-10 bg-card p-3 text-left text-xs font-medium text-muted-foreground">{rowLabel} ↓ · {colLabel} →</th>
             {data.cols.map((c) => <th key={c.key} className="min-w-32 p-3 text-center text-xs font-medium text-foreground">{c.label}</th>)}
-            <th className="min-w-28 border-l p-3 text-center text-xs font-medium text-muted-foreground">Toplam</th>
+            <th className="min-w-28 border-l p-3 text-center text-xs font-medium text-muted-foreground">{UI2.total}</th>
           </tr>
         </thead>
         <tbody>
@@ -67,7 +67,7 @@ export function HeatTable({ data, metric, rowLabel, colLabel, onCell, whyFor }: 
                 return (
                   <td key={c.key} className="group/cell relative border-t p-1.5">
                     {whyFor && !cell.low_data && cell.sessions > 0 && (
-                      <span className="absolute right-2 top-2 z-10 rounded-md bg-card/90 opacity-0 shadow-sm transition group-hover/cell:opacity-100 focus-within:opacity-100">{whyFor(r, c, m.big)}</span>
+                      <span className="absolute right-2 top-2 z-10 rounded-md bg-card/90 opacity-0 transition group-hover/cell:opacity-100 focus-within:opacity-100">{whyFor(r, c, m.big)}</span>
                     )}
                     {cell.low_data
                       ? <Tooltip><TooltipTrigger render={<div />}>{body}</TooltipTrigger><TooltipContent>{T.lowDataTip}</TooltipContent></Tooltip>
@@ -80,7 +80,7 @@ export function HeatTable({ data, metric, rowLabel, colLabel, onCell, whyFor }: 
             </tr>
           ))}
           <tr>
-            <th className="sticky left-0 z-10 border-t bg-card p-3 text-left text-xs font-medium text-muted-foreground">Toplam</th>
+            <th className="sticky left-0 z-10 border-t bg-card p-3 text-left text-xs font-medium text-muted-foreground">{UI2.total}</th>
             {data.cols.map((c) => <td key={c.key} className="border-t p-1.5"><Total t={ct.get(c.key)} metric={metric} /></td>)}
             <td data-testid="compare-grand-total" className="border-l border-t p-1.5"><Total t={data.total as Cell} metric={metric} /></td>
           </tr>
@@ -103,7 +103,7 @@ export function HeatLegend({ metric }: { metric: CompareMetric }) {
       <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
         <span className="inline-flex items-center gap-2">
           <span className="h-2.5 w-24 rounded-sm" style={{ background: "linear-gradient(90deg, color-mix(in oklab, var(--accent) 6%, var(--card)), color-mix(in oklab, var(--accent) 40%, var(--card)))" }} />
-          {metric === "conversion" ? T.compareLegendScale : metric === "reach" ? T.compareLegendReach : "Renk: değer, açıktan koyuya artar."}
+          {metric === "conversion" ? T.compareLegendScale : metric === "reach" ? T.compareLegendReach : UI.compareLegendValue}
         </span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm bg-muted opacity-60" /><LowDataMark />{T.compareLegendLow}</span>
         {(metric === "conversion" || metric === "reach") && <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-4 rounded-sm ring-[1.5px] ring-danger" />{T.compareLegendBelow}</span>}

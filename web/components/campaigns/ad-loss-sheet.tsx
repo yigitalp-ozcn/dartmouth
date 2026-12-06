@@ -44,7 +44,8 @@ export function AdLossSheet({ ad, days, currency, costOk, sessionsHref, onClose 
               <ol className="space-y-2">
                 <Step n={1} label={INSIGHTS.sheetSessions} value={int(ad.sessions)} />
                 <Step n={2} label={INSIGHTS.sheetGoals} value={int(ad.goal_sessions)} />
-                <Step n={3} label={INSIGHTS.sheetBaseline} value={pct(ad.baseline_cvr, 2)} />
+                <Step n={3} label={INSIGHTS.sheetBaseline} value={pct(ad.baseline_cvr, 2)}
+                  hint={ad.baseline_cvr !== null ? INSIGHTS.baselineOf(int(ad.baseline_goals), int(ad.baseline_sessions)) : undefined} />
                 <Step n={4} label={INSIGHTS.sheetExpected} value={dec(ad.expected_goals)}
                   hint={ad.baseline_cvr !== null ? INSIGHTS.sheetExpectedHint(int(ad.sessions), pct(ad.baseline_cvr, 2)) : undefined} />
                 <Step n={5} label={INSIGHTS.sheetSpend} value={money(ad.spend, currency)} />

@@ -1,4 +1,5 @@
 "use client";
+import { UI } from "@/lib/copy";
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,6 @@ export function CopyButton({ text, label = "Kopyala" }: { text: string; label?: 
         const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove();
       }
       setOk(true); setTimeout(() => setOk(false), 1800);
-    }}>{ok ? <Check /> : <Copy />}{ok ? "Kopyalandı" : label}</Button>
+    }}>{ok ? <Check /> : <Copy />}{ok ? UI.copied : label}</Button>
   );
 }

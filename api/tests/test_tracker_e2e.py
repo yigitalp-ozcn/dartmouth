@@ -276,3 +276,54 @@ def test_without_config_the_page_uses_daily():
         flush_now(page)
         assert wait_for(page, lambda: len(reqs) > 0)
         browser.close()
+
+
+# ---------------- recording privacy (api.md "Ingestion": rrweb masking, pc-block, ask_first) ----------------
+MASKED = "MASKED-PERSONAL-TEXT-42"
+BLOCKED = "BLOCKED-WIDGET-TEXT-77"
+VISIBLE = "VISIBLE-HEADLINE-TEXT"
+PRIVACY_PAGE = f"""<!doctype html><html><head><script defer src='/t.js' data-site='demo'></script></head><body>
+  <h1>{VISIBLE}</h1>
+  <p data-pc-mask>{MASKED}</p>
+  <div class='pc-block'><span>{BLOCKED}</span></div>
+  <a href='mailto:someone@example.com'>someone@example.com</a>
+</body></html>"""
+
+
+def _privacy_page(p, mode):
+    browser, context, page, _ = _mode_page(p, mode)
+    records = []
+    page.on("request", lambda r: records.append(body_of(r)) if r.method == "POST" and r.url.endswith("/record") else None)
+    url = URL + "/privacy-fixture"
+    page.route(url, lambda route: route.fulfill(content_type="text/html", body=PRIVACY_PAGE))
+    page.goto(url)
+    page.wait_for_function("window.postclick && window.postclick.visitorId()")
+    return browser, page, records
+
+
+def test_ask_first_sends_no_recording_before_consent_and_one_after():
+    with sync_playwright() as p:
+        browser, page, records = _privacy_page(p, "ask_first")
+        page.wait_for_timeout(1500)
+        flush_now(page)
+        page.wait_for_timeout(1500)
+        assert records == []                                    # no rrweb before consent
+        page.evaluate("window.postclick.consent(true)")
+        page.wait_for_timeout(500)
+        flush_now(page)
+        assert wait_for(page, lambda: len(records) > 0)
+        assert VISIBLE in "".join(records)                      # the snapshot really was recorded
+        browser.close()
+
+
+def test_recording_masks_pc_mask_and_blocks_pc_block():
+    with sync_playwright() as p:
+        browser, page, records = _privacy_page(p, "persistent")
+        page.wait_for_timeout(800)
+        flush_now(page)
+        assert wait_for(page, lambda: VISIBLE in "".join(records))
+        allrec = "".join(records)
+        assert MASKED not in allrec                              # [data-pc-mask] text masked
+        assert BLOCKED not in allrec                             # .pc-block subtree not recorded
+        assert "someone@example.com" not in allrec               # mailto: text masked
+        browser.close()

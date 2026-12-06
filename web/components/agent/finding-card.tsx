@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Check, PlayCircle, X, Lightbulb } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { AGENT, T } from "@/lib/copy";
+import { AGENT, T, UI } from "@/lib/copy";
 import { clock, deviceLabel, int, money, pct } from "@/lib/format";
 import { useFindingAction } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
@@ -12,7 +12,7 @@ import type { Finding } from "@/lib/types";
 export function pText(p: number) {
   if (p === null || p === undefined) return "";
   const s = p < 0.001 ? "p<0,001" : `p=${p.toLocaleString("tr-TR", { maximumFractionDigits: 3 })}`;
-  return p < 0.05 ? `istatistiksel olarak anlamlı (${s})` : `istatistiksel olarak anlamlı değil (${s})`;
+  return p < 0.05 ? UI.significant(s) : UI.notSignificant(s);
 }
 
 /** Large finding card used inside the agent conversation. */
@@ -24,7 +24,7 @@ export function FindingCard({ finding, currency, className }: { finding: Finding
   const lost = finding.lost_per_day;
   const firstLive = finding.evidence.find((e) => !e.deleted);
   return (
-    <div className={cn("overflow-hidden rounded-xl border bg-card shadow-sm", className)}>
+    <div className={cn("overflow-hidden rounded-xl border bg-card", className)}>
       <div className="flex items-start justify-between gap-4 p-5">
         <div className="min-w-0">
           <div className="text-xs font-medium text-muted-foreground">{finding.ad_name}{finding.device ? ` · ${deviceLabel(finding.device)}` : ""}</div>

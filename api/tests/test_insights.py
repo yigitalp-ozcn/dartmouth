@@ -31,14 +31,14 @@ def test_three_ads_hand_computed():
     # B: others = A+C = 10 / 500 = 0.02; expected 4.0 < 12 actual -> 0
     # C: others = A+B = 20 / 600 = 0.033333; expected 3.3333; lost 400 x (1 - 2/3.3333) = 160.00
     r = q.compute_losses([ad("A", 1000, 400, 8), ad("B", 600, 200, 12), ad("C", 400, 100, 2)], days=10)
-    assert q.insights.public(r["A"]) == {"baseline_cvr": 0.0467, "expected_goals": 18.67, "lost_money": 571.43,
+    assert q.insights.public(r["A"]) == {"baseline_cvr": 0.0467, "baseline_goals": 14, "baseline_sessions": 300, "expected_goals": 18.67, "lost_money": 571.43,
                                          "lost_per_day": 57.14, "loss_status": "ok"}
-    assert q.insights.public(r["B"]) == {"baseline_cvr": 0.02, "expected_goals": 4.0, "lost_money": 0.0,
+    assert q.insights.public(r["B"]) == {"baseline_cvr": 0.02, "baseline_goals": 10, "baseline_sessions": 500, "expected_goals": 4.0, "lost_money": 0.0,
                                          "lost_per_day": 0.0, "loss_status": "ok"}
-    assert q.insights.public(r["C"]) == {"baseline_cvr": 0.0333, "expected_goals": 3.33, "lost_money": 160.0,
+    assert q.insights.public(r["C"]) == {"baseline_cvr": 0.0333, "baseline_goals": 20, "baseline_sessions": 600, "expected_goals": 3.33, "lost_money": 160.0,
                                          "lost_per_day": 16.0, "loss_status": "ok"}
     tot = q.roll_up(list(r.values()))
-    assert tot == {"baseline_cvr": round(22 / 700, 4), "expected_goals": 26.0, "lost_money": 731.43,
+    assert tot == {"baseline_cvr": round(22 / 700, 4), "baseline_goals": 22, "baseline_sessions": 700, "expected_goals": 26.0, "lost_money": 731.43,
                    "lost_per_day": 73.14, "loss_status": "ok", "loss_partial": False}
 
 

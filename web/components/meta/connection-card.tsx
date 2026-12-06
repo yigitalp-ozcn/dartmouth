@@ -8,7 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { CardSkeleton, ErrorState } from "@/components/states";
 import { metaConnectUrl, useMetaAccounts, useMetaMutations, useMetaStatus, useSites } from "@/lib/api";
-import { META } from "@/lib/copy";
+import { META, UI } from "@/lib/copy";
 import { dateTime } from "@/lib/format";
 import { AlertBox, type AlertTone } from "@/components/alert-box";
 
@@ -71,7 +71,7 @@ export function MetaConnectionCard({ siteId, ret = "settings" }: { siteId: strin
   const running = s!.sync_running || m.sync.isPending;
 
   return (
-    <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
+    <section className="space-y-4 rounded-xl border bg-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold">{META.title}
@@ -89,7 +89,7 @@ export function MetaConnectionCard({ siteId, ret = "settings" }: { siteId: strin
       {urlError && <Notice tone="warn">{META.errors[urlError] ?? META.errors.exchange}</Notice>}
       {justConnected && s!.connected && !urlError && <Notice tone="ok">{META.connectedToast}</Notice>}
       {isSample && <Notice tone="info">{META.sampleBody}</Notice>}
-      {sampleNotice && <Notice tone="info">Bu örnek sitedir, gerçek hesabını kendi sitende bağla.</Notice>}
+      {sampleNotice && <Notice tone="info">{UI.sampleNotice}</Notice>}
       {s!.token_warning && <Notice tone="warn">{s!.token_warning}</Notice>}
       {s!.last_error && <Notice tone="warn"><b className="font-medium">{META.lastError}:</b> {s!.last_error}</Notice>}
       {m.sync.isError && <Notice tone="warn">{META.syncError} {(m.sync.error as Error).message}</Notice>}

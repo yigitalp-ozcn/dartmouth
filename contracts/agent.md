@@ -28,7 +28,7 @@ A **free LangChain agent**: the model decides which tools to call, in what order
 | `query(spec)` | POST /api/query result; a spec with `measures` runs report query v2 (rows with labels, values, sessions, low_data; at most 30 rows) |
 | `draft_action(ad_id, rule, title?, detail?, action?)` | re-validates and re-tests the rule; writes a pending finding only if it passes; model text is kept only if every number in it is verified, otherwise the template |
 
-Tools never raise: errors return as `{"error": …}` so the model can correct itself. Outputs are JSON, at most 7000 characters.
+Tools never raise: errors return as `{"error": …}` so the model can correct itself. Outputs are JSON, at most 7000 characters. A longer output is never cut mid-JSON: its longest lists are shortened (halved until it fits) and `"truncated": true` is added.
 
 **Ads and money:** `tools.ad_table(filters)` is the only ad source. It reads the Meta tree (`q.meta_campaigns`, the `meta_*` tables) whose loss fields come from `app.query.insights.compute_losses`, so the agent states exactly what Kampanyalar shows. The prototype's `ads` / `ad_insights` tables no longer exist.
 
@@ -36,7 +36,7 @@ Tools never raise: errors return as `{"error": …}` so the model can correct it
 Role (analyst of Meta ad visitors' post-click behaviour); context (site, period, currency, current page, its filters and view, the lost-money and `loss_status` definitions); for “why did this number change” questions start with `get_overview` (or the screen's own tool) and compare with the previous period; with low data or zero sessions say so and do not guess; a method for "why does this ad not sell" (metrics and weakest step → device gap → dropped vs passing sessions → read 6–10 timelines → measurable rule with valid event names → `compare_cohorts` → `draft_action` if it passes, otherwise another hypothesis, at most 3); for money questions start with `get_ad_metrics`; hard rules: no number that a tool did not return and no own arithmetic, the no-data sentence when nothing is `ok`, cite session ids, Turkish, at most 6 sentences, end with one next action, never present a failed hypothesis as a finding.
 
 ## Number guard (final answer)
-Every number in the answer must appear in a tool result of this run or in the user's question (plus 0–10 and the period length). Otherwise one correction call ("these numbers did not come from a tool …") is made; if it still fails, the answer is replaced by the created finding's title and action, or by a safe sentence without numbers.
+Every number in the answer must appear in a tool result of this run (plus 0–10 and the period length); such a number is verified. A number in the user's question is a **user claim**, not a fact: it is verified only if a tool also returned it. The answer may repeat a claim-only number only with its source next to it (within about 30 characters, e.g. "sorduğun %90", "dediğin 120"); a bare repetition counts as unverified. Example: "Neden %90 düştü?" while the tool says 18 → the answer must not confirm %90; "Sorduğun %90 değil; düşüş %18" passes. Otherwise one correction call ("these numbers did not come from a tool …") is made; if it still fails, the answer is replaced by the created finding's title and action, or by a safe sentence without numbers.
 
 ## Privacy: what reaches the model
 Visitor data is masked before it reaches the LLM provider (`agent/redact.py`); the database, the SSE stream and the panel keep the raw values.

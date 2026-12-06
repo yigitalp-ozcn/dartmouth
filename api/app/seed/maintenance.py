@@ -19,7 +19,9 @@ VERSION = 1
 
 
 def lock_tables(c):
+    from ..query.privacy import site_lock
     c.execute("SET LOCAL lock_timeout='10s'")
+    site_lock(c, SITE)  # never interleaves with a retention batch of the sample site
     c.execute("LOCK TABLE " + ",".join(TABLES) + " IN SHARE ROW EXCLUSIVE MODE")
 
 

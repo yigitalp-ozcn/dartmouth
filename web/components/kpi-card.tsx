@@ -26,7 +26,7 @@ export function KpiCard({ label, value, delta, deltaPp, prev, invert, selected, 
     >
       <div className="flex min-h-5 items-start justify-between gap-2"><Eyebrow>{label}</Eyebrow>{!onClick && action}</div>
       <div className="mt-2.5 text-[36px] font-normal tabular-nums leading-[1.05] tracking-[-0.03em]">{value}</div>
-      {base && <div className="mt-1 text-[11px] tabular-nums text-muted-foreground">{base}</div>}
+      {base && <div data-testid="kpi-base" className="mt-1 text-[11px] tabular-nums text-muted-foreground">{base}</div>}
       {deltaPp !== undefined
         ? <div className="mt-2"><DeltaBadge pp={deltaPp} prev={prev} invert={invert} /></div>
         : delta !== undefined && <div className="mt-2"><DeltaBadge pct={delta} prev={prev} invert={invert} caption /></div>}

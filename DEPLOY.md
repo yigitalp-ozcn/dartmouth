@@ -3,7 +3,7 @@
 Uygulama üç servisten oluşur: `db` (Postgres 16), `api` (FastAPI, takip kodu, toplama, demo mağaza) ve `web` (Next.js panel). Dışarıya yalnızca `web:3000` açılır. `/api/*`, `/t.js`, `/t-config`, `/collect`, `/record`, `/store/*` ve `/health` istekleri `web` üzerinden `api`'ye iletilir, böylece her şey tek alan adında çalışır.
 
 ## 1. Kaynağı oluştur
-1. Coolify'da **New Resource → Docker Compose** seç, repoyu bağla, dalı `core-analytics` yap.
+1. Coolify'da **New Resource → Docker Compose** seç, repoyu bağla, dalı **`main`** yap. Deploy dalı `main`dir; özellik dalları (ör. `feature/final`) onaydan sonra `main`e birleştirilir ve Coolify webhook'u o push ile deploy eder.
 2. Compose dosyası `docker-compose.yml`, build context kök dizindir; başka ayar gerekmez.
 3. **Domains** bölümünde alan adını yalnızca `web` servisine ve **3000** portuna ver (ör. `https://analytics.ornek.com`). `api` ve `db` servislerine alan adı verme.
 
@@ -13,13 +13,24 @@ Uygulama üç servisten oluşur: `db` (Postgres 16), `api` (FastAPI, takip kodu,
 | `POSTGRES_PASSWORD` | Uzun, rastgele bir parola |
 | `PUBLIC_API_URL` | `https://analytics.ornek.com`: takip kodu bu adresten yüklenir, mutlaka `https` olmalı |
 | `WEB_ORIGINS` | `https://analytics.ornek.com`: `/api/*` yalnızca bu adrese açıktır |
-| `PANEL_PASSWORD` | Panel ve `/api/*` için şifre; boş bırakılırsa panel herkese açıktır |
+| `PANEL_PASSWORD` | Panel ve `/api/*` için şifre. **Production'da zorunlu:** `ENV=production` ise ya da `PUBLIC_API_URL` localhost dışı bir adresse ve şifre boşsa API açılmaz (`PANEL_PASSWORD boş` hatası) ve web 503 döner. Yalnız yerel geliştirmede boş bırakılabilir. |
+| `ENV` | İsteğe bağlı. `production` yazılırsa adres ne olursa olsun production kuralları uygulanır. |
+| `SOURCE_COMMIT` | Coolify bunu kendisi doldurur (gerekirse **Include Source Commit in Build** ayarını aç); `/health` cevabındaki `commit` alanı buradan gelir. |
 | `ENABLE_DEMO_SITE` | İsteğe bağlı. `1` olursa API açılışta boş `demo` örnek site satırını oluşturur. Varsayılan kapalı: ilk ziyaret onboarding akışına (`/setup`) gider. |
 
 Meta reklam hesabı bağlantısı için `META_*` ve `TOKEN_ENCRYPTION_KEY` değişkenleri gerekir; adım adım liste `META.md`'de. Başka değişken gerekmez. `DATABASE_URL`, `DATA_DIR`, `STORE_URL` ve `INTERNAL_API_URL` compose içinde ayarlı.
 
 ## 3. Deploy
 **Deploy**'a bas. İlk build Chromium indirdiği için birkaç dakika sürer. Sağlık kontrolleri: `api` için `/health`, `web` için de `/health` (web üzerinden api'ye gider). İkisi de yeşil olunca panel açılır.
+
+Hangi sürümün canlıda olduğunu görmek için:
+
+```sh
+curl https://analytics.ornek.com/health
+# {"status":"ok","commit":"<git commit>"}
+```
+
+`commit` `unknown` görünüyorsa `SOURCE_COMMIT` build'e geçmiyordur; yukarıdaki ayarı kontrol et.
 
 Kalıcı veri iki volume'da durur; silinmemeleri gerekir:
 - `pgdata`: veritabanı

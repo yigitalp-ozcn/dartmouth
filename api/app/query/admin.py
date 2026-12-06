@@ -11,7 +11,7 @@ from ..db import conn, fetchall, fetchone
 from .core import forget_site_tz, iso
 from .insights import default_meta_action_type
 
-DEFAULT_STEPS = [(0, "landing", "İniş", "session", None), (1, "product", "Ürün", "event", "view_item"),
+DEFAULT_STEPS = [(0, "landing", "Giriş", "session", None), (1, "product", "Ürün", "event", "view_item"),
                  (2, "cart", "Sepet", "event", "add_to_cart"), (3, "checkout", "Ödeme", "event", "begin_checkout"),
                  (4, "purchase", "Satın alma", "event", "purchase")]
 
@@ -31,6 +31,8 @@ def _site(r: dict) -> dict:
             "timezone": r["timezone"], "is_sample": r["is_sample"], "first_event_at": iso(r["first_event_at"]),
             "automatic_domains": automatic_domains(r["id"]),
             "rejected_count": r["rejected_count"], "rejected_last_at": iso(r["rejected_last_at"]),
+            "rejected_host_mismatch": r.get("rejected_host_mismatch", 0), "rejected_foreign_id": r.get("rejected_foreign_id", 0),
+            "rate_limited_count": r.get("rate_limited_count", 0),
             "consent_mode": r["consent_mode"], "consent_mode_changed_at": iso(r["consent_mode_changed_at"]),
             "retention_days": r["retention_days"], "recording_retention_days": r["recording_retention_days"],
             "url": r.get("url"), "profile": r.get("profile"), "install_method": r.get("install_method")}
@@ -284,8 +286,8 @@ def create_goal(site: str, name: str, kind: str, match: str, is_primary: bool = 
     return _goal(r)
 
 
-def update_goal(goal_id: int, site: str | None = None, meta_action_type=UNSET, **kw) -> dict | None:
-    cur = fetchone("SELECT * FROM goals WHERE id=%(i)s AND (%(s)s::text IS NULL OR site_id=%(s)s)",
+def update_goal(goal_id: int, site: str, meta_action_type=UNSET, **kw) -> dict | None:
+    cur = fetchone("SELECT * FROM goals WHERE id=%(i)s AND site_id=%(s)s",
                    {"i": goal_id, "s": site})
     if not cur:
         return None
@@ -301,8 +303,8 @@ def update_goal(goal_id: int, site: str | None = None, meta_action_type=UNSET, *
     return _goal(r)
 
 
-def delete_goal(goal_id: int, site: str | None = None) -> bool:
-    return fetchone("DELETE FROM goals WHERE id=%(i)s AND (%(s)s::text IS NULL OR site_id=%(s)s) RETURNING id",
+def delete_goal(goal_id: int, site: str) -> bool:
+    return fetchone("DELETE FROM goals WHERE id=%(i)s AND site_id=%(s)s RETURNING id",
                     {"i": goal_id, "s": site}) is not None
 
 
@@ -320,5 +322,6 @@ def create_report(site: str, name: str, spec: dict) -> dict:
                          "RETURNING *", {"s": site, "n": name, "sp": json.dumps(spec)}))
 
 
-def delete_report(rid: int) -> bool:
-    return fetchone("DELETE FROM saved_reports WHERE id=%(i)s RETURNING id", {"i": rid}) is not None
+def delete_report(rid: int, site: str) -> bool:
+    return fetchone("DELETE FROM saved_reports WHERE id=%(i)s AND site_id=%(s)s RETURNING id",
+                    {"i": rid, "s": site}) is not None

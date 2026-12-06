@@ -228,6 +228,28 @@ def numbers_ok(text: str, allowed: set[float]) -> bool:
     return True
 
 
+# A number taken only from the user's question is a claim: it may be repeated only with its source next to it.
+CLAIM_SOURCE = re.compile(r"(sordu|sorduğ|dedi|dediğ|belirtti|belirttiğ|iddia|yazdı|yazdığ|söyledi|söylediğ|bahsetti|"
+                          r"bahsettiğ|verdiğin|ilettiğ)", re.I)
+CLAIM_WINDOW = 30
+
+
+def unverified_numbers(text: str, allowed: set[float], claims: set[float] = frozenset()) -> list[str]:
+    """Numbers in `text` that are neither verified (`allowed`, from tools) nor a user claim (`claims`, from the
+    question) cited with its source within CLAIM_WINDOW characters ("sorduğun %90"). agent.md "Number guard"."""
+    bad = []
+    for m in _NUM.finditer(text or ""):
+        tok = m.group(0)
+        if numbers_ok(tok, allowed):
+            continue
+        if claims and numbers_ok(tok, set(claims)):
+            window = text[max(0, m.start() - CLAIM_WINDOW):m.end() + CLAIM_WINDOW]
+            if CLAIM_SOURCE.search(window):
+                continue
+        bad.append(tok)
+    return bad
+
+
 # ---------------------------------------------------------------- templates
 def _cond_phrase(rule: dict) -> str:
     c = rule.get("condition", {})
@@ -588,6 +610,48 @@ TOOL_LABELS = {
 MAX_TOOL_OUTPUT = 7000
 
 
+def _longest_list(obj, path=()):
+    """(length, path) of the longest list inside obj (dicts and lists walked), or (0, None)."""
+    best = (len(obj), path) if isinstance(obj, list) and len(obj) > 1 else (0, None)
+    items = obj.items() if isinstance(obj, dict) else enumerate(obj) if isinstance(obj, list) else ()
+    for k, v in items:
+        cand = _longest_list(v, path + (k,))
+        if cand[0] > best[0]:
+            best = cand
+    return best
+
+
+def fit_output(obj, limit: int | None = None) -> str:
+    """JSON text of at most `limit` characters that always parses: the longest list is halved until it fits and
+    `truncated: true` is added (agent.md "Tools"). Never a raw slice."""
+    limit = limit or MAX_TOOL_OUTPUT
+    s = json.dumps(obj, ensure_ascii=False, default=str)
+    if len(s) <= limit:
+        return s
+    obj = json.loads(s)  # a plain copy (default=str applied)
+    if not isinstance(obj, dict):
+        obj = {"rows": obj}
+    obj["truncated"] = True
+    while True:
+        n, path = _longest_list(obj)
+        if not path:
+            break
+        parent = obj
+        for k in path[:-1]:
+            parent = parent[k]
+        parent[path[-1]] = parent[path[-1]][: n // 2]
+        s = json.dumps(obj, ensure_ascii=False)
+        if len(s) <= limit:
+            return s
+    # no list left to shorten: keep the keys, shorten long strings
+    for k, v in list(obj.items()):
+        if isinstance(v, (str, dict)) and len(json.dumps(v, ensure_ascii=False)) > limit // 4:
+            obj[k] = "…"
+    s = json.dumps(obj, ensure_ascii=False)
+    return s if len(s) <= limit else json.dumps({"truncated": True, "error": "Çıktı çok büyük; daha dar bir filtre dene."},
+                                                 ensure_ascii=False)
+
+
 def digits(text: str) -> set[float]:
     """Every number in a text, in the forms numbers_ok accepts (6,1 / 1.234 / 0.05)."""
     out = set()
@@ -634,7 +698,7 @@ def make_tools(site: str, date_from, date_to, sink: Sink, defaults: dict | None 
         except Exception as e:  # noqa: BLE001
             obj = {"error": f"{type(e).__name__}: {e}"}
         obj = redact.redact_obj(obj)  # before the number guard and the model see it (agent.md, "Privacy")
-        s = json.dumps(obj, ensure_ascii=False, default=str)[:MAX_TOOL_OUTPUT]
+        s = fit_output(obj)
         sink.numbers |= digits(s)
         sink.outputs.append(s)
         return s

@@ -1,4 +1,5 @@
 "use client";
+import { REPORT_VIEW } from "@/lib/copy";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Download, Plus, Save, X } from "lucide-react";
@@ -20,7 +21,7 @@ import { FIELDS, GRANULARITIES, MEASURES, OPS, TOPS, activeFilters, encodeSpec, 
 import { NATIVE_SELECT } from "@/components/field-classes";
 
 const sel = cn(NATIVE_SELECT, "w-full");
-const CITY: Record<string, string> = { Istanbul: "İstanbul", Izmir: "İzmir" };
+const CITY = REPORT_VIEW.cities;
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="space-y-1.5"><span className="block text-xs font-medium text-muted-foreground">{label}</span>{children}</div>;
@@ -30,7 +31,7 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
     <div role="group" aria-label={label} className="grid gap-1 rounded-lg bg-muted p-0.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       {options.map((o) => (
         <button key={o.v} type="button" aria-pressed={value === o.v} onClick={() => onChange(o.v)}
-          className={cn("rounded-md py-1 text-sm transition", value === o.v ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}>{o.label}</button>
+          className={cn("rounded-md py-1 text-sm transition", value === o.v ? "bg-background font-medium" : "text-muted-foreground hover:text-foreground")}>{o.label}</button>
       ))}
     </div>
   );
@@ -41,7 +42,7 @@ export function infoLine(res: ReportResult): string {
   const m = res.meta;
   const city = m.timezone.split("/").pop()!.replace(/_/g, " ");
   const ex = m.excluded;
-  return `${dateShort(m.from)}–${dateShort(m.to)} (${CITY[city] ?? city}) · ${int(m.sessions)} oturum · bot ${int(ex.bot)}, test ${int(ex.test)}, sayfasız ${int(ex.no_page_view)} hariç · ${int(m.elapsed_ms)} ms`;
+  return REPORT_VIEW.info(`${dateShort(m.from)}–${dateShort(m.to)}`, CITY[city] ?? city, int(m.sessions), int(ex.bot), int(ex.test), int(ex.no_page_view), int(m.elapsed_ms));
 }
 
 function csv(res: ReportResult, spec: RSpec): string {
@@ -109,7 +110,7 @@ export function ReportView({ spec, title }: { spec: RSpec; title?: string }) {
         </span>) };
     }
     return { key: c.key, header: c.label, numeric: true, cell: (r) => valueCell(c.key as ReportMeasure, r), className: i === 0 ? "" : undefined };
-  }).concat(spec.measures.includes("sessions") ? [] : [{ key: "n", header: "Oturum", numeric: true, cell: (r) => <span className="text-muted-foreground">{int(r.sessions)}</span> }]) : [];
+  }).concat(spec.measures.includes("sessions") ? [] : [{ key: "n", header: REPORT_VIEW.sessions, numeric: true, cell: (r) => <span className="text-muted-foreground">{int(r.sessions)}</span> }]) : [];
 
   function exportCsv() {
     if (!res) return;
@@ -133,17 +134,17 @@ export function ReportView({ spec, title }: { spec: RSpec; title?: string }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button variant="ghost" size="sm" onClick={() => router.push(f.href("/reports", { r: null }))}><ArrowLeft />Raporlar</Button>
+        <Button variant="ghost" size="sm" onClick={() => router.push(f.href("/reports", { r: null }))}><ArrowLeft />{REPORT_VIEW.back}</Button>
         <div className="flex items-center gap-2">
-          {saved && <span className="text-xs text-muted-foreground">Kaydedildi</span>}
-          <Button variant="outline" size="sm" onClick={exportCsv} disabled={!res?.rows.length}><Download />CSV indir</Button>
-          <Button size="sm" onClick={() => { setSaved(false); setSaveOpen(true); }}><Save />Kaydet</Button>
+          {saved && <span className="text-xs text-muted-foreground">{REPORT_VIEW.saved}</span>}
+          <Button variant="outline" size="sm" onClick={exportCsv} disabled={!res?.rows.length}><Download />{REPORT_VIEW.csv}</Button>
+          <Button size="sm" onClick={() => { setSaved(false); setSaveOpen(true); }}><Save />{REPORT_VIEW.save}</Button>
         </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-4">
-          <section className="rounded-xl border bg-card p-5 shadow-sm">
+          <section className="rounded-xl border bg-card p-5">
             <h2 data-testid="report-title" className="text-base font-semibold leading-snug">{heading}</h2>
             {q.isLoading ? <CardSkeleton className="mt-3 h-14 w-60" /> : totalRow && (
               <div className="mt-3 flex flex-wrap gap-x-8 gap-y-3">
@@ -161,43 +162,43 @@ export function ReportView({ spec, title }: { spec: RSpec; title?: string }) {
               {res && res.low_data && res.rows.length > 0 && <LowDataNote sessions={res.sessions} />}
               {q.isLoading && <CardSkeleton className="h-72" />}
               {q.isError && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
-              {res && res.rows.length === 0 && <EmptyState title="Bu seçimde veri yok" body="Seçili tarih aralığında bu seçim için kayıt bulunamadı. Olayı, filtreleri ya da tarih aralığını değiştir." className="py-10" />}
+              {res && res.rows.length === 0 && <EmptyState title={REPORT_VIEW.emptyTitle} body={REPORT_VIEW.emptyBody} className="py-10" />}
               {res && res.rows.length > 0 && spec.chart !== "table" && (
                 <>
                   <ReportChart res={res} measure={first} kind={spec.chart} label={measureLabel(first)} />
-                  {spec.measures.length > 1 && <p className="text-[11px] text-muted-foreground">Grafik ilk ölçüyü ({measureLabel(first).toLocaleLowerCase("tr-TR")}) gösterir; hepsi tabloda.</p>}
+                  {spec.measures.length > 1 && <p className="text-[11px] text-muted-foreground">{REPORT_VIEW.firstMeasure(measureLabel(first).toLocaleLowerCase("tr-TR"))}</p>}
                 </>
               )}
             </div>
             {res && <p data-testid="report-info" className="mt-3 border-t pt-2.5 text-xs text-muted-foreground tabular-nums">{infoLine(res)}
-              {res.meta.previous && <> · önceki dönem {dateShort(res.meta.previous.from)}–{dateShort(res.meta.previous.to)}{res.meta.previous.cut_at ? ` (son gün ${res.meta.previous.cut_at}'e kadar)` : ""}</>}</p>}
+              {res.meta.previous && <>{REPORT_VIEW.previous(`${dateShort(res.meta.previous.from)}–${dateShort(res.meta.previous.to)}`)}{res.meta.previous.cut_at ? REPORT_VIEW.cutAt(res.meta.previous.cut_at) : ""}</>}</p>}
           </section>
           {res && res.rows.length > 0 && <DataTable columns={cols} rows={res.rows} rowKey={(r) => `${r.date}|${r.other}|${r.keys.join("|")}`} maxHeight="30rem"
             rowClassName={(r) => cn(r.low_data && LOW_ROW, r.other && "bg-muted/40")} />}
         </div>
 
-        <aside className="h-fit space-y-4 rounded-xl border bg-card p-4 shadow-sm lg:sticky lg:top-4">
-          <h2 className="text-sm font-semibold">Rapor ayarları</h2>
-          <Field label="Ölçü (en fazla 4)">
-            <div role="group" aria-label="Ölçü" className="flex flex-wrap gap-1.5">
+        <aside className="h-fit space-y-4 rounded-xl border bg-card p-4 lg:sticky lg:top-4">
+          <h2 className="text-sm font-semibold">{REPORT_VIEW.settings}</h2>
+          <Field label={REPORT_VIEW.measures}>
+            <div role="group" aria-label={REPORT_VIEW.measure} className="flex flex-wrap gap-1.5">
               {MEASURES.map((m) => {
                 const on = spec.measures.includes(m.v);
                 return <button key={m.v} type="button" aria-pressed={on} onClick={() => toggleMeasure(m.v)}
                   className={cn("rounded-full border px-2.5 py-1 text-xs transition", on ? "border-accent bg-accent-subtle text-foreground" : "bg-background text-muted-foreground hover:border-border-strong hover:text-foreground")}>{m.label}</button>;
               })}
             </div>
-            {needsProp && <Input aria-label="Özellik adı" className="mt-1.5 h-8" value={spec.prop ?? "value"} placeholder="value"
+            {needsProp && <Input aria-label={REPORT_VIEW.propName} className="mt-1.5 h-8" value={spec.prop ?? "value"} placeholder="value"
               onChange={(e) => set({ prop: e.target.value.replace(/[^A-Za-z0-9_]/g, "").slice(0, 40) || "value" })} />}
           </Field>
-          <Field label="Olay">
-            <select aria-label="Olay" className={sel} value={spec.event ?? ""} onChange={(e) => set({ event: e.target.value || null })}>
-              <option value="">Tüm olaylar</option>
+          <Field label={REPORT_VIEW.event}>
+            <select aria-label={REPORT_VIEW.event} className={sel} value={spec.event ?? ""} onChange={(e) => set({ event: e.target.value || null })}>
+              <option value="">{REPORT_VIEW.allEvents}</option>
               {evOptions.map((t) => <option key={t} value={t}>{eventLabel(t)}</option>)}
             </select>
           </Field>
-          <Field label="Kırılım (en fazla 2)">
+          <Field label={REPORT_VIEW.breakdown}>
             {[0, 1].map((i) => (
-              <select key={i} aria-label={`Kırılım ${i + 1}`} className={cn(sel, i && "mt-1.5")} disabled={i === 1 && !spec.breakdown[0]}
+              <select key={i} aria-label={REPORT_VIEW.breakdownN(i + 1)} className={cn(sel, i && "mt-1.5")} disabled={i === 1 && !spec.breakdown[0]}
                 value={spec.breakdown[i] ?? ""}
                 onChange={(e) => {
                   const v = e.target.value as ReportField | "";
@@ -205,63 +206,63 @@ export function ReportView({ spec, title }: { spec: RSpec; title?: string }) {
                   if (v) next[i] = v; else next.splice(i, i === 0 ? 2 : 1);
                   set({ breakdown: [...new Set(next.filter(Boolean))].slice(0, 2) });
                 }}>
-                <option value="">{i === 0 ? "Yok" : "İkinci kırılım yok"}</option>
+                <option value="">{i === 0 ? REPORT_VIEW.none : REPORT_VIEW.noSecond}</option>
                 {FIELDS.filter((x) => x.v !== spec.breakdown[1 - i]).map((x) => <option key={x.v} value={x.v}>{x.label}</option>)}
               </select>
             ))}
           </Field>
-          <Field label="Aralık">
-            <p className="text-sm tabular-nums">{dateShort(f.from)} – {dateShort(f.to)} <span className="text-xs text-muted-foreground">(üstteki tarih seçiciden)</span></p>
+          <Field label={REPORT_VIEW.range}>
+            <p className="text-sm tabular-nums">{dateShort(f.from)} – {dateShort(f.to)} <span className="text-xs text-muted-foreground">{REPORT_VIEW.fromPicker}</span></p>
           </Field>
-          <Field label="Gruplama"><Seg label="Gruplama" value={spec.granularity} options={GRANULARITIES} onChange={(g) => set({ granularity: g, chart: g === "total" ? (spec.chart === "line" ? "bar" : spec.chart) : spec.chart === "bar" ? "line" : spec.chart })} /></Field>
-          <Field label="Karşılaştır"><Seg label="Karşılaştır" value={spec.compare} options={[{ v: "none", label: "Yok" }, { v: "previous", label: "Önceki dönem" }]} onChange={(c) => set({ compare: c })} /></Field>
-          <Field label="İlk N">
-            <select aria-label="İlk N" className={sel} value={spec.top} disabled={!spec.breakdown.length} onChange={(e) => set({ top: Number(e.target.value) })}>
-              {TOPS.map((n) => <option key={n} value={n}>İlk {n} (gerisi Diğer)</option>)}
+          <Field label={REPORT_VIEW.grouping}><Seg label={REPORT_VIEW.grouping} value={spec.granularity} options={GRANULARITIES} onChange={(g) => set({ granularity: g, chart: g === "total" ? (spec.chart === "line" ? "bar" : spec.chart) : spec.chart === "bar" ? "line" : spec.chart })} /></Field>
+          <Field label={REPORT_VIEW.compare}><Seg label={REPORT_VIEW.compare} value={spec.compare} options={[{ v: "none", label: REPORT_VIEW.none }, { v: "previous", label: REPORT_VIEW.previousPeriod }]} onChange={(c) => set({ compare: c })} /></Field>
+          <Field label={REPORT_VIEW.topN}>
+            <select aria-label={REPORT_VIEW.topN} className={sel} value={spec.top} disabled={!spec.breakdown.length} onChange={(e) => set({ top: Number(e.target.value) })}>
+              {TOPS.map((n) => <option key={n} value={n}>{REPORT_VIEW.topOption(n)}</option>)}
             </select>
           </Field>
-          <Field label="Filtreler">
+          <Field label={REPORT_VIEW.filters}>
             <div className="space-y-2">
               {spec.filters.map((fl, i) => (
                 <div key={`${i}:${spec.filters.length}:${JSON.stringify(fl)}`} data-testid="report-filter" className="space-y-1 rounded-lg border p-2">
                   <div className="flex gap-1">
-                    <select aria-label="Filtre alanı" className={sel} value={fl.field} onChange={(e) => setFilter(i, { field: e.target.value as ReportField })}>
+                    <select aria-label={REPORT_VIEW.filterField} className={sel} value={fl.field} onChange={(e) => setFilter(i, { field: e.target.value as ReportField })}>
                       {FIELDS.map((x) => <option key={x.v} value={x.v}>{x.label}</option>)}
                     </select>
-                    <button type="button" aria-label="Filtreyi sil" onClick={() => set({ filters: spec.filters.filter((_, j) => j !== i) })} className="rounded-md px-1.5 text-muted-foreground hover:bg-muted"><X className="size-3.5" /></button>
+                    <button type="button" aria-label={REPORT_VIEW.removeFilter} onClick={() => set({ filters: spec.filters.filter((_, j) => j !== i) })} className="rounded-md px-1.5 text-muted-foreground hover:bg-muted"><X className="size-3.5" /></button>
                   </div>
-                  <select aria-label="Koşul" className={sel} value={fl.op} onChange={(e) => {
+                  <select aria-label={REPORT_VIEW.condition} className={sel} value={fl.op} onChange={(e) => {
                     const op = e.target.value as ReportFilter["op"];
                     const val = Array.isArray(fl.value) ? fl.value.join(", ") : fl.value;
                     setFilter(i, { op, value: op === "in" ? val.split(",").map((x) => x.trim()).filter(Boolean) : val });
                   }}>
                     {OPS.map((o) => <option key={o.v} value={o.v}>{o.label}</option>)}
                   </select>
-                  <Input aria-label="Değer" className="h-8" placeholder={fl.op === "in" ? "virgülle ayır" : "değer"} defaultValue={Array.isArray(fl.value) ? fl.value.join(", ") : fl.value}
+                  <Input aria-label={REPORT_VIEW.value} className="h-8" placeholder={fl.op === "in" ? REPORT_VIEW.commaSeparated : REPORT_VIEW.valuePlaceholder} defaultValue={Array.isArray(fl.value) ? fl.value.join(", ") : fl.value}
                     onBlur={(e) => setFilter(i, { value: fl.op === "in" ? e.target.value.split(",").map((x) => x.trim()).filter(Boolean) : e.target.value })}
                     onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} />
                 </div>
               ))}
               <button type="button" onClick={() => set({ filters: [...spec.filters, { field: "device", op: "eq", value: "" }] })}
-                className="inline-flex items-center gap-1 text-xs font-medium text-accent-text hover:underline"><Plus className="size-3.5" />Filtre ekle</button>
-              {spec.filters.length > activeFilters(spec.filters).length && <p className="text-[11px] text-muted-foreground">Değeri boş filtreler uygulanmaz.</p>}
+                className="inline-flex items-center gap-1 text-xs font-medium text-accent-text hover:underline"><Plus className="size-3.5" />{REPORT_VIEW.addFilter}</button>
+              {spec.filters.length > activeFilters(spec.filters).length && <p className="text-[11px] text-muted-foreground">{REPORT_VIEW.emptyFiltersIgnored}</p>}
             </div>
           </Field>
-          <Field label="Grafik"><Seg label="Grafik" value={spec.chart} options={[{ v: "bar", label: "Çubuk" }, { v: "line", label: "Çizgi" }, { v: "table", label: "Tablo" }]} onChange={(c) => set({ chart: c })} /></Field>
+          <Field label={REPORT_VIEW.chart}><Seg label={REPORT_VIEW.chart} value={spec.chart} options={[{ v: "bar", label: REPORT_VIEW.charts.bar }, { v: "line", label: REPORT_VIEW.charts.line }, { v: "table", label: REPORT_VIEW.charts.table }]} onChange={(c) => set({ chart: c })} /></Field>
         </aside>
       </div>
 
       <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Raporu kaydet</DialogTitle>
-            <DialogDescription>Kaydedilen raporlar Raporlar sayfasında listelenir.</DialogDescription>
+            <DialogTitle>{REPORT_VIEW.saveTitle}</DialogTitle>
+            <DialogDescription>{REPORT_VIEW.saveBody}</DialogDescription>
           </DialogHeader>
-          <Input autoFocus placeholder="Rapor adı" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doSave()} />
-          {save.isError && <p className="text-sm text-danger">Kaydedilemedi. Tekrar dene.</p>}
+          <Input autoFocus placeholder={REPORT_VIEW.reportName} value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doSave()} />
+          {save.isError && <p className="text-sm text-danger">{REPORT_VIEW.saveError}</p>}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setSaveOpen(false)}>Vazgeç</Button>
-            <Button onClick={doSave} disabled={!name.trim() || save.isPending}>Kaydet</Button>
+            <Button variant="outline" onClick={() => setSaveOpen(false)}>{REPORT_VIEW.cancel}</Button>
+            <Button onClick={doSave} disabled={!name.trim() || save.isPending}>{REPORT_VIEW.save}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

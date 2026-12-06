@@ -20,7 +20,23 @@ TRACKER_JS =Path(os.getenv("TRACKER_JS", str(ROOT / "tracker" / "dist" / "t.js")
 # Writers create their own directories. Importing settings must remain read-only (maintenance previews).
 
 # ---------- panel access ----------
-PANEL_PASSWORD = os.getenv("PANEL_PASSWORD", "")  # empty = protection off (local development)
+PANEL_PASSWORD = os.getenv("PANEL_PASSWORD", "")  # empty = protection off (local development only)
+ENV = os.getenv("ENV", "").strip().lower()
+COMMIT = os.getenv("SOURCE_COMMIT", "").strip() or "unknown"  # deployed git commit (Coolify sets SOURCE_COMMIT)
+
+
+def is_production(env: str | None = None, public_url: str | None = None) -> bool:
+    """ENV=production, or a public URL whose host is not a local one (api.md "Panel access")."""
+    from urllib.parse import urlsplit
+    env = ENV if env is None else env
+    host = (urlsplit(PUBLIC_API_URL if public_url is None else public_url).hostname or "").lower()
+    return env == "production" or host not in ("localhost", "127.0.0.1", "::1", "")
+
+
+def check_panel_password(env: str | None = None, public_url: str | None = None, password: str | None = None) -> None:
+    if is_production(env, public_url) and not (PANEL_PASSWORD if password is None else password):
+        raise RuntimeError("PANEL_PASSWORD boş: production ortamında panel şifresiz açılamaz. "
+                           "Coolify'da PANEL_PASSWORD değişkenini ayarla (yerel geliştirmede PUBLIC_API_URL localhost olmalı).")
 
 # ---------- Meta (read-only, ads_read) ----------
 META_APP_ID = os.getenv("META_APP_ID", "")

@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowRight, CheckCircle2, CircleDashed, Info, Link2Off, 
 import { EmptyState, ErrorState, TableSkeleton } from "@/components/states";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMetaMeasurement } from "@/lib/api";
-import { INSIGHTS } from "@/lib/copy";
+import { INSIGHTS, UI } from "@/lib/copy";
 import { useFilters } from "@/lib/filters";
 import { int } from "@/lib/format";
 import { AlertBox } from "@/components/alert-box";
@@ -61,7 +61,7 @@ export function MeasurementAudit() {
             <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{data.goal.meta_action_type ?? INSIGHTS.goalsNone}</code></span>
           <Link href={goalsHref} className="inline-flex items-center gap-1 text-accent-text hover:underline">{INSIGHTS.auditEditMapping}<ArrowRight className="size-3.5" /></Link>
           {data.available && mapped && (
-            <span className="flex flex-wrap gap-1.5 sm:ml-auto" aria-label="Durum özeti">
+            <span className="flex flex-wrap gap-1.5 sm:ml-auto" aria-label={UI.statusSummary}>
               {ORDER.filter((s) => s !== "no_mapping" && data.counts[s] > 0).map((s) => (
                 <StatusBadge key={s} tone={STYLE[s].tone}>{INSIGHTS.auditStatus[s]}: {data.counts[s]}</StatusBadge>
               ))}
@@ -85,7 +85,7 @@ export function MeasurementAudit() {
       )}
 
       {data.goal && data.available && mapped && (
-        <div className="overflow-auto rounded-xl border bg-card shadow-sm">
+        <div className="overflow-auto rounded-xl border bg-card">
           <table className="w-full text-sm">
             <thead className="text-xs text-muted-foreground shadow-[0_1px_0_var(--border)]">
               <tr>

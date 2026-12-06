@@ -9,13 +9,15 @@ Postclick is a Turkish-language behavioral analytics panel. The product name is 
 | `/` | Genel bakış. A row of Ziyaretçi, Oturum, Dönüşüm oranı and Kayıt oranı cards, then goal cards, then a daily chart of total sessions (area) and goal sessions (line), then source and campaign tables. |
 | `/agent` | Ajan. Ask about the data; investigate an ad; approve or reject findings. While the agent is on, every analysis page except Settings carries the agent bar (question box + two suggestions) that opens the agent sheet with the question (see “Agent panel”). |
 | `/campaigns` | Kampanyalar. Group visitors, sessions, goal sessions and conversion by source, UTM campaign or ad ID. Open a group's matching sessions. With a Meta connection (or earlier synced data) the default view is “Meta reklamları”: a campaign > ad set > ad tree with spend. |
-| `/reports` | Raporlar. Report builder (see “Raporlar: report builder”): measures, up to two breakdowns, filters, grouping, previous period; save and CSV. |
+| `/reports` | Raporlar. Report builder (see “Raporlar: report builder”): measures, up to two breakdowns, filters, grouping, previous period; save and CSV. Carries the agent bar like every analysis page. A time chart whose last day/week contains today draws that part dashed (“bugün tamamlanmadı”). |
 | `/compare` | Karşılaştırma. Compare two dimensions and open the corresponding sessions. |
 | `/funnel` | Huni. Inspect step counts and open sessions reaching or dropping out of a step. |
+| `/journeys` | Yolculuk. Channel journey: first source → later sources → goal, as a node graph. Nodes are focusable (Tab) and open with Enter/Space. |
+| `/paths` | Yollar. Most common page sequences from the landing page (“Giriş sayfası”) with their goal rate and base. |
 | `/sessions`, `/sessions/{id}` | Oturumlar. Filter visits, inspect event timelines and play available recordings. |
 | `/heatmap` | Isı haritası. Explore clicks and scroll depth by page and device. |
 | `/events` | Olaylar ve hedefler. Review tracked event types and manage conversion goals. |
-| `/settings` | Ayarlar. Installation snippet, allowed domains (the main domain plus an editable list, and "Reddedilen istek: N, son: …"), site timezone, goal definitions with their Meta mapping, Meta connection and privacy information. |
+| `/settings` | Ayarlar. Installation snippet, allowed domains (the main domain plus an editable list, "Reddedilen istek: N, son: …" and the reasons: host conflict, another site's id, rate limit), site timezone, goal definitions with their Meta mapping, Meta connection and privacy information. |
 
 Use the same sidebar, top bar and URL-based site/date filters throughout the panel. The top bar offers a site selector, command palette (⌘K), date range, setup checklist and theme toggle. Sample sites show “Örnek veri görüyorsunuz” with a route into installation. Empty sites have an onboarding path. Empty filtered results explain how to change the selection.
 
@@ -283,3 +285,16 @@ Paths initially render all requested levels (anchor plus steps); horizontal scro
 Header actions wrap at 375/390 px; no page overflow or clipped live indicator. Wide tables scroll within their container. Source labels follow api.md and are centralized in copy.ts. Separate selector/text/href heatmap groups have separate rows and markers.
 
 Suggestions use API screen/path context; ad/lost-money questions require ready=true. Settings has no question bar. Missing Meta account shows “Reklam hesabı seçilmedi” and Settings > Meta link in campaigns and agent readiness; setup links to account selection. Sample connection controls show “Bu örnek sitedir, gerçek hesabını kendi sitende bağla” instead of OAuth/disconnect. Settings displays the automatic public demo-store host read-only.
+
+## Rates with their base (Faz 0 additions)
+
+Every rate shows its numerator and denominator as “x / y” next to it (`ratioText` in `web/lib/format.ts`): the
+Kayıt oranı card (recorded sessions / sessions), the Oturumlar header, heatmap click share and scroll reach,
+the funnel breakdown tables (by device, by ad), and the lost-money baseline (“other ads: goals / sessions”).
+Below `LOW_DATA_MIN` (30) sessions a population is faded and carries the “Az veri” mark.
+
+## Labels
+
+Dimension labels live in one place, `DIMENSIONS` in `web/lib/copy.ts`; the landing page is always “Giriş sayfası”
+(never “İniş sayfası”). Every user-visible string in the panel comes from `copy.ts` (`app/dev-ui` is a
+developer-only component gallery and is excluded).

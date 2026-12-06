@@ -17,6 +17,18 @@ def low(n) -> bool:
     return (n or 0) < LOW_DATA_MIN
 
 
+MAX_RANGE_DAYS = 400  # api.md: a longer range is 422
+
+
+def range_too_long(date_from: date | None, date_to: date | None) -> bool:
+    """True when the inclusive range would exceed MAX_RANGE_DAYS (a missing `to` means today, UTC is close enough
+    for a 400-day bound)."""
+    if date_from is None:
+        return False
+    to = date_to or datetime.now(timezone.utc).date()
+    return (to - date_from).days + 1 > MAX_RANGE_DAYS
+
+
 class BadQuery(ValueError):
     """Malformed free-form query spec (HTTP 422)."""
 
@@ -81,6 +93,8 @@ class Filters:
         frm = self.date_from or (to - timedelta(days=13))
         if frm > to:
             raise ValueError("from > to")
+        if (to - frm).days + 1 > MAX_RANGE_DAYS:
+            raise BadQuery(f"date range longer than {MAX_RANGE_DAYS} days")
         return replace(self, date_from=frm, date_to=to, tz=tz)
 
     @property

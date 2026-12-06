@@ -78,5 +78,6 @@ def heatmap_scroll(f: Filters, path: str, device: str) -> dict:
         f"WHERE e.type='page_view' AND e.path=%(path)s) "
         f"SELECT count(*) AS n, " + ",".join(f"count(*) FILTER (WHERE m >= {b}) AS b{b}" for b in range(0, 100, 10)) + " FROM v", p)[0]
     n = int(row["n"])
-    return {"views": n, "low_data": n < LOW_DATA_MIN, "bands": [{"from_pct": b, "to_pct": b + 10, "reach": round(row[f"b{b}"] / n, 4) if n else 0.0}
+    return {"views": n, "low_data": n < LOW_DATA_MIN, "bands": [{"from_pct": b, "to_pct": b + 10, "reach": round(row[f"b{b}"] / n, 4) if n else 0.0,
+                                   "reached": int(row[f"b{b}"])}
                                   for b in range(0, 100, 10)]}

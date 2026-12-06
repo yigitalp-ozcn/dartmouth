@@ -77,7 +77,7 @@ export function GoalsTab() {
   const types = useMetaActionTypes();
   const suggestions = (types.data ?? []).map((t) => t.action_type);
   return (
-    <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
+    <section className="space-y-4 rounded-xl border bg-card p-5">
       <div>
         <h2 className="text-base font-semibold">{INSIGHTS.goalsMappingTitle}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{EV.goalsHint}</p>

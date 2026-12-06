@@ -1,3 +1,4 @@
+import { UI } from "./copy";
 import { useQuery } from "@tanstack/react-query";
 import type { Site } from "./types";
 
@@ -27,7 +28,7 @@ export async function request<T>(path: string, init?: RequestInit & { params?: U
       headers: { ...(rest.body ? { "Content-Type": "application/json" } : {}), ...rest.headers },
     });
   } catch {
-    throw new ApiError(0, "Sunucuya ulaşılamadı");
+    throw new ApiError(0, UI.serverUnreachable);
   }
   if (!res.ok) {
     let msg = res.statusText;
