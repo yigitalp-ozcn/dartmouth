@@ -57,6 +57,22 @@ yenilemek otomatik değildir; yeni manifest ve onay gerekir. `appdata` kalıcı 
 
 **Canlı ziyaretçiyi göstermek:** Örnek veriye sahte canlı ziyaretçi eklenmez. Panelde Genel bakış açıkken başka bir sekmede `https://<api alan adı>/store/` mağazasını gez (reklamdan gelmiş gibi görünmesi için sonuna `?ad_id=120210000000000001` ekleyebilirsin). Birkaç saniye içinde Genel bakıştaki “Şu an sitede” göstergesinde görünürsün; liste 10 saniyede bir yenilenir ve son 5 dakikada olay gönderen ziyaretleri gösterir. Mağaza trafiği yalnızca `PUBLIC_API_URL` adresinden gelirse `demo` sitesine yazılır, o yüzden bu değişken API'nin gerçek adresi olmalı.
 
+### Demo hesabı
+Sunum için tek bir hesap örnek sitenin (`demo`) sahibi olur; e-posta ve şifreyle girince bütün ekranlar örnek
+senaryoyla dolu açılır (kaybettiren video reklamı, ölçüm denetimi, huni düşüşü, zorlanma, hatalar, kalite skoru,
+Meta Pixel ve CAPI önizlemesi). Coolify'da uygulamanın **Post-deployment command**'ı (container: `api`):
+
+```sh
+python -m app.maintenance.demo_account --email demo@gmail.com --password demo --apply
+```
+
+Her deploy'dan sonra çalışır ve aynı sonucu verir: site yoksa oluşturur, örnek veri yoksa ya da en yeni oturumu bir
+günden eskiyse veriyi bugüne göre yeniden üretir (yaklaşık 1 dakika), hesabı oluşturur ya da şifresini sıfırlar ve
+siteyi bu hesaba verir. Site örnek site olarak kalır: Meta'ya istek atmaz, başka hesaplara salt okunur görünür.
+Hesap sitenin sahibi olduğu için şifreyi bilen ayarları değiştirebilir; sunumdan sonra komutu kaldırıp şifreyi
+değiştirmek için aynı komutu başka `--password` ile çalıştır. Oturum kayıtları için `/data/templates` şablonları
+gerekir; yoksa veri yine üretilir, yalnız oynatıcıda kayıt görünmez.
+
 ## 5. Gerçek siteye kurulum
 Panelde **Kurulum** sihirbazı siteyi ekler ve şu tek satırı verir:
 
