@@ -10,6 +10,11 @@ const nextConfig: NextConfig = {
   // Optional second build folder, so an isolated test server can run next to the usual `next dev`.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   skipTrailingSlashRedirect: true,
+  // The agent's chat is a server-sent event stream: no gzip here (it would hold the events back until the end; the
+  // edge proxy compresses anyway), and the rewrite proxy waits longer than the agent's own limit (MAX_SECONDS = 150 s)
+  // instead of Next's default 30 s, which cut long investigations off with an empty answer.
+  compress: false,
+  experimental: { proxyTimeout: 200_000 },
   async rewrites() {
     const api = (process.env.INTERNAL_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
     return [

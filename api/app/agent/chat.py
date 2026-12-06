@@ -44,7 +44,7 @@ def chat_stream(site: str, thread_id: str | None, message: str, context: dict | 
             elif ev["event"] == "finding":
                 fids.append(ev["data"]["id"])
             elif ev["event"] == "done":
-                end = {k: v for k, v in (ev.get("data") or {}).items() if k in ("mode", "error", "limited")}
+                end = {k: v for k, v in (ev.get("data") or {}).items() if k in ("mode", "error", "status", "limited")}
                 continue
             yield ev
     except Exception as e:  # noqa: BLE001 - the stream must always end cleanly

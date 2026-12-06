@@ -112,7 +112,9 @@ def run(site: str, message: str, context: dict, history: list[dict]):
         log.warning("agent model call failed after %.1fs: %s: %s", time.monotonic() - t0, type(e).__name__,
                     str(e)[:500])
         yield _text(DOWN)
-        yield {"event": "done", "data": {"mode": "llm", "error": f"{type(e).__name__}"[:80]}}
+        status = getattr(e, "status_code", None)   # e.g. 402: no credits left at the provider, 404: unknown model
+        yield {"event": "done", "data": {"mode": "llm", "error": f"{type(e).__name__}"[:80],
+                                         **({"status": status} if isinstance(status, int) else {})}}
         return
 
     # number guard: every number in the answer must come from a tool result; a number found only in the question is
